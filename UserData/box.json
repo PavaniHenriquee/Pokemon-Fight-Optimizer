@@ -1,98 +1,177 @@
 [
   {
-    "id": "ce9a2b2c-c392-4e96-a457-e94ca0dfae4b",
-    "name": "Chimchar",
-    "gender": "Male",
-    "nature": "Hardy",
-    "ability": "Blaze",
-    "level": 14,
-    "moves": [
-      "Scratch",
-      "Leer",
-      "Ember",
-      ""
-    ],
-    "ivs": {
-      "HP": 31,
-      "Attack": 31,
-      "Defense": 31,
-      "Special Attack": 31,
-      "Special Defense": 31,
-      "Speed": 31
-    },
-    "item": null,
-    "dead": false
-  },
-  {
-    "id": "baa59214-ba90-4c7e-b30c-24775b999b9c",
-    "name": "Starly",
-    "gender": "Male",
-    "nature": "Hardy",
-    "ability": "Keen Eye",
-    "level": 15,
-    "moves": [
-      "Tackle",
-      "Growl",
-      "",
-      ""
-    ],
-    "ivs": {
-      "HP": 31,
-      "Attack": 31,
-      "Defense": 31,
-      "Special Attack": 31,
-      "Special Defense": 31,
-      "Speed": 31
-    },
-    "item": null,
-    "dead": false
-  },
-  {
-    "id": "6191ae35-1964-4955-81d0-a452e32f3380",
+    "id": "ae07d26e-9f89-46c7-aa13-eb020e70724d",
     "name": "Eevee",
     "gender": "Male",
     "nature": "Hardy",
     "ability": "Adaptability",
-    "level": 15,
+    "level": 12,
     "moves": [
-      "Tackle",
-      "Tail Whip",
+      "Quick Attack",
+      "Sand Attack",
       "Bite",
       "Covet"
     ],
     "ivs": {
-      "HP": 31,
-      "Attack": 31,
-      "Defense": 31,
-      "Special Attack": 31,
-      "Special Defense": 31,
-      "Speed": 31
+      "HP": 5,
+      "Attack": 19,
+      "Defense": 2,
+      "Special Attack": 2,
+      "Special Defense": 20,
+      "Speed": 23
     },
     "item": null,
+    "friendship": 109,
     "dead": false
   },
   {
-    "id": "243e0632-d3f4-4bb0-bdcf-f06f0933db3e",
-    "name": "Riolu",
-    "gender": "Male",
-    "nature": "Hardy",
-    "ability": "Inner Focus",
-    "level": 15,
+    "id": "c372560e-f120-45c1-b9e2-eddc838185d4",
+    "name": "Turtwig",
+    "gender": "Female",
+    "nature": "Brave",
+    "ability": "Overgrow",
+    "level": 11,
     "moves": [
-      "Endure",
-      "Low Kick",
-      "Bite",
-      "Counter"
+      "Tackle",
+      "Curse",
+      "Absorb",
+      "Razor Leaf"
     ],
     "ivs": {
-      "HP": 31,
-      "Attack": 31,
-      "Defense": 31,
-      "Special Attack": 31,
-      "Special Defense": 31,
-      "Speed": 31
+      "HP": 20,
+      "Attack": 12,
+      "Defense": 9,
+      "Special Attack": 3,
+      "Special Defense": 10,
+      "Speed": 4
     },
     "item": null,
+    "friendship": 103,
+    "dead": false
+  },
+  {
+    "id": "6fb4c11a-4694-4795-973e-309c80ec26ea",
+    "name": "Bidoof",
+    "gender": "Male",
+    "nature": "Hasty",
+    "ability": "Unaware",
+    "level": 11,
+    "moves": [
+      "Rollout",
+      "Growl",
+      "Defense Curl",
+      "Headbutt"
+    ],
+    "ivs": {
+      "HP": 20,
+      "Attack": 5,
+      "Defense": 11,
+      "Special Attack": 28,
+      "Special Defense": 21,
+      "Speed": 2
+    },
+    "item": null,
+    "friendship": 106,
+    "dead": false
+  },
+  {
+    "id": "1568c3fa-59a1-4cdf-b8a4-95387871a645",
+    "name": "Chimchar",
+    "gender": "Male",
+    "nature": "Serious",
+    "ability": "Iron Fist",
+    "level": 11,
+    "moves": [
+      "Scratch",
+      "Leer",
+      "Ember",
+      "Fury Swipes"
+    ],
+    "ivs": {
+      "HP": 25,
+      "Attack": 0,
+      "Defense": 6,
+      "Special Attack": 7,
+      "Special Defense": 16,
+      "Speed": 24
+    },
+    "item": null,
+    "friendship": 104,
+    "dead": false
+  },
+  {
+    "id": "5a318efc-94d6-49dc-8059-09f41fddaadc",
+    "name": "Starly",
+    "gender": "Female",
+    "nature": "Bold",
+    "ability": "Reckless",
+    "level": 11,
+    "moves": [
+      "Tackle",
+      "Growl",
+      "Quick Attack",
+      "Wing Attack"
+    ],
+    "ivs": {
+      "HP": 6,
+      "Attack": 12,
+      "Defense": 27,
+      "Special Attack": 2,
+      "Special Defense": 31,
+      "Speed": 7
+    },
+    "item": null,
+    "friendship": 106,
+    "dead": false
+  },
+  {
+    "id": "1f1b08c2-6e91-42c3-97b5-f5fb26a1f24f",
+    "name": "Clefairy",
+    "gender": "Female",
+    "nature": "Naughty",
+    "ability": "Magic Guard",
+    "level": 2,
+    "moves": [
+      "Pound",
+      "Charm",
+      "Disarming Voice",
+      "Sweet Kiss"
+    ],
+    "ivs": {
+      "HP": 3,
+      "Attack": 9,
+      "Defense": 25,
+      "Special Attack": 4,
+      "Special Defense": 8,
+      "Speed": 25
+    },
+    "item": null,
+    "friendship": 123,
+    "dead": false
+  },
+  {
+    "id": "bcc1da0c-7130-4483-81a9-605a925a2334",
+    "name": "Hoothoot",
+    "gender": "Female",
+    "nature": "Impish",
+    "ability": "Insomnia",
+    "level": 11,
+    "moves": [
+      "Confusion",
+      "Growl",
+      "Hypnosis",
+      "Peck"
+    ],
+    "ivs": {
+      "HP": 5,
+      "Attack": 10,
+      "Defense": 18,
+      "Special Attack": 23,
+      "Special Defense": 1,
+      "Speed": 0
+    },
+    "item": null,
+    "friendship": 101,
     "dead": false
   }
 ]

@@ -23,6 +23,8 @@ import {
   setDeadInRun,
 } from "./lib/nuzlocke";
 import { useBox } from "./lib/useBox";
+import { readSave } from "./lib/saveReader";
+import { planImport, type ImportPlan } from "./lib/saveImport";
 import TopBar, { type View } from "./components/TopBar";
 import PathRail from "./components/PathRail";
 import BattleView from "./components/BattleView";
@@ -31,6 +33,7 @@ import OutcomeInspector from "./components/OutcomeInspector";
 import ConfigureView from "./components/ConfigureView";
 import ContinueModal from "./components/ContinueModal";
 import TrackerView from "./components/TrackerView";
+import SaveImportDialog from "./components/SaveImportDialog";
 import { Button } from "./components/ui/button";
 import { Toaster } from "./components/ui/sonner";
 import { TooltipProvider } from "./components/ui/tooltip";
@@ -76,6 +79,8 @@ export default function App() {
   const [run, setRun] = useState<NuzlockeRun | null>(null); // null until loaded: see TrackerView
   const [trackerError, setTrackerError] = useState<string | null>(null);
   const runSaves = useRef<Promise<unknown>>(Promise.resolve()); // one at a time, in order
+  // A game save read and waiting for a yes: what importing it would change
+  const [saveImport, setSaveImport] = useState<{ plan: ImportPlan; fileName: string } | null>(null);
 
   const loadTracker = useCallback(() => {
     const onError = (e: Error) => setTrackerError(e.message);
@@ -143,6 +148,41 @@ export default function App() {
       boxState.commit(boxState.box.filter((e) => e.id !== entry.id));
       setMyTeam(myTeam.filter((member) => member.name !== entry.name));
     }
+  }
+
+  // A game save picked in the box: read it and show what it would change
+  async function openSaveImport(file: File) {
+    const { box } = boxState;
+    if (!box || !run || !pokemonData || !encounterDB) {
+      toast.error("Still loading: try again in a moment");
+      return;
+    }
+    try {
+      const save = readSave(new Uint8Array(await file.arrayBuffer()));
+      setSaveImport({
+        plan: planImport(save, box, run, pokemonData, encounterDB, lineOf),
+        fileName: file.name,
+      });
+    } catch (e) {
+      toast.error("Couldn't read the save", {
+        description: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+
+  // The box and the Tracker save right away, like a catch logged on the Tracker. The party follows:
+  // an updated Pokémon's copy changes with it and a dead one leaves.
+  function applySaveImport(plan: ImportPlan) {
+    boxState.commit(plan.box);
+    saveRun(plan.run);
+    let team = myTeam;
+    for (const row of plan.rows) {
+      if (row.before && row.after) team = partyAfterEdit(team, row.before.name, row.after);
+    }
+    const dead = new Set(plan.box.filter((e) => e.dead).map((e) => lineOf(e.name)));
+    setMyTeam(team.filter((member) => !dead.has(lineOf(member.name))));
+    setSaveImport(null);
+    toast.success("Save imported");
   }
 
   // A new run is the tracker and the box: what's left in the box would block its lines
@@ -421,6 +461,7 @@ export default function App() {
                 onRunChange={saveRun}
                 boxState={boxState}
                 onSetDead={setBoxEntryDead}
+                onImportSave={openSaveImport}
                 evolutions={encounterDB?.evolutions}
               />
             </div>
@@ -507,6 +548,15 @@ export default function App() {
               setElapsed(0);
               setRunMax(n);
             }}
+          />
+        )}
+        {saveImport && pokemonData && (
+          <SaveImportDialog
+            plan={saveImport.plan}
+            fileName={saveImport.fileName}
+            pokemonData={pokemonData}
+            onConfirm={() => applySaveImport(saveImport.plan)}
+            onCancel={() => setSaveImport(null)}
           />
         )}
         <Toaster position="bottom-right" />

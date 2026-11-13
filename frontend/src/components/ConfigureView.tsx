@@ -442,6 +442,7 @@ interface Props {
   onRunChange: (run: NuzlockeRun) => void;
   boxState: BoxState;
   onSetDead: (entry: BoxEntry, dead: boolean) => void;
+  onImportSave: (file: File) => void;
   evolutions?: Record<string, Evolution[]>;
 }
 
@@ -460,6 +461,7 @@ export default function ConfigureView({
   onRunChange,
   boxState,
   onSetDead,
+  onImportSave,
   evolutions,
 }: Props) {
   const { box } = boxState;
@@ -639,6 +641,7 @@ export default function ConfigureView({
           onDelete={(entry) =>
             boxState.commit(box.filter((e) => e.id !== entry.id))
           }
+          onImportSave={onImportSave}
           dirty={boxState.dirty}
           saved={boxState.saved}
           team={myTeam}

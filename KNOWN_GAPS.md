@@ -244,6 +244,12 @@
 - Box: an entry saved with a gender before PkDB marked its species genderless keeps its ♂ / ♀ mark until
   it's edited. Battles already ignore it (`_build_battle`).
 - Box: a held item is only set and shown in the party, the box editor and summary don't have it.
+- Save import: a held item not in ItemDB (most of the game's: Potions, Balls, TMs) and Klutz are left empty,
+  with a note in the preview. Ice Stone has no id in the tables, so a held one isn't read.
+- Save import: only checked against one early-game save (party and box 1). Forms (Rotom, Wormadam, Deoxys,
+  Giratina, Shaymin), eggs and the death box follow Dynamic-Calc's reader but weren't seen in a real save.
+- Save import: with two box Pokémon of one evolution line it updates the first one.
+- Save import: the Tracker still lists Route 201's own encounters, the import just never fills that row.
 - Setup: below 1800×900 (full HD at 125% Windows scaling is 1536×864) the side panels stay small and a party of
   5-6 takes 3 rows and scrolls.
 - Setup: a party card's ✕ reflows the cards, so a sprite can land under the cursor and open its hover card.

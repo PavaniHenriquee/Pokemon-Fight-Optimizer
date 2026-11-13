@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Check, ChevronLeft, ChevronRight, HeartPulse, Pencil, Save, Search, Skull, Trash2, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Check, ChevronLeft, ChevronRight, FileUp, HeartPulse, Pencil, Save, Search, Skull, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { battleSprite, pokIcon } from "@/lib/sprites";
 import { displayName } from "@/lib/format";
@@ -204,6 +204,7 @@ export default function BoxView({
   onClear,
   onSetDead,
   onDelete,
+  onImportSave,
   dirty,
   saved,
   team,
@@ -218,6 +219,7 @@ export default function BoxView({
   onClear: () => void;
   onSetDead: (entry: BoxEntry, dead: boolean) => void;
   onDelete: (entry: BoxEntry) => void;
+  onImportSave: (file: File) => void; // a game save picked to import from
   dirty: boolean;
   saved: boolean;
   team: PokemonConfig[];
@@ -231,6 +233,7 @@ export default function BoxView({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [showDead, setShowDead] = useState(false); // the death box instead of the PC box
+  const saveInput = useRef<HTMLInputElement>(null);
   const { nameToId } = pokemonData;
 
   const alive = box.filter((e) => !e.dead);
@@ -280,6 +283,30 @@ export default function BoxView({
           ))}
         </div>
         <div className="ml-auto flex items-center gap-1">
+          <input
+            ref={saveInput}
+            type="file"
+            accept=".sav,.dsv"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = ""; // the same file can be picked again
+              if (file) onImportSave(file);
+            }}
+          />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => saveInput.current?.click()}
+                aria-label="Import from a save file"
+              >
+                <FileUp />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Import from a Platinum save (.sav, .dsv)</TooltipContent>
+          </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
               {/* span wrapper: a disabled button doesn't fire hover events */}
