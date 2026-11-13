@@ -252,18 +252,16 @@ function InfoPage({
   draft,
   patch,
   pokemonData,
-  catching,
   editing,
   evolutions,
 }: {
   draft: Draft;
   patch: (p: Partial<Draft>) => void;
   pokemonData: PokemonData;
-  catching: boolean;
   editing: boolean;
   evolutions?: Record<string, Evolution[]>;
 }) {
-  const { pokemon, nameToId, natureMultipliers, abilities } = pokemonData;
+  const { natureMultipliers, abilities } = pokemonData;
   const speciesAbilities = pokemonData.pokemonAbilities?.[draft.name] ?? [];
   const abilityChoices =
     draft.ability && !speciesAbilities.includes(draft.ability)
@@ -286,37 +284,6 @@ function InfoPage({
           pokemonData={pokemonData}
           evolutions={evolutions?.[draft.name] ?? []}
         />
-      )}
-      {!catching && !editing && (
-        <div>
-          <SectionLabel>Species</SectionLabel>
-          <NameSelect
-            value={draft.name}
-            onChange={(v) => {
-              // a new species keeps the ability only when it can have it
-              const next = pokemonData.pokemonAbilities?.[v] ?? [];
-              patch({
-                name: v,
-                gender: genderFor(pokemonData, v, draft.gender),
-                ability: next.includes(draft.ability) ? draft.ability : (next[0] ?? ""),
-              });
-            }}
-            items={pokemon}
-            itemLabel={displayName}
-            placeholder="Search a Pokémon"
-            clearable={!!draft.name}
-            renderItem={(p) => (
-              <span className="flex items-center gap-2">
-                {nameToId[p] ? (
-                  <Sprite srcs={pokIcon(nameToId[p])} alt="" width={32} height={24} />
-                ) : (
-                  <span className="w-8" />
-                )}
-                {displayName(p)}
-              </span>
-            )}
-          />
-        </div>
       )}
 
       <div>
@@ -785,7 +752,6 @@ export default function BoxEditor({
                     draft={draft}
                     patch={patch}
                     pokemonData={pokemonData}
-                    catching={catching}
                     editing={entry !== null}
                     evolutions={evolutions}
                   />

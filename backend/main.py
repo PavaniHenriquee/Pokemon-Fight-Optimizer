@@ -373,6 +373,11 @@ async def get_pokemon_data() -> dict:
         "pokemonAbilities": {name: list(dict.fromkeys(pkDB[name].get("abilities", []))) for name in pkDB},
         "learnsets": {name: pkDB[name].get("learnset", []) for name in pkDB},
         "genderless": [name for name in pkDB if pkDB[name].get("genderless")],
+        # What Natural Gift becomes with each berry held (the two ItemDB fields the engine reads)
+        "naturalGift": {
+            name: {"type": it["natural_gift_type"], "power": it["natural_gift_power"]}
+            for name, it in itemDB.items() if it.get("natural_gift_power")
+        },
     }
 
 # ─── MCTS worker ─────────────────────────────────────────────────────────────

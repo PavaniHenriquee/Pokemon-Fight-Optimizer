@@ -1,10 +1,9 @@
 import { useState } from "react";
-import { Check, ChevronLeft, ChevronRight, HeartPulse, Pencil, Plus, Save, Search, Skull, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, HeartPulse, Pencil, Save, Search, Skull, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { battleSprite, pokIcon } from "@/lib/sprites";
 import { displayName } from "@/lib/format";
 import { moveInfoFor } from "@/lib/hiddenPower";
-import { makeBlank } from "@/lib/nuzlocke";
 import type { BoxEntry, Evolution, PokemonConfig, PokemonData } from "../types";
 import { Button } from "./ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
@@ -225,7 +224,7 @@ export default function BoxView({
   onToggle: (entry: BoxEntry) => void; // in or out of the party
   evolutions?: Record<string, Evolution[]>;
 }) {
-  const [editEntry, setEditEntry] = useState<BoxEntry | "new" | null>(null);
+  const [editEntry, setEditEntry] = useState<BoxEntry | null>(null);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [hovered, setHovered] = useState<BoxEntry | null>(null);
@@ -327,14 +326,6 @@ export default function BoxView({
               </Button>
             </TooltipTrigger>
             <TooltipContent>{dirty ? "Save box (unsaved changes)" : "Save box"}</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button size="icon-sm" onClick={() => setEditEntry("new")} aria-label="New Pokémon">
-                <Plus />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Store a new Pokémon</TooltipContent>
           </Tooltip>
         </div>
       </div>
@@ -456,7 +447,7 @@ export default function BoxView({
           <p className="text-center text-[11px] text-subtle-foreground">
             {showDead
               ? "No deaths. A Pokémon moved here still counts for the species clause."
-              : "The box is empty: use + to store the Pokémon you've caught."}
+              : "The box is empty: log a catch on the Tracker tab to store it here."}
           </p>
         )}
 
@@ -486,21 +477,13 @@ export default function BoxView({
 
       {editEntry !== null && (
         <BoxEditor
-          entry={editEntry === "new" ? null : editEntry}
-          draft={
-            editEntry === "new"
-              ? makeBlank()
-              : { ...editEntry, moves: [...editEntry.moves], ivs: { ...editEntry.ivs } }
-          }
+          entry={editEntry}
+          draft={{ ...editEntry, moves: [...editEntry.moves], ivs: { ...editEntry.ivs } }}
           pokemonData={pokemonData}
           evolutions={evolutions}
           onSave={(entry) => {
-            onBoxChange(
-              editEntry === "new"
-                ? [...box, entry]
-                : box.map((e) => (e.id === entry.id ? entry : e)),
-            );
-            if (editEntry !== "new") onEdited(editEntry, entry);
+            onBoxChange(box.map((e) => (e.id === entry.id ? entry : e)));
+            onEdited(editEntry, entry);
             setSelectedId(entry.id);
             setEditEntry(null);
           }}

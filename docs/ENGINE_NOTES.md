@@ -2,7 +2,7 @@
 
 Read the matching section before engine, AI or search work. Moved out of `CLAUDE.md` to keep it short.
 
-## Implementing moves, items and abilities (ENGINE_PLAN.md)
+## Implementing moves, items and abilities
 
 - Notation: no `*` = used by a trainer up to the Champion (do first), `*` = only on my own
   Pokemon. `!` = check the Showdown handler and pokeplatinum before coding; `!!` or more = also
@@ -10,8 +10,7 @@ Read the matching section before engine, AI or search work. Moved out of `CLAUDE
   `expert_flag` branch from pokeplatinum `trainer_ai/script.s` and Pokemow.
 - Group work by shared mechanism, not alphabetically. Per batch: mechanics note with sources →
   evidence for any bug it depends on, wait → engine, then AI → tests in the matching file →
-  `pytest` + `-m jit` (+ `-m slow` if layout or turn flow changed) → tell me which
-  `ENGINE_PLAN.md` boxes can be ticked.
+  `pytest` + `-m jit` (+ `-m slow` if layout or turn flow changed) → tell me what's done.
 
 ### Checklist when adding a move or mechanic (go through all of it)
 
@@ -47,8 +46,8 @@ Read the matching section before engine, AI or search work. Moved out of `CLAUDE
 10. UI: `backend/serializer.py` (volatile names come from the enums, field state from `_field`),
     `frontend/src/types.ts`, the badge in `BattleView.tsx`.
 11. Tests and checks: unit tests in the matching file; re-bless golden and explain every
-    turns/HP change; `pytest`, `-m jit`, `-m slow`. Then list the `ENGINE_PLAN.md` boxes that
-    can be ticked and the TODO comments that became outdated (remove them only when I ask).
+    turns/HP change; `pytest`, `-m jit`, `-m slow`. Then list the TODO comments that became
+    outdated (remove them only when I ask).
 
 ### Rules for abilities and items
 
@@ -177,7 +176,7 @@ Read the matching section before engine, AI or search work. Moved out of `CLAUDE
 
 ## Commands
 
-- Coverage report (what trainers use, what the engine supports, `ENGINE_PLAN.md`'s `*` marks):
+- Coverage report (what trainers use, what the engine supports):
   `python -m DataBase.coverage`
 - New MoveDB entries ([SD] gen4 data + the MOVES tab's numbers): `python -m DataBase.add_moves [--sheet
   workbook.xlsx] [--write] Move ...`; `--check` compares every MoveDB entry with what it would build

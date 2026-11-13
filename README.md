@@ -31,8 +31,8 @@ Three layers, all built from scratch:
 1. **Battle Engine** (`Engine/`, `Models/`, `DataBase/`) — A Generation IV
    Pokemon battle simulator. State is a single flat `int32` NumPy array
    (`battle_array`), passed through `@njit`-compiled functions with no Python
-   object overhead in the hot path. Currently implements a growing subset of
-   Gen IV moves, abilities, and items (see Status below).
+   object overhead in the hot path. Currently implements the Gen IV moves,
+   abilities, and items of Renegade Platinum up to the Champion (see Status below).
 
 2. **Search Engine** (`SearchEngine/`) — MCTS over the battle engine, with:
    - Rollouts compiled with Numba for speed (synchronous search is now
@@ -95,25 +95,25 @@ whereas i can still be able to manually check if the results are expected
 and realistic
 
 This is an active, incrementally-built side project — not a finished
-Pokemon simulator. Right now the objective is all trainers(their Pokemon,
-abilities, moves and items) until the 1st gym badge of Renegade Platinum.
+Pokemon simulator. The engine now runs every singles trainer battle of Renegade
+Platinum up to the Champion (their Pokemon, abilities, moves and items).
 
 **Working:**
 
 - Core damage/type/stat-stage calculations
-- All abilities of opposing trainers until 1st gym, a growing move list and items
+- Every move, ability and item of the 489 trainers up to the Champion and of my
+  own Pokemon (467 moves, 122 abilities, 165 items)
 - Full MCTS search loop, live tree visualization, through local server
 - Trainer AI (approximating in-game AI decision logic)
+- Desktop app and installer
 
 **Not yet implemented:**
 
-- Many Gen IV moves and abilities and respective effects(status effects,
-  hazards, weather-linked abilities, etc.)
+- Double and multi battles, post-game trainers and rematches
 - Neural network policy/value network
-- Desktop packaging
 
-Engine completeness is the main focus right now, want to be able to play the game
-with this tool by the side to check for effectiveness of the results and bugs.
+The engine is complete for that target, now I want to play the game with this
+tool by the side to check for effectiveness of the results and bugs.
 
 ## Tech
 

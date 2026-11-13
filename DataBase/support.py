@@ -6,7 +6,7 @@ from Models.constants import (
     _POTIONS_X_SPECIAL, _POTIONS_X_DEFEND, _POTIONS_X_SPEED,
 )
 
-# In MoveDB / AbilitiesDB but with no mechanics yet (ENGINE_PLAN.md's "in MoveDB" moves). It only shrinks:
+# In MoveDB / AbilitiesDB but with no mechanics yet. It only shrinks:
 # drop an entry in the batch that implements it
 NOT_IMPLEMENTED = frozenset({
     # abilities

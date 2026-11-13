@@ -1,4 +1,4 @@
-import type { IVs, MoveInfo } from "../types";
+import type { IVs, MoveInfo, NaturalGift } from "../types";
 
 // Hidden Power, same rule as Models/pokemon.py hidden_power ([pp] CalcHiddenPowerParams)
 const HP_ORDER: (keyof IVs)[] = [
@@ -29,13 +29,16 @@ export function hiddenPower(ivs?: IVs): { type: string; power: number } {
   };
 }
 
-// A move as this Pokémon has it: MoveDB's data, but Hidden Power's type and power follow its IVs
+// A move as this Pokémon has it: MoveDB's data, but Hidden Power's type and power follow its IVs and
+// Natural Gift's the held berry (gift: that berry's naturalGift entry, nothing without one)
 export function moveInfoFor(
   moveInfo: Record<string, MoveInfo> | undefined,
   move: string,
   ivs?: IVs,
+  gift?: NaturalGift,
 ): MoveInfo | undefined {
   const info = moveInfo?.[move];
+  if (info && gift && move === "Natural Gift") return { ...info, ...gift };
   if (!info || move !== "Hidden Power") return info;
   return { ...info, ...hiddenPower(ivs) };
 }

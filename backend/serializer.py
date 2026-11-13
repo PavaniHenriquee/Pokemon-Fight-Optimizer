@@ -10,9 +10,11 @@ from Models.idx_const import (
 )
 from Models.helper import (
     BattlePhase, Gender, VolStatus, VolStatus2, SideCondition, Weather, Types, MoveCategory,
+    Enemy_AI_Knows,
 )
 from DataBase.PkDB import PokIdToName, battle_sprite_id
 from Engine.engine_helper import CHOICE_EFFECTS, stockpile_count
+from Engine.ability_helper import WEATHER_SUPPRESSORS, weather_ball_type
 from DataBase.MoveDB import MoveIdToName, MoveName
 from DataBase.ItemDB import ItemNames as _ItemNameEnum
 from DataBase.AbilitiesDB import AbilityNames
@@ -33,6 +35,7 @@ STATUS = {0: "", 1: "SLP", 2: "FRZ", 3: "PAR", 4: "BRN", 5: "PSN", 6: "TOX"}
 _VOL_DISPLAY_OVERRIDES = {
     "CONFUSION": "Confused",
     "U_TURN": "U-turn",
+    "MEAN_LOOK": "Can't Escape",
 }
 VOL_BITS = {
     v: _VOL_DISPLAY_OVERRIDES.get(k, k.replace("_", " ").title())
@@ -103,13 +106,26 @@ _HAZARDS = (
 )
 
 
-def _move_fields(base_slice, offset: int) -> dict:
-    """Live type, category and power of the move slot at offset (Hidden Power keeps its IV type)"""
-    return {
+def _move_fields(base_slice, offset: int, weather: int = 0) -> dict:
+    """Live type, category and power of the move slot at offset (Hidden Power keeps its IV type).
+    Weather Ball shows what it is under the weather its effects see, Natural Gift what the held berry
+    gives it"""
+    fields = {
         "type":     _TYPE_NAMES.get(int(base_slice[offset + Move.TYPE]), ""),
         "category": _CATEGORY_NAMES.get(int(base_slice[offset + Move.CATEGORY]), ""),
         "power":    int(base_slice[offset + Move.POWER]),
     }
+    move_id = int(base_slice[offset + Move.ID])
+    normalize = int(base_slice[Pok.AB_ID]) == AbilityNames.NORMALIZE
+    if move_id == MoveName.WEATHER_BALL and weather:
+        fields["power"] *= 2
+        if not normalize:
+            fields["type"] = _TYPE_NAMES.get(int(weather_ball_type(weather)), "")
+    elif move_id == MoveName.NATURAL_GIFT and int(base_slice[Item.NATURAL_GIFT_POWER]):
+        fields["power"] = int(base_slice[Item.NATURAL_GIFT_POWER])
+        if not normalize:
+            fields["type"] = _TYPE_NAMES.get(int(base_slice[Item.NATURAL_GIFT_TYPE]), "")
+    return fields
 
 
 def own_species(arr) -> int:
@@ -134,7 +150,7 @@ def _types(arr) -> list[str]:
     return out
 
 
-def _extract_moves(base_slice, current_pps=None) -> list[dict]:
+def _extract_moves(base_slice, current_pps=None, weather: int = 0) -> list[dict]:
     """
     Extract list of {'name': str, 'pp': int, 'max_pp': int}
     from a Pokemon array slice.
@@ -161,12 +177,12 @@ def _extract_moves(base_slice, current_pps=None) -> list[dict]:
             "name":   move_name,
             "pp":     cur_pp,
             "max_pp": max_pp,
-            **_move_fields(base_slice, offset),
+            **_move_fields(base_slice, offset, weather),
         })
     return moves
 
 
-def _bench_entry(battle_array, snap, i: int, is_my: bool) -> dict | None:
+def _bench_entry(battle_array, snap, i: int, is_my: bool, weather: int = 0) -> dict | None:
     """One bench slot. Returns None for empty party slots (pok_id == 0)."""
     delta_i = i if is_my else i + 6
     base    = i * POK_LEN if is_my else (i + 6) * POK_LEN
@@ -174,7 +190,7 @@ def _bench_entry(battle_array, snap, i: int, is_my: bool) -> dict | None:
     if pok_id == 0:
         return None
     bench_pps = [snap.bench_delta[delta_i, 4 + m] for m in range(4)]
-    moves = _extract_moves(battle_array[base : base + POK_LEN], current_pps=bench_pps)
+    moves = _extract_moves(battle_array[base : base + POK_LEN], current_pps=bench_pps, weather=weather)
     return {
         "slot":   i,
         "id":     battle_sprite(battle_array[base : base + POK_LEN]),
@@ -206,7 +222,23 @@ def _stockpile_chip(arr) -> list[str]:
     return [f"Stockpile {count}"] if count else []
 
 
-def _pok(arr) -> dict | None:
+def _substitute_chip(arr) -> list[str]:
+    """'Substitute <HP> HP' while the Pokemon is behind one"""
+    hp = int(arr[Pok.SUB_HP])
+    return [f"Substitute {hp} HP"] if hp > 0 else []
+
+
+def _lock_chip(arr) -> list[str]:
+    """'Locked: <move>' while a rampage, Rollout, a charge or a recharge keeps the Pokemon on one move
+    (Uproar and Bide have their own chip). A called move is named, not its caller"""
+    slot = int(arr[Pok.LOCKED_MOVE])
+    if not 0 <= slot < 4 or int(arr[Pok.VOL_STATUS]) & (VolStatus.UPROAR | VolStatus.BIDE):
+        return []
+    move_id = int(arr[Pok.CALLED_MOVE]) or int(arr[Pok.MOVE1_ID + slot * MOVE_STRIDE + Move.ID])
+    return [f"Locked: {MoveIdToName.get(move_id, f'Move#{move_id}').replace('_', ' ').title()}"]
+
+
+def _pok(arr, weather: int = 0) -> dict | None:
     """Serialize the key display fields from one Pokemon's array slice."""
     if arr is None or len(arr) == 0:
         return None
@@ -224,14 +256,16 @@ def _pok(arr) -> dict | None:
         "vol_status": [name for bit, name in VOL_BITS.items()
                        if int(arr[Pok.VOL_STATUS]) & bit]
                       + [name for bit, name in VOL2_BITS.items()
-                         if int(arr[Pok.VOL_STATUS2]) & bit]
+                         if int(arr[Pok.VOL_STATUS2]) & bit and bit != VolStatus2.SUBSTITUTE]
+                      + _substitute_chip(arr)
+                      + _lock_chip(arr)
                       + _choice_chip(arr)
                       + _stockpile_chip(arr),
         "stages":     {STAGE_NAMES[i]: int(arr[Pok.ATTACK_STAT_STAGE + i])
                        for i in range(7)
                        if int(arr[Pok.ATTACK_STAT_STAGE + i]) != 0},
         "item":       _ITEM_ID_TO_NAME.get(int(arr[Pok.ITEM_ID]), ""),
-        "moves":      _extract_moves(arr),
+        "moves":      _extract_moves(arr, weather=weather),
     }
 
 
@@ -338,25 +372,47 @@ def _opp_move_rows(children, battle_array) -> list[dict]:
 _PHASE_NAMES = {BattlePhase.TURN_START: "TURN_START", BattlePhase.BATON_PASS: "BATON_PASS"}
 
 
+def _seen_weather(snap) -> int:
+    """The weather its effects see on a snapshot: none while a living active has Cloud Nine or Air Lock
+    (Engine effective_weather, which reads the whole battle array)"""
+    for active in (snap.my_slice, snap.opp_slice):
+        if (
+            active is not None and len(active) > 0 and int(active[Pok.CURRENT_HP]) > 0
+            and int(active[Pok.AB_ID]) in WEATHER_SUPPRESSORS
+        ):
+            return 0
+    return int(snap.field_block[FieldIdx.WEATHER - _FLD_BASE])
+
+
 def _snapshot(snap, battle_array=None) -> dict:
     is_death = snap.phase == BattlePhase.DEATH_END_OF_TURN
+    weather = _seen_weather(snap)
     my_bench, opp_bench = [], []
     if battle_array is not None:
         for i in range(6):
             if i != snap.my_active:
-                e = _bench_entry(battle_array, snap, i, True)
+                e = _bench_entry(battle_array, snap, i, True, weather)
                 if e:
                     my_bench.append(e)
             if i != snap.opp_active:
-                e = _bench_entry(battle_array, snap, i, False)
+                e = _bench_entry(battle_array, snap, i, False, weather)
                 if e:
                     opp_bench.append(e)
+    my = _pok(snap.my_slice if not is_death else None, weather)
+    if my is not None:
+        # A battle message named it (Pok.AB_KNOWN) or the foe's move gave it (Field.AI_KNOWS)
+        my["ability_known"] = bool(
+            snap.my_slice[Pok.AB_KNOWN]
+            or int(snap.field_block[FieldIdx.AI_KNOWS - _FLD_BASE]) & Enemy_AI_Knows.ABILITY
+        )
+    field = _field(snap.field_block)
+    field["weather_suppressed"] = bool(field["weather"]) and weather == 0
     return {
         "phase":         "DEATH" if is_death else _PHASE_NAMES.get(int(snap.phase), "TURN_START"),
         "opp_active":    int(snap.opp_active),
         "terminal":      bool(snap.terminal),
-        "my":            _pok(snap.my_slice if not is_death else None),
-        "opp":           _pok(snap.opp_slice),
+        "my":            my,
+        "opp":           _pok(snap.opp_slice, weather),
         "my_bench":      my_bench,
         "opp_bench":     opp_bench,
         "trainer_items": [
@@ -364,7 +420,7 @@ def _snapshot(snap, battle_array=None) -> dict:
             for fi in _FLD_ITEMS
         ],
         "turn":          int(snap.field_block[FieldIdx.TURN - _FLD_BASE]),
-        "field":         _field(snap.field_block),
+        "field":         field,
     }
 
 
@@ -437,7 +493,9 @@ def serialize_node(
         if act_type == 1 and act_idx != 10:  # MOVE, not Struggle
             my = node.snapshot.my_slice
             if my is not None and len(my) > 0:
-                move_info = _move_fields(my, Pok.MOVE1_ID + act_idx * MOVE_STRIDE)
+                move_info = _move_fields(
+                    my, Pok.MOVE1_ID + act_idx * MOVE_STRIDE, _seen_weather(node.snapshot)
+                )
                 current_pp = int(my[Pok.MOVE1_ID + act_idx * MOVE_STRIDE + Move.PP])
                 move_id = int(my[Pok.MOVE1_ID + act_idx * MOVE_STRIDE + Move.ID])
                 base_pp = _MOVE_ID_TO_MAX_PP.get(move_id)

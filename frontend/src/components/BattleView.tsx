@@ -48,11 +48,14 @@ function FieldStrip({ snapshot }: { snapshot: SnapshotData }) {
       </span>
       {field?.weather && (
         <Chip
-          tone="info"
-          title={field.weather_turns > 0 ? `${field.weather_turns} turn(s) left` : "Permanent"}
+          tone={field.weather_suppressed ? "neutral" : "info"}
+          title={
+            (field.weather_suppressed ? "No effect while Cloud Nine or Air Lock is out. " : "") +
+            (field.weather_turns > 0 ? `${field.weather_turns} turn(s) left` : "Permanent")
+          }
         >
           {WeatherIcon && <WeatherIcon className="size-3" />}
-          {field.weather}
+          <span className={cn(field.weather_suppressed && "line-through")}>{field.weather}</span>
           {field.weather_turns > 0 && <span className="opacity-70">· {field.weather_turns}</span>}
         </Chip>
       )}
@@ -162,11 +165,20 @@ function PokPlate({
 }
 
 // The ability on its own line in a hover card
-function AbilityLine({ ability, className }: { ability?: string; className?: string }) {
+function AbilityLine({
+  ability,
+  known,
+  className,
+}: {
+  ability?: string;
+  known?: boolean; // the AI reads it, a message named it or the foe's move gave it
+  className?: string;
+}) {
   if (!ability) return null;
   return (
     <div className={cn("text-xs text-muted-foreground", className)}>
       <span className="text-subtle-foreground">Ability</span> {ability}
+      {known && <span className="text-warn"> · the AI knows it</span>}
     </div>
   );
 }
@@ -237,7 +249,7 @@ function BattleSprite({
               Moves
             </span>
           </div>
-          <AbilityLine ability={pok.ability} className="mt-0.5" />
+          <AbilityLine ability={pok.ability} known={pok.ability_known} className="mt-0.5" />
         </div>
         <MoveList moves={pok.moves} />
       </HoverCardContent>

@@ -16,11 +16,12 @@ export interface PokemonState {
   level?: number;
   gender?: string | null; // "Male" | "Female", null when genderless
   ability?: string; // live, so Worry Seed or Trace shows
+  ability_known?: boolean; // my active only: the AI reads my real ability, no longer a guess
   types?: string[]; // live types, e.g. ["Grass", "Poison"]
   hp: number;
   max_hp: number;
   status: string; // "BRN" | "PAR" | "SLP" | ""
-  vol_status: string[]; // ["Confused", "Leech Seed", "Choice: Tackle"]
+  vol_status: string[]; // ["Confused", "Leech Seed", "Choice: Tackle", "Substitute 17 HP", "Locked: Outrage"]
   stages: Record<string, number>; // { "Atk": 2, "SpD": -1 } — only non-zero
   item?: string;
   moves?: MoveEntry[];
@@ -49,6 +50,7 @@ export interface SideEffect {
 export interface FieldState {
   weather: string; // "" | "Rain" | "Sandstorm" | "Sun" | "Hail"
   weather_turns: number; // 0 = permanent
+  weather_suppressed?: boolean; // a living active has Cloud Nine or Air Lock
   gravity_turns: number; // 0 = no Gravity
   trick_room_turns: number; // 0 = no Trick Room
   my_side: SideEffect[];
@@ -158,6 +160,13 @@ export interface PokemonData {
   pokemonAbilities?: Record<string, string[]>; // each species' possible abilities
   learnsets?: Record<string, [number, string][]>; // level-up moves in game order, some not in MoveDB yet
   genderless?: string[];
+  naturalGift?: Record<string, NaturalGift>; // by berry
+}
+
+// What Natural Gift becomes with a berry held
+export interface NaturalGift {
+  type: string;
+  power: number;
 }
 
 export interface MoveInfo {

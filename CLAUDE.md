@@ -2,7 +2,7 @@
 
 Solo, local-only hobby project. A decision-support tool for Nuzlocke runs: MCTS over a
 from-scratch Gen IV battle engine. First target is Renegade Platinum: singles battles up to the
-Champion (done up to the 1st gym, the rest is `ENGINE_PLAN.md`). Main goal is usable speed; code
+Champion (done). Main goal is usable speed; code
 organization comes second.
 
 ## How to work with me
@@ -20,11 +20,6 @@ organization comes second.
   Pokemow trainer AI page) rather than memory, and say which one a fact came from. Bulbapedia
   returns 403 to automated fetches. Move numbers come from the Renegade Platinum MOVES sheet;
   mechanics stay Gen IV.
-- Engine work follows `ENGINE_PLAN.md`. At the start of a session read its Status section and the
-  phase being worked on, not the whole file.
-- The neural network is on hold until `ENGINE_PLAN.md` is finished. Until then ignore
-  `NeuralNetwork/` and don't open `NN_PLAN.md`, even when something points to it. If engine work
-  seems to need it, or a layout change breaks `NeuralNetwork/`, stop and ask me.
 
 ## Notes files: read the matching one before working in its area
 
@@ -55,8 +50,8 @@ organization comes second.
 ## Commands
 
 - Run everything: `dev.bat` (backend on :8000, Vite frontend, `PBO_SEED=37`).
-- Tests: `pytest` (~15s, JIT off), `pytest -m jit` (compiled engine + MCTS, ~2 min after a source
-  change), `pytest -m slow` (long fuzz, ~1 min). Pylint isn't installed in the venv.
+- Tests: `pytest` (~25s, JIT off), `pytest -m jit` (compiled engine + MCTS, ~2 min after a source
+  change), `pytest -m slow` (long fuzz, ~2 min). Pylint isn't installed in the venv.
 - After changing any enum or index class (`Pok`, `Move`, `Flags`, `Sec`, `Field`, `Item`,
   `MoveName`, `AbilityNames`, etc.): `python generate_constants.py`
 - Re-bless engine snapshots after an intended engine change:
@@ -102,7 +97,7 @@ organization comes second.
   overflow bug is on purpose). Source of truth: pret/pokeplatinum and Pokemow.
 - Commented-out blocks in `ability.py`, `idx_const.py`, and `move.py` are deliberately parked
   for later. TODO comments are my roadmap. Leave them.
-- Update `ENGINE_PLAN.md`'s checkboxes and Status only if I ask. Don't edit `TODO.txt`.
+- Don't edit `TODO.txt`.
 - MCTS is single-threaded ON PURPOSE, and the search has no risk term on purpose. Don't
   "optimize" it with threads or processes.
 - Search tuning (`c`, `ROOT_C`, `terminal_iterations`) lives in `SearchEngine/models.py` and

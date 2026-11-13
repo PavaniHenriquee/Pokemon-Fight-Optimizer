@@ -144,6 +144,7 @@ export function MoveSelect({
   value,
   onChange,
   ivs,
+  item,
   pokemonData,
   clearable = true,
   size = "sm",
@@ -151,12 +152,14 @@ export function MoveSelect({
   value: string;
   onChange: (v: string) => void;
   ivs?: IVs;
+  item?: string; // the held item, Natural Gift follows a berry
   pokemonData?: PokemonData;
   clearable?: boolean;
   size?: CardSize;
 }) {
   const moveInfo = pokemonData?.moveInfo;
-  const type = value ? moveInfoFor(moveInfo, value, ivs)?.type : undefined;
+  const gift = pokemonData?.naturalGift?.[item ?? ""];
+  const type = value ? moveInfoFor(moveInfo, value, ivs, gift)?.type : undefined;
   return (
     <div className="move-field">
       <div className="flex min-w-0 items-center gap-1.5">
@@ -177,7 +180,7 @@ export function MoveSelect({
           items={pokemonData?.moves ?? []}
           placeholder="Empty"
           clearable={clearable && !!value}
-          renderItem={(m) => <MoveOption name={m} info={moveInfoFor(moveInfo, m, ivs)} />}
+          renderItem={(m) => <MoveOption name={m} info={moveInfoFor(moveInfo, m, ivs, gift)} />}
           className={INPUT_SIZE[size]}
         />
       </div>
@@ -547,6 +550,7 @@ export function MyTeamSlot({
             value={move}
             onChange={(v) => setMove(i, v)}
             ivs={config.ivs}
+            item={config.item}
             pokemonData={pokemonData}
             size={size}
           />
@@ -658,7 +662,9 @@ export function OpponentSlot({
         >
           {move && (
             <TypeIcon
-              type={moveInfoFor(moveInfo, move, config.ivs)?.type}
+              type={
+                moveInfoFor(moveInfo, move, config.ivs, pokemonData?.naturalGift?.[config.item ?? ""])?.type
+              }
               size={large ? 16 : 14}
               className={cn(height < 220 && "max-2xl:size-3.5")}
             />

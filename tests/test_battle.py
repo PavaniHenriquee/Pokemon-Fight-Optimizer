@@ -26,10 +26,13 @@ from Models.helper import Terrain
 from Models.move import STRUGGLE
 from Models.constants import _ENEMY_AI_KNOWS_MOVE2
 from Models.trainer_ai import return_idx
+from DataBase.loader import moveDB, pkDB, abDB, itemDB
+from DataBase.support import TRAINER_ITEMS
 from battle_driver import (
     SCENARIOS, build_scenario, play_battle, pok_slice, my_active, opp_active, move_slice,
-    is_over, MAX_TURNS,
+    is_over, MAX_TURNS, build,
 )
+from test_database import TRAINER_DB, _failures, _team_entry_to_pokemon
 
 MOVE = ActionType.MOVE
 SWITCH = ActionType.SWITCH
@@ -235,6 +238,105 @@ def test_fuzz_battles(name):
 def test_fuzz_battles_long(name):
     """Same as above with 1000 seeds, run with `pytest -m slow`"""
     _fuzz(name, range(1000, 2000))
+
+
+# ── Fuzz: every TrainerDB trainer ────────────────────────────────────────────
+
+def _fixed(name, moves):
+    """A fixed-team entry in TrainerDB's shape; its level, ability and held item come from the battle"""
+    gender = None if pkDB[name].get("genderless") else "Male"
+    return {"name": name, "gender": gender, "moves": moves}
+
+
+# My side for some of the trainers: between them, every MoveDB move no trainer has. Struggle is left
+# out, it's what a Pokemon with no PP falls back to
+FIXED_TEAMS = (
+    (
+        _fixed("Darkrai", ["Dark Void", "Roar of Time", "Spite"]),
+        _fixed("Regigigas", ["Crush Grip", "Cut", "Rock Climb", "Rock Smash"]),
+        _fixed("Arceus", ["Judgment", "Gravity", "Defog"]),
+        _fixed("Porygon2", ["Conversion", "Conversion 2", "Sharpen", "Secret Power"]),
+        _fixed("Pinsir", ["Vice Grip", "Bind", "Comet Punch", "Rolling Kick"]),
+        _fixed("Walrein", ["Ice Ball", "Crabhammer", "Clamp"]),
+    ),
+    (
+        _fixed("Manaphy", ["Heart Swap", "Tail Glow", "Power Swap", "Surf"]),
+        _fixed("Smeargle", ["Sketch", "Transform", "Thief", "Lick"]),
+        _fixed("Alakazam", ["Kinesis", "Flash", "Skill Swap", "Psychic"]),
+        _fixed("Shaymin", ["Seed Flare", "Needle Arm", "Milk Drink"]),
+        _fixed("Heatran", ["Magma Storm", "Mirror Shot", "Rock Wrecker", "Steel Wing"]),
+        _fixed("Ariados", ["Spider Web", "Grudge", "Poison Jab"]),
+    ),
+)
+FIXED_EVERY = 10
+# The abilities and held items no trainer has: the fixed teams' slots take turns with them (an ability
+# doesn't have to be legal for the species, like in battle_driver's scenarios)
+_TRAINER_MONS = [p for t in TRAINER_DB.values() for p in t["team"]]
+LONE_ABILITIES = sorted(set(abDB) - {p["ability"] for p in _TRAINER_MONS})
+LONE_ITEMS = sorted(set(itemDB) - {p.get("item") for p in _TRAINER_MONS})
+
+
+def _fixed_side(team, level, turn):
+    """A fixed team at a level, its slots holding LONE_ABILITIES and LONE_ITEMS from turn on"""
+    return [
+        {
+            **p, "level": level,
+            "ability": LONE_ABILITIES[(turn + slot) % len(LONE_ABILITIES)],
+            "item": LONE_ITEMS[(turn + slot) % len(LONE_ITEMS)],
+        }
+        for slot, p in enumerate(team)
+    ]
+
+
+def _trainer_battles(seeds):
+    """(label, (my entries, trainer, seed)): every trainer against its own team, and every
+    FIXED_EVERY-th one against each fixed team at that trainer's top level. Each fixed battle moves
+    6 further along the abilities and items, so one seed already goes through all of them"""
+    for i, (name, trainer) in enumerate(TRAINER_DB.items()):
+        for seed in seeds:
+            yield f"{name}, mirror, seed {seed}", (trainer["team"], trainer, seed)
+        if i % FIXED_EVERY:
+            continue
+        level = max(p["level"] for p in trainer["team"])
+        for n, team in enumerate(FIXED_TEAMS):
+            for seed in seeds:
+                turn = 6 * (i // FIXED_EVERY * len(FIXED_TEAMS) + n + 97 * seed)
+                yield f"{name}, fixed {n}, seed {seed}", (_fixed_side(team, level, turn), trainer, seed)
+
+
+def _trainer_battle(battle_spec):
+    """One random battle against a trainer, built like backend/main.py _build_battle"""
+    mine, trainer, seed = battle_spec
+    items = [TRAINER_ITEMS.get(item, 0) for item in trainer.get("trainer_items", [])[:4]]
+    arr = build(
+        [_team_entry_to_pokemon(p) for p in mine], [_team_entry_to_pokemon(p) for p in trainer["team"]],
+        items,
+    )
+    arr[Field.TERRAIN] = getattr(Terrain, trainer.get("terrain", "plain").upper())
+    play_battle(arr, seed, on_turn=check_invariants)
+    assert is_over(arr), f"didn't finish in {MAX_TURNS} decisions"
+
+
+def test_fixed_teams_cover_what_trainers_lack():
+    """Trainers and fixed teams together use every MoveDB move but Struggle, and one seed of the fixed
+    battles gives a slot to every ability and held item no trainer has"""
+    used = {m for t in TRAINER_DB.values() for p in t["team"] for m in p["moves"]}
+    used |= {m for team in FIXED_TEAMS for p in team for m in p["moves"]}
+    assert set(moveDB) - used == {"Struggle"}
+    fixed = [p for label, (mine, _, _) in _trainer_battles(range(1)) if "fixed" in label for p in mine]
+    assert {p["ability"] for p in fixed} == set(LONE_ABILITIES)
+    assert {p["item"] for p in fixed} == set(LONE_ITEMS)
+
+
+def test_fuzz_trainers():
+    """One seeded random battle per trainer and fixed team finishes without breaking any invariant"""
+    assert not _failures(_trainer_battles(range(1)), _trainer_battle)
+
+
+@pytest.mark.slow
+def test_fuzz_trainers_long():
+    """Same as above with 20 seeds, run with `pytest -m slow`"""
+    assert not _failures(_trainer_battles(range(1, 21)), _trainer_battle)
 
 
 

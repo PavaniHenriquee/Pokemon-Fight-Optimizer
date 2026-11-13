@@ -1,5 +1,5 @@
 """
-Build MoveDB entries for moves the engine doesn't have yet (ENGINE_PLAN.md 1.4), and insert them into
+Build MoveDB entries for moves the engine doesn't have yet, and insert them into
 MoveDB.json and MoveName (DataBase/MoveDB.py) in alphabetical order.
 
 The data comes from [SD] pokemon-showdown's moves.ts, with every inheritance layer applied in order (base,
@@ -12,7 +12,7 @@ member, a self stat drop) is left out and listed, so every entry written convert
 Usage: python -m DataBase.add_moves [--sheet workbook.xlsx | moves.csv] [--write] Move [Move ...]
        python -m DataBase.add_moves --check [--sheet ...]
 Without --write it only prints the entries and notes. --write inserts them and runs generate_constants.py.
---check compares every MoveDB entry with what this would build (the Phase 3 audit's starting point).
+--check compares every MoveDB entry with what this would build.
 Without --sheet it downloads the workbook (File > Download > xlsx if the sheet asks for a login).
 """
 import csv

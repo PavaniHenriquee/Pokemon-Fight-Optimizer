@@ -73,6 +73,8 @@ def test_pokemon_data(client):
     assert set(data["learnsets"]) == set(data["pokemon"])
     assert data["learnsets"]["Bulbasaur"][:3] == [[1, "Tackle"], [1, "Growl"], [5, "Vine Whip"]]
     assert "Magnemite" in data["genderless"] and "Bulbasaur" not in data["genderless"]
+    assert data["naturalGift"]["Oran Berry"] == {"type": "Poison", "power": 60}
+    assert "Leftovers" not in data["naturalGift"]
 
 
 def test_trainers(client):
@@ -655,6 +657,74 @@ def test_a_transformed_pokemon_keeps_its_own_name(make_pokemon, make_battle):
     assert mine[Pok.ID] == PokemonName.GEODUDE and own_species(mine) == PokemonName.DITTO
     assert battle_sprite(mine) == battle_sprite(foe)
     assert own_species(foe) == PokemonName.GEODUDE
+
+
+def _view(arr):
+    """The battle view's snapshot of a battle array"""
+    from backend.serializer import _snapshot  # pylint: disable=import-outside-toplevel
+    from SearchEngine.models import NodeSnapshot  # pylint: disable=import-outside-toplevel
+    return _snapshot(NodeSnapshot.from_state(GameState(arr)), arr)
+
+
+def test_substitute_trap_and_lock_chips(make_pokemon, make_battle):
+    """A Substitute shows its HP, Mean Look / Block / Spider Web share one neutral chip, and a rampage,
+    Rollout or a called lock names the move the Pokemon is kept on"""
+    from Models.helper import VolStatus2  # pylint: disable=import-outside-toplevel
+    from DataBase.MoveDB import MoveName  # pylint: disable=import-outside-toplevel
+    arr = make_battle([make_pokemon("Geodude", 30, "Sturdy", ["Splash", "Rollout"])],
+                      [make_pokemon("Tauros", 30, "Intimidate", ["Splash", "Thrash", "Metronome"])])
+    mine, foe = arr[0:POK_LEN], arr[6 * POK_LEN:7 * POK_LEN]
+    assert not _view(arr)["my"]["vol_status"] and not _view(arr)["opp"]["vol_status"]
+    mine[Pok.VOL_STATUS2] |= VolStatus2.SUBSTITUTE | VolStatus2.MEAN_LOOK
+    mine[Pok.SUB_HP] = 17
+    mine[Pok.LOCKED_MOVE] = 1
+    foe[Pok.LOCKED_MOVE] = 1
+    snap = _view(arr)
+    assert snap["my"]["vol_status"] == ["Can't Escape", "Substitute 17 HP", "Locked: Rollout"]
+    assert snap["opp"]["vol_status"] == ["Locked: Thrash"]
+    foe[Pok.LOCKED_MOVE] = 2
+    foe[Pok.CALLED_MOVE] = MoveName.OUTRAGE
+    assert _view(arr)["opp"]["vol_status"] == ["Locked: Outrage"]
+
+
+def test_ability_the_ai_knows(make_pokemon, make_battle):
+    """Mine is marked once a message named it or the foe's move gave it, the foe's never is"""
+    from Models.helper import Enemy_AI_Knows  # pylint: disable=import-outside-toplevel
+    from Models.idx_const import Field  # pylint: disable=import-outside-toplevel
+    arr = make_battle([make_pokemon("Geodude", 30, "Sturdy", ["Splash"])],
+                      [make_pokemon("Geodude", 30, "Sturdy", ["Splash"])])
+    assert _view(arr)["my"]["ability_known"] is False
+    arr[Pok.AB_KNOWN] = 1
+    assert _view(arr)["my"]["ability_known"] is True
+    arr[Pok.AB_KNOWN] = 0
+    arr[Field.AI_KNOWS] = Enemy_AI_Knows.ABILITY
+    snap = _view(arr)
+    assert snap["my"]["ability_known"] is True
+    assert "ability_known" not in snap["opp"]
+
+
+def test_weather_ball_natural_gift_and_cloud_nine(make_pokemon, make_battle):
+    """Weather Ball shows the weather's type and double power, Natural Gift the held berry's type and
+    power, and a living Cloud Nine marks the weather as suppressed and leaves Weather Ball as it is"""
+    from Models.helper import Weather  # pylint: disable=import-outside-toplevel
+    from Models.idx_const import Field  # pylint: disable=import-outside-toplevel
+    arr = make_battle(
+        [make_pokemon("Castform", 30, "Forecast", ["Weather Ball", "Natural Gift"], item="Oran Berry"),
+         make_pokemon("Geodude", 30, "Sturdy", ["Weather Ball", "Natural Gift"])],
+        [make_pokemon("Golduck", 30, "Cloud Nine", ["Splash"]),
+         make_pokemon("Geodude", 30, "Sturdy", ["Splash"])],
+    )
+    arr[Field.WEATHER] = Weather.RAIN
+    def moves(entry):
+        return [(m["type"], m["power"]) for m in entry["moves"]]
+    snap = _view(arr)
+    assert snap["field"]["weather"] == "Rain" and snap["field"]["weather_suppressed"] is True
+    assert moves(snap["my"]) == [("Normal", 50), ("Poison", 60)]
+    arr[6 * POK_LEN + Pok.AB_ID] = AbilityNames.DAMP
+    snap = _view(arr)
+    assert snap["field"]["weather_suppressed"] is False
+    assert moves(snap["my"]) == [("Water", 100), ("Poison", 60)]
+    assert moves(snap["my_bench"][0]) == [("Water", 100), ("Normal", 0)]
 
 
 def _spite_node(client, my_moves=("Spite", "Scratch", "", "")):

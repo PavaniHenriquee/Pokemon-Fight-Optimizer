@@ -1,6 +1,8 @@
 """
-Coverage report (ENGINE_PLAN.md 1.3): every move, held item, ability and trainer item the trainers up to the
-Champion use, whether the engine supports it, and how ENGINE_PLAN.md covers it. It only prints.
+Coverage report: every move, held item, ability and trainer item the trainers up to the Champion use,
+whether the engine supports it, and how a plan file covers it. It only prints. The plan it was written for
+(ENGINE_PLAN.md at the repo root, one checkbox line per move, item or ability under "## Phase N" and
+"### N.M" headings) is finished: without that file the plan columns and checks come out empty.
 
 - Trainers per split: how many the engine runs now, and after each phase if they're done in the plan's order.
 - What trainers use: the first split, how many trainers, supported or not, the plan's step.
@@ -63,7 +65,7 @@ def load() -> dict:
         "trainers": _json("TrainerDB.json"),
         "encounters": _json("EncounterDB.json"),
         "item_locations": _json("ItemLocationDB.json")["locations"],
-        "plan": PLAN.read_text(encoding="utf-8"),
+        "plan": PLAN.read_text(encoding="utf-8") if PLAN.exists() else "",
         "pk": pkDB,
         "moves": set(moveDB),
         "items": set(itemDB),

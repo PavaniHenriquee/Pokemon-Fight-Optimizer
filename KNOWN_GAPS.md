@@ -2,13 +2,13 @@
 
 ## Trainer AI
 
-- AI, where Pokemow and [pp] `trainer_ai/script.s` differ and the engine follows one of them (checked 13.2 with
+- AI, where Pokemow and [pp] `trainer_ai/script.s` differ and the engine follows one of them (checked with
   Pokemow's data files):
   - Expert Haze (19 trainers) follows [pp]: 206/256 of +3, and the low side reads accuracy. Pokemow says 50/256
     of +3 and reads evasion on both sides.
   - Expert Power Swap / Guard Swap (1 trainer) follow [pp]'s branches; Pokemow sums both gaps capped at 4, which
     gives one more point in a few cases (gaps 2-3 and 2-3).
-  - Expert Snatch (11.3, 1 trainer) follows Pokemow: slower, target at 25% or less with no Recover / Defense
+  - Expert Snatch (1 trainer) follows Pokemow: slower, target at 25% or less with no Recover / Defense
     Curl seen is 26/256 of +1 and ends. [pp] `Expert_Snatch_TryScorePlus1` sends the other 230/256 on to the
     226/256 roll of -2.
   - Into my Wonder Guard the engine gives -12 to every damaging move (Pokemow `Check_WonderGuard`). [pp]
@@ -25,7 +25,7 @@
 - AI: `post_ko_damage` (`sub_after_death` phase 2) floors each type multiplier; [pp] `ApplyTypeMultiplier` uses
   `BattleSystem_Divide` (at least 1). It reads the data power, so a Charge / Technician / item boost counts but
   nothing a battle script sets (`powerMultiplier`).
-- AI: `ai_move_damage` doubles Gust / Earthquake / Surf into a semi-invulnerable target (6.3) and `ai_move_view`
+- AI: `ai_move_damage` doubles Gust / Earthquake / Surf into a semi-invulnerable target and `ai_move_view`
   gives Weather Ball its weather type and double power. Pokemow's Damage section lists both as ignored by the
   AI's damage calc ("damage calculation omits adjusting the type of Weather Ball"), like Stomp into Minimize and
   the Rollout / Fury Cutter streaks, which the engine does ignore.
@@ -40,7 +40,6 @@
 
 - The confusion self-hit has no weather, so Flower Gift's sun boost doesn't reach it
   (`early_returns` has no field state).
-- Metronome can call moves whose mechanics aren't in yet; they run as their data says.
 - Metal Burst called by Metronome or Copycat always fails: whether the turn records damage is decided from the
   selected move (`action`'s `record_phy` / `record_sp`), so the caller's turn records nothing. [pp] records
   `lastDamageTaken` on every hit.
@@ -76,10 +75,10 @@
 - Custap is eaten when the turn order is set, not when its holder moves: a holder KO'd first by a higher
   priority move loses it ([pp] keeps it), and its slot's Recycle item follows.
 - Choice lock: [pp] also clears the lock of a Pokemon hit while holding no choice item; the engine keeps it
-  stored (it does nothing without a choice item) until a choice item comes back, which only Trick can do (4.5).
+  stored (it does nothing without a choice item) until a choice item comes back, which only Trick can do.
 - Mimic follows [SD] gen4 (the target's last used move, a miss included). [pp] `movePrevByBattler` is cleared
   when the move failed, so its Mimic fails after a miss.
-- Mimic, Sketch, Transform (12.2):
+- Mimic, Sketch, Transform:
   - Sketch's new move isn't written to `box.json`, it only lasts the battle.
   - `node_key` has one bit for "a slot was replaced", not which move my Mimic copied.
   - A Disable on a replaced slot ends at once ([pp] lets its counter run on a move that is gone). Transform also
@@ -97,7 +96,7 @@
   `subscript_rest`, CHECK_STATUS_STATE_SLEEP); [SD gen4]'s uproar stops every sleep.
 - Called moves under Gravity or Heal Block fail ([SD] onModifyMove, my call). [pp] `Move_CanBeMetronomed`
   rerolls Metronome's pick instead and fails Copycat.
-- Me First (12.3) follows [SD] gen4: the x1.5 lasts the turn, its fail list has Metal Burst, and a status move is
+- Me First follows [SD] gen4: the x1.5 lasts the turn, its fail list has Metal Burst, and a status move is
   told by its category. [pp] `CalcMoveDamage`'s `meFirstTurnNumber` keeps the boost for a called charge move's
   release turn, and for the next turn's hit when the copied move never reached the damage calc (a miss, Protect).
   [pp] `sCannotMeFirstMoves` leaves Metal Burst out and tests `power != 0`.
@@ -114,14 +113,14 @@
   turn: my slower move goes into it and fails. What [pp] does there wasn't checked.
 - My U-turn: `_after_move_items` runs while the user is still in, before my pick (like Baton Pass). [pp] switches
   it out inside `subscript_attack_then_switch_out`, so a status berry can fire a step early here.
-- Magic Coat / Snatch (11.3): a called move (Metronome, Copycat...) can be bounced or snatched ([SD]); [pp] has
+- Magic Coat / Snatch: a called move (Metronome, Copycat...) can be bounced or snatched ([SD]); [pp] has
   `SYSCTL_SKIP_STOLEN_CHECK` and whether a called move sets it wasn't traced. A stolen move keeps the original
   user's Metronome item count (not checked in [pp]). The rollout scores both moves as plain status moves.
 
 ## Items
 
-- Not handled: Klutz and Embargo ([pp] `Battler_HeldItem` returns no item for them; the speed-halving items
-  must keep working under them, [pp] reads the raw item there). Covet / Thief, Knock Off and Trick failing on a
+- Not handled: Klutz (no RP species has it; [pp] `Battler_HeldItem` returns no item for it, and the speed-halving
+  items must keep working under it, [pp] reads the raw item there). Covet / Thief, Knock Off and Trick failing on a
   defender whose Quick Claw or Custap activated this turn ([pp] `BtlCmd_TryStealItem`, `subscript_knock_off`,
   `subscript_exchange_items`).
 - Knock Off's Sticky Hold check reads the attacker's Mold Breaker directly, not through `ignorable_ability`.
@@ -145,23 +144,22 @@
 - MoveDB: Earthquake's flag is spelled `nonsky`, every other move's `non_sky`. Nothing reads it yet.
 - `battle_driver.py`'s `_blocked` (the independent `legal_actions`) has Gravity but not Heal Block; no scenario
   gives my side a healing move under Heal Block yet.
-- MoveDB order: `SHOCK_WAVE` sits before `SCRATCH` in `MoveName` and Nightmare before Night Shade in
-  MoveDB.json. `add_moves` leaves existing lines alone, so a new move next to them can land a step off
-  (Night Slash would go before Nightmare).
+- MoveDB order: Nightmare sits before Night Shade in MoveDB.json (`MoveName` has them in order). `add_moves`
+  leaves existing lines alone, so a new move next to them lands a step off (Night Slash went before Nightmare).
 - MoveDB: Cut's `crit_ratio`, Strength's Attack raise and Hurricane's missing confusion are hand edits (RP effect
   changes, which `add_moves` only prints), so `add_moves --check` should list all three as different. Not run to
   confirm.
 - Tests that seed Metronome (`test_choice_item_locks_metronome_into_itself`, the `move_calling` golden scenario)
   call a different move each time `METRONOME_POOL` grows, so a MoveDB batch can move them.
 - `Models/battlefield.py` (`Battlefield`) isn't used anywhere, and its `to_np` writes Trick Room and its turns at
-  indices 5 and 6, which aren't today's `Field` layout. Left alone (9.2).
+  indices 5 and 6, which aren't today's `Field` layout. Left alone.
 
 ## Search and Continue
 
 - Search: in the death phase `node_key` leaves out my whole side, my side conditions included, so a Future Sight
   the foe set on my side this turn doesn't split nodes there (nor Spikes / Toxic Spikes it set). Rare: my active
   has to faint the same turn.
-- Search: the rollout (`status_move_blocked`) doesn't see the 8.1 fails (`stage_move_fails`: Belly Drum at half
+- Search: the rollout (`status_move_blocked`) doesn't see the stat-stage fails (`stage_move_fails`: Belly Drum at half
   HP or less or at +6, Acupressure with every stat at +6 or behind its Substitute, Captivate on Oblivious, the same
   gender or genderless; `confuse_boost_fails`: Swagger / Flatter at +6 on a confused foe), so it weighs them at 1.
   `stage_move_fails` reveals Oblivious, so the rollout would need a version without the reveal.
@@ -169,19 +167,19 @@
   call (a choice lock, Encore, only uncallable moves, `sleep_talk_move`), so it weighs those at 1.
 - Search: the rollout's quick type check (`rollout_pref`) uses `gravity_types`, so it misses Ingrain grounding a
   Flying type (Iron Ball and Gravity reach it).
-- Search: the rollout (`rollout_pref`) doesn't weigh Jump Kick / High Jump Kick's crash (6.5) on a move that could
+- Search: the rollout (`rollout_pref`) doesn't weigh Jump Kick / High Jump Kick's crash on a move that could
   miss or hit an immune target (a Ghost: no damage and no crash in [pp]).
 - Search: the rollout's damage estimate (`mcts_eval.py`) sees Present at power 0 and Triple Kick / Beat Up as one
-  10-power hit (7.1), only its move weights are off.
+  10-power hit, only its move weights are off.
 - Search: the rollout (`rollout_pref`) runs `calculate_damage` on Super Fang, Endeavor and Metal Burst like on
-  any power-0 move (7.2), so it never sees their KO, and a super effective Metal Burst (Steel) gets the bonus
+  any power-0 move, so it never sees their KO, and a super effective Metal Burst (Steel) gets the bonus
   weight even when it would fail moving first.
 - Search: the rollout (`rollout_pref`) weighs Payback, Revenge and Avalanche at their base power, and Sucker
-  Punch and Focus Punch as if they always hit (7.3): it doesn't see the doubling or the fail (a status move
+  Punch and Focus Punch as if they always hit: it doesn't see the doubling or the fail (a status move
   picked, a hit before Focus Punch). Only its move weights are off.
-- Search: the rollout weighs Trick Room at 1 like any status move (9.2), also when it's up and helps me (a second
+- Search: the rollout weighs Trick Room at 1 like any status move, also when it's up and helps me (a second
   one ends it). `field_move_fails` only catches Tailwind already up.
-- Search: the rollout doesn't see Baton Pass or Healing Wish (10.2) fail on my last Pokemon, both are weighed like
+- Search: the rollout doesn't see Baton Pass or Healing Wish fail on my last Pokemon, both are weighed like
   any status move.
 - Search: `node_key` sees a rampage only through `LOCKED_MOVE`, not `RAMPAGE_TURNS`, so 2 turns left and 1
   left (confusion this turn) share a node.
@@ -228,15 +226,10 @@
 
 ## Tracker, Box, Setup, UI, Lint
 
-- UI: a Substitute shows as a chip, without its HP.
-- UI: Block and Spider Web show the "Mean Look" chip (one bit for all three).
-- UI: no badge for a rampage (Thrash, Outrage, Petal Dance), like Rollout.
-- UI: no "the AI knows this ability" marker, and the field's weather shows while Cloud Nine / Air Lock
-  suppress it.
 - Tracker: met locations come from vanilla [pp] `header.json`s, RP's ROM wasn't read. The sheet's
   "met location" notes agree on every location they mention (Routes 204, 205, 212, the Lost Tower).
-- Tracker: two box Pokemon of one evolution line (only possible through manual add) move to the death
-  box together, since the tracker and the box match by line. Clearing a row removes only the first one.
+- Tracker: two box Pokemon of one evolution line (only in a box saved while the box could still add any
+  species) move to the death box together, since the tracker and the box match by line. Clearing a row removes only the first one.
 - Tracker: a sprite that fills its frame (Gyarados, Onix) covers part of its card's text at 2x.
 - Tracker: the starter lock only hides its ✕. Deleting its entry from the PC box still works; the starter stays
   chosen and shows "Not in your box".
@@ -253,14 +246,17 @@
 - Box: an entry saved with a gender before PkDB marked its species genderless keeps its ♂ / ♀ mark until
   it's edited. Battles already ignore it (`_build_battle`).
 - Box: a held item is only set and shown in the party, the box editor and summary don't have it.
-- Box editor: manual add can still add any species, on purpose, for manual testing while the app only
-  covers up to the 1st gym. To be removed once it covers the full game.
 - Setup: below 1800×900 (full HD at 125% Windows scaling is 1536×864) the side panels stay small and a party of
   5-6 takes 3 rows and scrolls.
 - Setup: a party card's ✕ reflows the cards, so a sprite can land under the cursor and open its hover card.
 - Setup: at 3× a sprite that fills its frame (Gyarados) pokes a few pixels past its party card's edge.
 - Lint: the `calculateStats` export in `PokemonSlots.tsx` fails `react-refresh/only-export-components`, and so do
   `ui/button.tsx` and `ui/combobox.tsx`. `ConfigureView.tsx` has two `react-hooks/exhaustive-deps` warnings.
-- Setup: Natural Gift shows MoveDB's Normal with no power, the engine takes both from the held berry
-  (Hidden Power follows the IVs, `lib/hiddenPower.ts`).
-- UI: Weather Ball shows MoveDB's Normal 50 in the move lists, the engine uses the weather's type and 100.
+
+## Out of scope
+
+- Double and multi battles: Spear Pillar (Mars + Jupiter, with Barry as partner), Riley's tag battle on Iron
+  Island, and Twins and couples on routes. I play them without the tool. TODO.txt's "Doubles: Bide" goes with them.
+- Post-game trainers and rematches (the sheet's POST GAME and REMATCHES tabs).
+- The plates (Multitype's and Judgment's type change): post-Champion pickups. Arceus itself is in, and without a
+  plate Judgment is a plain Normal move.
