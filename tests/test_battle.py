@@ -4139,6 +4139,144 @@ def test_fling_has_no_effect_on_an_embargoed_target(make_pokemon, make_battle):
     assert foe[Pok.STATUS] == 0 and foe[Pok.CURRENT_HP] < foe[Pok.MAX_HP]
 
 
+def _klutz_battle(make_pokemon, make_battle, my_item="Leftovers", my_ability="Klutz",
+                  my_moves=("Growl",), opp_ability="Sturdy", opp_moves=("Defense Curl",)):
+    """My Rattata, Klutz unless told otherwise"""
+    arr = make_battle([make_pokemon("Rattata", 20, my_ability, list(my_moves), item=my_item),
+                       make_pokemon("Geodude", 20, "Sturdy", ["Tackle"], item="Leftovers")],
+                      [make_pokemon("Geodude", 20, opp_ability, list(opp_moves))])
+    return arr, my_active(arr), opp_active(arr)
+
+
+def test_klutz_stops_the_held_item(make_pokemon, make_battle):
+    """pokeplatinum Battler_HeldItem returns no item for Klutz: the item stays, no Leftovers heal"""
+    arr, me, _ = _klutz_battle(make_pokemon, make_battle)
+    me[Pok.CURRENT_HP] -= 20
+    hp = me[Pok.CURRENT_HP]
+    assert me[Item.ID] == ItemNames.LEFTOVERS and me[Item.HOLD_EFFECT] == 0
+    turn_sim(0, (MOVE, 0), arr)
+    assert me[Pok.CURRENT_HP] == hp
+
+
+@pytest.mark.parametrize("item, halved", [("Iron Ball", True), ("Choice Scarf", False)])
+def test_klutz_and_speed_items(make_pokemon, make_battle, item, halved):
+    """The speed-halving items still work (pokeplatinum reads the raw item for
+    sSpeedHalvingItemEffects)"""
+    _, me, _ = _klutz_battle(make_pokemon, make_battle, my_item=item)
+    speed = me[Pok.SPEED]
+    assert check_speed(me, me, 0)[0] == (speed // 2 if halved else speed)
+
+
+def test_gastro_acid_turns_klutz_off(make_pokemon, make_battle):
+    """pokeplatinum Battler_Ability reads no ability, so Battler_HeldItem sees the item; it's
+    Klutz again after the switch-out"""
+    _, me, _ = _klutz_battle(make_pokemon, make_battle)
+    engine_helper.suppress_ability(me)
+    assert me[Item.HOLD_EFFECT] != 0
+    engine_helper.reset_switch_out(me)
+    assert me[Pok.AB_ID] == AbilityNames.KLUTZ and me[Item.HOLD_EFFECT] == 0
+
+
+def test_worry_seed_ends_klutz_until_the_switch_out(make_pokemon, make_battle):
+    """The item works under the new ability and stops again once Klutz is back"""
+    _, me, _ = _klutz_battle(make_pokemon, make_battle)
+    assert engine_helper.worry_seed(me)
+    assert me[Item.HOLD_EFFECT] != 0
+    engine_helper.reset_switch_out(me)
+    assert me[Pok.AB_ID] == AbilityNames.KLUTZ
+    assert me[Item.ID] == ItemNames.LEFTOVERS and me[Item.HOLD_EFFECT] == 0
+
+
+def test_a_gained_klutz_stops_the_item(make_pokemon, make_battle):
+    """Skill Swap: the side that gets Klutz loses its item's effect, the other gets it back"""
+    arr, me, foe = _klutz_battle(make_pokemon, make_battle)
+    foe[Item.ID] = ItemNames.LEFTOVERS
+    engine_helper.refresh_item(foe)
+    engine_helper.skill_swap(me, foe, arr, True)
+    assert me[Pok.AB_ID] == AbilityNames.STURDY and me[Item.HOLD_EFFECT] != 0
+    assert foe[Pok.AB_ID] == AbilityNames.KLUTZ
+    assert foe[Item.ID] == ItemNames.LEFTOVERS and foe[Item.HOLD_EFFECT] == 0
+
+
+def test_trace_copies_klutz(make_pokemon, make_battle):
+    """The traced Klutz stops the tracer's item, until it switches out"""
+    arr = make_battle([make_pokemon("Rattata", 20, "Klutz", ["Growl"])],
+                      [make_pokemon("Ralts", 20, "Trace", ["Growl"], item="Leftovers")])
+    foe = opp_active(arr)
+    assert foe[Pok.AB_ID] == AbilityNames.KLUTZ
+    assert foe[Item.ID] == ItemNames.LEFTOVERS and foe[Item.HOLD_EFFECT] == 0
+    engine_helper.reset_switch_out(foe)
+    assert foe[Pok.AB_ID] == AbilityNames.TRACE and foe[Item.HOLD_EFFECT] != 0
+
+
+def test_klutz_gets_a_suppressed_item_from_trick(make_pokemon, make_battle):
+    """The swap rebuilds both blocks: the Klutz side's new item does nothing"""
+    arr = _trick_battle(make_pokemon, make_battle, "Choice Scarf", "Leftovers", my_ability="Klutz")
+    me, foe = my_active(arr), opp_active(arr)
+    assert engine_helper.swap_items(me, foe)
+    assert me[Item.ID] == ItemNames.LEFTOVERS and me[Item.HOLD_EFFECT] == 0
+    assert foe[Item.ID] == ItemNames.CHOICE_SCARF and foe[Item.HOLD_EFFECT] != 0
+
+
+def test_natural_gift_fails_with_klutz(make_pokemon, make_battle):
+    """pokeplatinum Battler_NaturalGiftPower reads Battler_HeldItem: the berry stays"""
+    arr, me, foe = _klutz_battle(make_pokemon, make_battle, "Oran Berry", my_moves=("Natural Gift",))
+    turn_sim(0, (MOVE, 0), arr)
+    assert foe[Pok.CURRENT_HP] == foe[Pok.MAX_HP] and me[Item.ID] == ItemNames.ORAN_BERRY
+
+
+def test_a_klutz_plucker_only_takes_the_berry(make_pokemon, make_battle):
+    """pokeplatinum PluckBerry: no script for a Klutz attacker, the berry still goes"""
+    me, foe = _pluck_battle(make_pokemon, make_battle)
+    engine_helper.set_ability(me, AbilityNames.KLUTZ)
+    battle.ps_moves(me, foe, move_slice(me, 0), 0, False, False)
+    assert me[Pok.CURRENT_HP] == 1 and foe[Item.ID] == 0
+
+
+def test_pluck_eats_a_klutz_targets_berry(make_pokemon, make_battle):
+    """pokeplatinum PluckBerry reads the target's raw item"""
+    me, foe = _pluck_battle(make_pokemon, make_battle, "Klutz")
+    battle.ps_moves(me, foe, move_slice(me, 0), 0, False, False)
+    assert me[Pok.CURRENT_HP] == 1 + me[Pok.MAX_HP] // 4 and foe[Item.ID] == 0
+
+
+def test_klutz_can_fling(make_pokemon, make_battle):
+    """pokeplatinum Battler_ItemFlingPower / Battler_ItemFlingEffect only check Embargo (Showdown
+    gen4 ignoringItem(true) too): the item's power and status, and the item is gone"""
+    arr = make_battle([make_pokemon("Machop", 20, "Klutz", ["Fling"], item="Flame Orb")],
+                      [make_pokemon("Rattata", 40, "Run Away", ["Growl"])])
+    me, foe = my_active(arr), opp_active(arr)
+    assert not engine_helper.fling_fails(me)
+    assert engine_helper.fling_move(me, foe, move_slice(me, 0))[Move.POWER] == 30
+    turn_sim(0, (MOVE, 0), arr)
+    assert foe[Pok.STATUS] == Status.BURN and me[Item.ID] == 0
+
+
+def test_fling_works_on_a_klutz_target(make_pokemon, make_battle):
+    """pokeplatinum BattleSystem_FlingItem only drops the script for an Embargoed target"""
+    _, me, foe = _fling_battle(make_pokemon, make_battle, "Flame Orb", opp_level=40)
+    engine_helper.set_ability(foe, AbilityNames.KLUTZ)
+    _fling(me, foe)
+    assert foe[Pok.STATUS] == Status.BURN
+
+
+def test_embargo_works_on_klutz(make_pokemon, make_battle):
+    """pokeplatinum subscript_embargo_start has no Klutz check; the item stays off after Klutz goes"""
+    _, me, _ = _klutz_battle(make_pokemon, make_battle)
+    assert engine_helper.embargo(me)
+    engine_helper.worry_seed(me)
+    assert me[Item.HOLD_EFFECT] == 0
+
+
+def test_trainer_items_work_on_a_klutz_pokemon(make_pokemon, make_battle):
+    """pokeplatinum TrainerAI_ShouldUseItem only checks Embargo"""
+    arr = make_battle([make_pokemon("Rattata", 20, "Run Away", ["Growl"])],
+                      [make_pokemon("Geodude", 20, "Klutz", ["Tackle"])],
+                      trainer_items=(Potions.FULL_RESTORE,))
+    opp_active(arr)[Pok.CURRENT_HP] = 1
+    assert return_idx(arr) < 0
+
+
 @pytest.mark.parametrize("item", ["King's Rock", "Razor Fang"])
 def test_fling_flinches(make_pokemon, make_battle, item):
     """A sure flinch (Showdown fling.volatileStatus)"""

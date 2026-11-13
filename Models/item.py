@@ -4,6 +4,7 @@ from Utils.jit import njit
 from Models.helper import ItemActivation, ItemType, Types, HoldEffect, Status, VolStatus, VolStatus2
 from Models.idx_const import Item as ItemIdx, ITEM_LEN, Pok
 from DataBase.ItemDB import ItemNames
+from DataBase.AbilitiesDB import AbilityNames
 from DataBase.PkDB import PokemonName
 from DataBase.loader import itemDB
 
@@ -54,6 +55,8 @@ _ID = ItemIdx.ID
 _END = ItemIdx.ID + ITEM_LEN
 _VOL_STATUS2 = Pok.VOL_STATUS2
 _EMBARGO = VolStatus2.EMBARGO
+_AB_ID = Pok.AB_ID
+_KLUTZ = AbilityNames.KLUTZ
 # Columns of an ITEM_TABLE row
 _HOLD_EFFECT_COL = ItemIdx.HOLD_EFFECT - ItemIdx.ID
 _ITEM_TYPE_COL = ItemIdx.ITEM_TYPE - ItemIdx.ID
@@ -66,15 +69,33 @@ def embargoed(pok):
 
 
 @njit
+def item_suppressed(pok):
+    """Embargo or Klutz: the held item does nothing (pokeplatinum Battler_HeldItem). Gastro Acid
+    turns Klutz off, AB_ID reads no ability then"""
+    return embargoed(pok) or pok[_AB_ID] == _KLUTZ
+
+
+@njit
 def refresh_item(pok):
     """
-    Rebuild the item block from the item id, and under Embargo keep only the id: every effect read
-    sees no item, while checks for holding one still see it (pokeplatinum Battler_HeldItem returns
-    ITEM_NONE, the raw heldItem stays)
+    Rebuild the item block from the item id, and under Embargo or Klutz keep only the id: every
+    effect read sees no item, while checks for holding one still see it (pokeplatinum
+    Battler_HeldItem returns ITEM_NONE, the raw heldItem stays). Runs whenever the item, Embargo or
+    the ability changes
     """
     pok[_ID:_END] = ITEM_TABLE[pok[_ID]]
-    if embargoed(pok):
+    if item_suppressed(pok):
         pok[_ID + 1:_END] = 0
+
+
+@njit
+def fling_item(pok):
+    """The item block Fling reads: Embargo empties it, Klutz doesn't (pokeplatinum
+    Battler_ItemFlingPower and Battler_ItemFlingEffect only check embargoTurns; Showdown gen4
+    ignoringItem(true))"""
+    if embargoed(pok):
+        return ITEM_TABLE[0]
+    return ITEM_TABLE[pok[_ID]]
 
 
 @njit

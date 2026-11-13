@@ -24,7 +24,7 @@ from Models.idx_const import (
     ITEM_LEN, POK_LEN, MOVE_STRIDE, OFFSET_MOVE, SIDE_TOXIC_SPIKES, AB_LEN, SIDE_SPIKES
 )
 from Models.helper import TARGET_SELF_SIDE, Target
-from Models.item import ITEM_TABLE, refresh_item, embargoed
+from Models.item import ITEM_TABLE, refresh_item, embargoed, item_suppressed, fling_item
 from Models.ability import ABILITY_TABLE
 from Models.move import METRONOME_POOL, METRONOME_FORBIDDEN, KINGS_ROCK_MOVES, MOVE_TABLE
 from Models.constants import (
@@ -254,6 +254,9 @@ FLING_SEC_TARGET = Target.NORMAL
 ITEM_HOLD_EFFECT_COL = _ITEM_HOLD_EFFECT - _ITEM_ID
 ITEM_EFFECT_PARAM_COL = _ITEM_EFFECT_PARAM - _ITEM_ID
 ITEM_TYPE_COL = _ITEM_ITEM_TYPE - _ITEM_ID
+ITEM_FLING_POWER_COL = _ITEM_FLING_POWER - _ITEM_ID
+ITEM_FLING_STATUS_COL = _ITEM_FLING_STATUS - _ITEM_ID
+ITEM_FLING_VOLATILE_COL = _ITEM_FLING_VOLATILE - _ITEM_ID
 # Moves that call another move
 CALLER_MOVES = (
     _MOVENAME_METRONOME, _MOVENAME_MIRROR_MOVE, _MOVENAME_COPYCAT, _MOVENAME_NATURE_POWER,
@@ -1185,7 +1188,7 @@ def eat_berry_bug_bite(attacker, defender):
     Pluck too. An Embargoed target's berry works, an Embargoed attacker only takes it away
     (pokeplatinum BattleSystem_PluckBerry)"""
     defender[_ITEM_ID:_ITEM_ID + ITEM_LEN] = ITEM_TABLE[defender[_ITEM_ID]]
-    if not embargoed(attacker):
+    if not item_suppressed(attacker):
         _apply_berry_effect(defender, attacker, True)
     clear_item(defender)
 
@@ -1371,7 +1374,7 @@ def fling_fails(pok):
     BattleSystem_FlingItem). The item stays then
     """
     return (
-        pok[_ITEM_FLING_POWER] == 0
+        fling_item(pok)[ITEM_FLING_POWER_COL] == 0
         or pok[_POK_AB_ID] == _ABILITYNAMES_MULTITYPE
         or pok[_ITEM_ID] == _ITEMNAMES_GRISEOUS_ORB
     )
@@ -1385,12 +1388,13 @@ def fling_move(pok, target, move):
     onPrepareHit). None into an Embargoed target (pokeplatinum BattleSystem_FlingItem)
     """
     mv = move.copy()
-    mv[_MOVE_POWER] = pok[_ITEM_FLING_POWER]
-    if not embargoed(target) and (pok[_ITEM_FLING_STATUS] or pok[_ITEM_FLING_VOLATILE]):
+    row = fling_item(pok)
+    mv[_MOVE_POWER] = row[ITEM_FLING_POWER_COL]
+    if not embargoed(target) and (row[ITEM_FLING_STATUS_COL] or row[ITEM_FLING_VOLATILE_COL]):
         mv[_SEC_CHANCE] = 100
         mv[_SEC_TARGET] = FLING_SEC_TARGET
-        mv[_SEC_STATUS] = pok[_ITEM_FLING_STATUS]
-        mv[_SEC_VOL_STATUS] = pok[_ITEM_FLING_VOLATILE]
+        mv[_SEC_STATUS] = row[ITEM_FLING_STATUS_COL]
+        mv[_SEC_VOL_STATUS] = row[ITEM_FLING_VOLATILE_COL]
     return mv
 
 
@@ -1978,13 +1982,14 @@ def reset_switch_out(pok):
     pok[_POK_LAST_RESORT] = 0
     pok[_POK_STOCKPILE] = 0
     pok[_POK_LOCK_ON_TURNS] = 0
-    refresh_item(pok)
     pok[_POK_AB_KNOWN] = 0
     # Worry Seed's ability lasts until the Pokemon leaves the field
     if pok[_POK_BASE_AB_ID]:
         pok[_POK_AB_ID:_POK_AB_ID + AB_LEN] = ABILITY_TABLE[pok[_POK_BASE_AB_ID]]
         pok[_POK_BASE_AB_ID] = 0
     pok[_POK_SUPPRESSED_AB_ID] = 0
+    # After the ability is its own again: Klutz
+    refresh_item(pok)
     # Conversion, Conversion 2, Camouflage and Color Change last until then too
     pok[_POK_TYPE1] = pok[_POK_BASE_TYPE1]
     pok[_POK_TYPE2] = pok[_POK_BASE_TYPE2]
@@ -2150,6 +2155,7 @@ def trace(pok, foe):
     if pok[_POK_BASE_AB_ID] == 0:
         pok[_POK_BASE_AB_ID] = pok[_POK_AB_ID]
     pok[_POK_AB_ID:_POK_AB_ID + AB_LEN] = ABILITY_TABLE[raw_ability(foe)]
+    refresh_item(pok)
     return True
 
 
@@ -3261,6 +3267,7 @@ def set_ability(pok, ability):
         pok[_POK_SUPPRESSED_AB_ID] = ability
     else:
         pok[_POK_AB_ID:_POK_AB_ID + AB_LEN] = ABILITY_TABLE[ability]
+        refresh_item(pok)
 
 
 @njit
@@ -3278,6 +3285,7 @@ def suppress_ability(pok):
     pok[_POK_SUPPRESSED_AB_ID] = ability
     pok[_POK_AB_ID:_POK_AB_ID + AB_LEN] = ABILITY_TABLE[0]
     pok[_POK_VOL_STATUS2] |= _VOLSTATUS2_GASTRO_ACID
+    refresh_item(pok)
 
 
 @njit

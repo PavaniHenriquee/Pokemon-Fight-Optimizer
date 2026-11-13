@@ -651,6 +651,17 @@ def test_snapshot_restores_bench_items():
         assert (pok_slice(out, i, False) == pok_slice(arr, i, False)).all()
 
 
+def test_snapshot_keeps_a_benched_klutz_item_off():
+    """The rebuilt item block of a benched Klutz Pokemon still reads no item"""
+    initial = build_scenario("starters")
+    bench = pok_slice(initial, 1, False)
+    bench[Pok.AB_ID] = AbilityNames.KLUTZ
+    bench[Item.ID:Item.ID + ITEM_LEN] = ITEM_TABLE[ItemNames.LEFTOVERS]
+    bench[Item.ID + 1:Item.ID + ITEM_LEN] = 0
+    out = reconstruct_battle_array(NodeSnapshot.from_state(GameState(initial.copy())), initial)
+    assert (pok_slice(out, 1, False) == bench).all()
+
+
 # ── What the foe really did ──────────────────────────────────────────────────
 
 SCRATCH, GROWL = (MOVE, 0), (MOVE, 1)

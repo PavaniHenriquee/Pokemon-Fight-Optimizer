@@ -119,10 +119,8 @@
 
 ## Items
 
-- Not handled: Klutz (no RP species has it; [pp] `Battler_HeldItem` returns no item for it, and the speed-halving
-  items must keep working under it, [pp] reads the raw item there). Covet / Thief, Knock Off and Trick failing on a
-  defender whose Quick Claw or Custap activated this turn ([pp] `BtlCmd_TryStealItem`, `subscript_knock_off`,
-  `subscript_exchange_items`).
+- Not handled: Covet / Thief, Knock Off and Trick failing on a defender whose Quick Claw or Custap activated this
+  turn ([pp] `BtlCmd_TryStealItem`, `subscript_knock_off`, `subscript_exchange_items`).
 - Knock Off's Sticky Hold check reads the attacker's Mold Breaker directly, not through `ignorable_ability`.
 - [pp] skips Trace for a Griseous Orb holder (unreachable, only Giratina can hold it).
 - Two actives both holding Lagging Tail / Full Incense: [pp] lets the slower go first, the engine goes by speed

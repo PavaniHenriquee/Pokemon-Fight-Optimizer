@@ -5,7 +5,8 @@ from Utils.loader import natures
 from DataBase.loader import pkDB, abDB, itemDB, moveDB
 from DataBase.PkDB import PokemonName
 from DataBase.MoveDB import MoveName
-from Models.idx_const import Move as MoveIdx
+from DataBase.AbilitiesDB import AbilityNames
+from Models.idx_const import Move as MoveIdx, Pok, BASE_LEN
 from Models.helper import type_to_number, Status, gender_to_number
 from Models.move import Moves, friendship_power
 from Models.ability import ability_to_np
@@ -217,6 +218,8 @@ class Pokemon:
                 move[MoveIdx.POWER] = friendship_power(move[MoveIdx.ID], self.friendship)
 
         item = item_to_np(self.item)
+        if ability[Pok.AB_ID - BASE_LEN] == AbilityNames.KLUTZ:
+            item[1:] = 0
 
         pok_array = np.concatenate([stats, ability, move1, move2, move3, move4, item], dtype=np.int32)
 

@@ -2855,6 +2855,10 @@ def _basic_fling(poke, item, user="Rattata", user_ability="Run Away", ai_species
     ({"item": "Toxic Orb", "user": "Grimer"}, 3),
     ({"item": "Poison Barb", "user": "Grimer", "ai_species": "Grimer"}, -5),
     ({"item": "Toxic Orb", "user": "Grimer", "ai_ability": "Guts"}, -5),
+    # Klutz: the AI can still throw it (not -10), and it counts like Guts
+    ({"item": "Iron Ball", "ai_ability": "Klutz"}, 0),
+    ({"item": "Toxic Orb", "user": "Grimer", "ai_ability": "Klutz"}, -5),
+    ({"item": "Flame Orb", "user": "Ponyta", "ai_ability": "Klutz"}, -5),
     ({"item": "Toxic Orb", "ai_ability": "Poison Heal"}, -5),
     ({"item": "Flame Orb", "user": "Ponyta"}, 3),
     ({"item": "Flame Orb", "user": "Ponyta", "ai_side": SideCondition.SAFEGUARD}, -5),
@@ -2896,6 +2900,13 @@ def test_expert_pluck_is_bug_bites(poke):
     assert _expert(ai_pok, user, 0.5) == (-1, [])
     ai_pok[Pok.TURNS] = 2
     assert _expert(ai_pok, user) == (0, [(1, 128)])
+
+
+def test_expert_fling_reads_a_klutz_items_power(poke):
+    """LoadFlingPower is Battler_ItemFlingPower, which Klutz doesn't empty"""
+    ai_pok = poke("Machop", 20, "Klutz", ["Fling"], item="Iron Ball")
+    user = poke("Geodude", 20, "Sturdy", ["Tackle"])
+    assert _expert(ai_pok, user, 2.0) == (4, [(1, 192)])
 
 
 def test_expert_embargo(poke):
@@ -2947,6 +2958,13 @@ def _expert_trick(poke, ai_item, user_item="", user="Rattata", user_ability="Run
     # A Magic Guard target sends the script to the Toxic Orb's AI checks (Pokemow agrees)
     ({"ai_item": "Black Sludge", "user": "Clefairy", "user_ability": "Magic Guard",
       "ai_species": "Magnemite"}, (-3, [])),
+    # A Klutz AI: -3 wherever its own side is checked (Pokemow; pokeplatinum's burn branch is -5)
+    ({"ai_item": "Toxic Orb", "user": "Grimer", "ai_ability": "Klutz"}, (-3, [])),
+    ({"ai_item": "Flame Orb", "user": "Ponyta", "ai_ability": "Klutz"}, (-3, [])),
+    ({"ai_item": "Black Sludge", "user": "Grimer", "ai_ability": "Klutz"}, (-3, [])),
+    ({"ai_item": "Black Sludge", "user": "Clefairy", "user_ability": "Magic Guard",
+      "ai_ability": "Klutz"}, (-3, [])),
+    ({"ai_item": "Toxic Orb", "ai_ability": "Klutz"}, (5, [])),
     ({"ai_item": "Figy Berry"}, (0, [(2, 206)])),
     ({"ai_item": "Figy Berry", "user_item": "Wiki Berry"}, (-3, [])),
     ({"ai_item": "Leftovers"}, (-3, [])),

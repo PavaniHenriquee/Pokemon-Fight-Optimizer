@@ -10,7 +10,7 @@ from DataBase.PkDB import POKEMON_ABILITY_POOL, POKEMON_LENGTH
 from DataBase.MoveDB import PHYSICAL, SPECIAL, FIRE_MOVES, WATER_MOVES, ELECTRIC_MOVES, MoveName
 from DataBase.AbilitiesDB import AbilityNames
 from DataBase.loader import abDB
-from Models.item import raw_hold_effect, embargoed
+from Models.item import raw_hold_effect, embargoed, fling_item
 from Models.idx_const import POK_LEN
 from Models.helper import TARGET_SELF_SIDE, TARGET_OPP_SIDE, STEEL_POISON
 from Models.constants import (
@@ -90,7 +90,7 @@ from Models.constants import (
     _MOVENAME_TRUMP_CARD, _MOVENAME_WRING_OUT, _MOVENAME_CRUSH_GRIP, _MOVENAME_PUNISHMENT,
     _MOVENAME_LAST_RESORT,
     _MOVENAME_THIEF, _MOVENAME_PLUCK, _MOVENAME_TRICK, _MOVENAME_SWITCHEROO, _MOVENAME_EMBARGO,
-    _MOVENAME_FLING, _ITEM_FLING_POWER, _ABILITYNAMES_GUTS, _ITEMNAMES_FLAME_ORB,
+    _MOVENAME_FLING, _ITEM_FLING_POWER, _ABILITYNAMES_GUTS, _ITEMNAMES_FLAME_ORB, _ABILITYNAMES_KLUTZ,
     _ITEMNAMES_KINGS_ROCK, _ITEMNAMES_POISON_BARB, _ITEMNAMES_RAZOR_FANG, _ITEMNAMES_TOXIC_ORB,
     _HOLDEFFECT_HP_RESTORE_PSN_TYPE, _HOLDEFFECT_EVS_UP_SPEED_DOWN, _HOLDEFFECT_LVLUP_EV_UP,
     _HOLDEFFECT_DMG_USER_CONTACT_XFR, _HOLDEFFECT_CHOICE_ATK, _HOLDEFFECT_CHOICE_SPATK,
@@ -283,6 +283,7 @@ FACADE_BOOST_STATUSES = (_STATUS_BURN, _STATUS_POISON, _STATUS_TOXIC, _STATUS_PA
 REMOVE_ITEM_M = (_MOVENAME_KNOCK_OFF, _MOVENAME_TRICK, _MOVENAME_SWITCHEROO)
 # Scored by expert_items
 ITEM_EXPERT_M = (_MOVENAME_TRICK, _MOVENAME_SWITCHEROO, _MOVENAME_EMBARGO, _MOVENAME_FLING)
+FLING_SELF_BAD_AB = (_ABILITYNAMES_GUTS, _ABILITYNAMES_KLUTZ)
 # Pokemow List_BadTrade, by hold effect (pokeplatinum Expert_Trick_BadOpponentItems): Macho Brace,
 # the choice items, Iron Ball, Lagging Tail / Full Incense, Sticky Barb, the Power items, the Orbs
 # and Black Sludge
@@ -1207,10 +1208,10 @@ def basic_fling(ability, ai_pok, user_pok, ai_side, user_side):
         return -10
     if item in FLING_POISON_ITEMS:
         if ai_ab == _ABILITYNAMES_POISON_HEAL or _cant_poison(user_pok, ability, user_side):
-            return -5 if _cant_poison(ai_pok, ai_ab, ai_side) or ai_ab == _ABILITYNAMES_GUTS else 3
+            return -5 if _cant_poison(ai_pok, ai_ab, ai_side) or ai_ab in FLING_SELF_BAD_AB else 3
     elif item == _ITEMNAMES_FLAME_ORB:
         if _cant_burn(user_pok, ability, user_side):
-            return -5 if _cant_burn(ai_pok, ai_ab, ai_side) or ai_ab == _ABILITYNAMES_GUTS else 3
+            return -5 if _cant_burn(ai_pok, ai_ab, ai_side) or ai_ab in FLING_SELF_BAD_AB else 3
     elif item == _ITEMNAMES_LIGHT_BALL:
         if (
             user_side & _SIDECONDITION_SAFEGUARD
@@ -2663,7 +2664,7 @@ def expert_items(move, ai_pok, u_pok, effectiveness, rand, idx, ai_side, user_si
     if move_id == _MOVENAME_FLING:
         if effectiveness == 0 or effectiveness == 0.25 or effectiveness == 0.5:
             return 0 if ai_pok[_POK_ITEM_ID] in FLING_GOOD_ITEMS else -1
-        power = ai_pok[_ITEM_FLING_POWER]
+        power = fling_item(ai_pok)[_ITEM_FLING_POWER - _POK_ITEM_ID]
         if power < 30:
             return -2
         if power > 90:
@@ -2683,6 +2684,7 @@ def expert_items(move, ai_pok, u_pok, effectiveness, rand, idx, ai_side, user_si
     theirs = raw_hold_effect(u_pok)
     ai_ab = ai_pok[_POK_AB_ID]
     u_ab = u_pok[_POK_AB_ID]
+    klutz = ai_ab == _ABILITYNAMES_KLUTZ
     if theirs in TRICK_BAD_TRADE:
         return -3
     if mine in TRICK_DISRUPTIVE:
@@ -2690,18 +2692,18 @@ def expert_items(move, ai_pok, u_pok, effectiveness, rand, idx, ai_side, user_si
     if mine == _HOLDEFFECT_PSN_USER:
         if not _cant_poison(u_pok, u_ab, user_side):
             return 5
-        return -3 if _cant_poison(ai_pok, ai_ab, ai_side) else 5
+        return -3 if _cant_poison(ai_pok, ai_ab, ai_side) or klutz else 5
     if mine == _HOLDEFFECT_BRN_USER:
         if not _cant_burn(u_pok, u_ab, user_side):
             return 5
-        return -3 if _cant_burn(ai_pok, ai_ab, ai_side) else 5
+        return -3 if _cant_burn(ai_pok, ai_ab, ai_side) or klutz else 5
     if mine == _HOLDEFFECT_HP_RESTORE_PSN_TYPE:
         if u_pok[_POK_TYPE1] == _TYPES_POISON or u_pok[_POK_TYPE2] == _TYPES_POISON:
             ai_poison = ai_pok[_POK_TYPE1] == _TYPES_POISON or ai_pok[_POK_TYPE2] == _TYPES_POISON
-            return -3 if ai_poison or ai_ab == _ABILITYNAMES_MAGIC_GUARD else 5
+            return -3 if ai_poison or ai_ab == _ABILITYNAMES_MAGIC_GUARD or klutz else 5
         # The script jumps to the Toxic Orb's checks here (Pokemow agrees)
         if u_ab == _ABILITYNAMES_MAGIC_GUARD:
-            return -3 if _cant_poison(ai_pok, ai_ab, ai_side) else 5
+            return -3 if _cant_poison(ai_pok, ai_ab, ai_side) or klutz else 5
         return 5
     if mine in FLAVOR_BERRY_EFFECTS:
         if theirs in FLAVOR_BERRY_EFFECTS:

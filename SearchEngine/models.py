@@ -20,7 +20,7 @@ from Models.constants import (
     _POK_METRONOME_COUNT, _POK_BASE_AB_ID, _FIELD_OPP_MOVE_RAN, _FIELD_PENDING_OPP_MOVE,
     _POK_TYPE1, _POK_TYPE2, _POK_ENCORE_TURNS, _POK_DISABLE_TURNS, _VOLSTATUS_ENCORE,
     _VOLSTATUS_DISABLE, _FIELD_TRICKROOM, _POK_CHOICE_LOCK, _ITEM_HOLD_EFFECT, _MOVENAME_LAST_RESORT,
-    _VOLSTATUS2_TORMENT, _POK_LAST_MOVE_ID, _POK_ORIG_MOVE1,
+    _VOLSTATUS2_TORMENT, _POK_LAST_MOVE_ID, _POK_ORIG_MOVE1, _ABILITYNAMES_KLUTZ,
 )
 from Models.trainer_ai import return_idx
 from Models.helper import ActionType, BattlePhase
@@ -594,6 +594,8 @@ def reconstruct_battle_array(snap: NodeSnapshot, initial: np.ndarray) -> np.ndar
         out[base + Pok.ITEM_ID : base + Pok.ITEM_ID + ITEM_LEN] = ITEM_TABLE[
             snap.bench_delta[i, BENCH_ITEM]
         ]
+        if out[base + Pok.AB_ID] == _ABILITYNAMES_KLUTZ:
+            out[base + Pok.ITEM_ID + 1 : base + Pok.ITEM_ID + ITEM_LEN] = 0
         out[base + Pok.CONSUMED_ITEM] = snap.bench_delta[i, BENCH_CONSUMED_ITEM]
         out[base + Pok.ITEM_KNOCKED_OFF] = snap.bench_delta[i, BENCH_KNOCKED_OFF]
     for i in range(6):

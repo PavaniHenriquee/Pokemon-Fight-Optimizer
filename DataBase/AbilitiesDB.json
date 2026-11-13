@@ -192,6 +192,10 @@
     "name": "keen_eye",
     "when": null
   },
+  "Klutz": {
+    "name": "klutz",
+    "when": null
+  },
   "Leaf Guard": {
     "breakable": true,
     "name": "leaf_guard",

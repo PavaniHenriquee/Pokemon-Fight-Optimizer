@@ -50,7 +50,8 @@ class AbilityNames:
     INTIMIDATE    = INSOMNIA + 1
     IRON_FIST     = INTIMIDATE + 1
     KEEN_EYE      = IRON_FIST + 1
-    LEAF_GUARD    = KEEN_EYE + 1
+    KLUTZ         = KEEN_EYE + 1
+    LEAF_GUARD    = KLUTZ + 1
     LEVITATE      = LEAF_GUARD + 1
     LIGHTNING_ROD = LEVITATE + 1
     LIMBER        = LIGHTNING_ROD + 1
