@@ -83,6 +83,15 @@ sources>`, `NUMBA_CACHE_ON=0` opts out; the installed app uses `%LOCALAPPDATA%`)
   the moves follow [pp] `BoxPokemon_SetDefaultMoves` and refill with the level until a move is edited, a
   move not in MoveDB is left out (it would stop a search with a `KeyError`), and the ability stays empty
   when the species has two.
+- The Tracker's Pokémon tab is three groups, each in story order: Caught (dead ones too), Available, Missed.
+- The bag (`bag` on the run, the Tracker's Bag tab) is what I own of each holdable item, held ones included.
+  Ticking an item pickup on the Items tab adds one and unticking takes one out (`withBag`); rods and TMs
+  never go in. A run saved before the bag existed gets its ticked pickups once, on load
+  (`_bag_from_pickups`). In Setup a party Pokémon can only hold what the bag has left after the rest of
+  the party (`partyItems`), plus what it already holds. Box Pokémon outside the party don't count.
+- Setup's Opponent panel lists one split at a time. The split isn't saved: it follows the selected trainer
+  (`last_trainer`), so ‹ › roll over into the next split. The splits come from `TrainerDB.json`'s order,
+  the panel's colour from `splitColor` (`lib/format.ts`): the Gym Leader's type, gold for the Champion.
 - `"genderless": true` in `PkDB.json` comes from [SD] `gender: "N"` and [pp] `GENDER_RATIO_NO_GENDER`, which
   agree on every species. The box popup offers only "—" for those and only ♂ / ♀ for the rest.
 - The box stays `null` until the real box has loaded (`lib/useBox.ts`), and an unreadable `box.json` or
@@ -111,5 +120,10 @@ sources>`, `NUMBA_CACHE_ON=0` opts out; the installed app uses `%LOCALAPPDATA%`)
 - The outcome pane has one dropdown per thing the foe did, so a real game's state is easy to find. Only the view splits
   them: the search still merges moves that leave the same state, and a state shows under each move that can reach it.
   The move picked stays on the path (`pathMoves`) and Continue uses it.
+- Auto-continue (the top bar's switch, on by default, kept in `localStorage`): picking an outcome starts the search
+  again from it, with the node's HP. Off, a click only opens the outcome. Continue from here stays for the real HP,
+  and restarts the search from the node on screen either way.
+- A search has no iteration count to set. The top bar says "Memory limit" when it stopped to keep the machine's
+  memory free (`stopped_by` on the websocket).
 - Types for backend payloads live in `frontend/src/types.ts`. Keep them in sync with
   `backend/serializer.py` and `backend/main.py`.

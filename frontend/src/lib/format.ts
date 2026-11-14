@@ -91,6 +91,23 @@ export function typeColor(type: string | null | undefined): string {
   return `var(--type-${(type || "typeless").toLowerCase()})`;
 }
 
+// A split's colour: its Gym Leader's type, gold for the Champion's
+const SPLIT_TYPES: Record<string, string> = {
+  Roark: "Rock",
+  Gardenia: "Grass",
+  Fantina: "Ghost",
+  Maylene: "Fighting",
+  Wake: "Water",
+  Byron: "Steel",
+  Candice: "Ice",
+  Volkner: "Electric",
+};
+
+export function splitColor(split: string | undefined): string {
+  if (split === "Champion") return "oklch(0.8 0.14 85)";
+  return typeColor(split && SPLIT_TYPES[split]);
+}
+
 export const STATUS_NAMES: Record<string, string> = {
   BRN: "Burned",
   PAR: "Paralyzed",

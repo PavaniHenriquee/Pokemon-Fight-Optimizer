@@ -127,11 +127,24 @@ function PokPlate({
   pok,
   label,
   side,
+  foeSpeed,
+  trickRoom,
 }: {
   pok: PokemonState;
   label: string;
   side?: SideEffect[];
+  foeSpeed?: number;
+  trickRoom?: boolean;
 }) {
+  const speed = pok.speed;
+  const order =
+    speed === undefined || foeSpeed === undefined
+      ? null
+      : speed === foeSpeed
+        ? "tie"
+        : speed > foeSpeed !== !!trickRoom
+          ? "first"
+          : "second";
   const hasChips =
     Object.keys(pok.stages).length > 0 || pok.vol_status.length > 0 || (side?.length ?? 0) > 0;
   return (
@@ -145,6 +158,28 @@ function PokPlate({
         </span>
         {!!pok.level && (
           <span className="num text-xs text-subtle-foreground">Lv {pok.level}</span>
+        )}
+        {speed !== undefined && (
+          <span
+            className={cn(
+              "num text-xs",
+              order === "first" && "text-good",
+              order === "second" && "text-subtle-foreground",
+              order === "tie" && "text-warn",
+            )}
+            title={
+              (order === "tie"
+                ? "Speed tie: a coin flip for who moves first"
+                : order === "first"
+                  ? "Moves first in the same priority bracket"
+                  : "Moves second in the same priority bracket") +
+              (trickRoom ? " (Trick Room)" : "") +
+              ". Quick Claw and Custap Berry can still change it."
+            }
+          >
+            Spe {speed}
+            {order === "tie" && " · tie"}
+          </span>
         )}
         <span className="ml-auto flex items-center gap-1.5">
           <StatusBadge status={pok.status} />
@@ -364,7 +399,13 @@ export default function BattleView({
           <div className="flex flex-col justify-center gap-2 pb-2 short:gap-1.5 short:pb-1">
             <PartyStrip entries={snapshot.opp_bench} />
             {snapshot.opp ? (
-              <PokPlate pok={snapshot.opp} label="Opp" side={snapshot.field?.opp_side} />
+              <PokPlate
+                pok={snapshot.opp}
+                label="Opp"
+                side={snapshot.field?.opp_side}
+                foeSpeed={isDeath ? undefined : snapshot.my?.speed}
+                trickRoom={!!snapshot.field?.trick_room_turns}
+              />
             ) : (
               <div className="text-xs text-subtle-foreground italic">Opponent fainted</div>
             )}
@@ -389,7 +430,13 @@ export default function BattleView({
             ) : (
               <>
                 {snapshot.my ? (
-                  <PokPlate pok={snapshot.my} label="You" side={snapshot.field?.my_side} />
+                  <PokPlate
+                    pok={snapshot.my}
+                    label="You"
+                    side={snapshot.field?.my_side}
+                    foeSpeed={snapshot.opp?.speed}
+                    trickRoom={!!snapshot.field?.trick_room_turns}
+                  />
                 ) : (
                   <div className="text-xs text-subtle-foreground italic">Fainted</div>
                 )}

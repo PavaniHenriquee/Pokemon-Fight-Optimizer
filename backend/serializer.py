@@ -15,6 +15,7 @@ from Models.helper import (
 from DataBase.PkDB import PokIdToName, battle_sprite_id
 from Engine.engine_helper import CHOICE_EFFECTS, stockpile_count
 from Engine.ability_helper import WEATHER_SUPPRESSORS, weather_ball_type
+from Engine.speed import _speed, has_tailwind
 from DataBase.MoveDB import MoveIdToName, MoveName
 from DataBase.ItemDB import ItemNames as _ItemNameEnum
 from DataBase.AbilitiesDB import AbilityNames
@@ -405,6 +406,12 @@ def _snapshot(snap, battle_array=None) -> dict:
             snap.my_slice[Pok.AB_KNOWN]
             or int(snap.field_block[FieldIdx.AI_KNOWS - _FLD_BASE]) & Enemy_AI_Knows.ABILITY
         )
+    opp = _pok(snap.opp_slice, weather)
+    # Turn-order speed (Engine.speed._speed), each with its side's Tailwind
+    for pok, sl, side in ((my, snap.my_slice, FieldIdx.MY_SIDE_COND),
+                          (opp, snap.opp_slice, FieldIdx.OPP_SIDE_COND)):
+        if pok is not None:
+            pok["speed"] = int(_speed(sl, weather, bool(has_tailwind(int(snap.field_block[side - _FLD_BASE])))))
     field = _field(snap.field_block)
     field["weather_suppressed"] = bool(field["weather"]) and weather == 0
     return {
@@ -412,7 +419,7 @@ def _snapshot(snap, battle_array=None) -> dict:
         "opp_active":    int(snap.opp_active),
         "terminal":      bool(snap.terminal),
         "my":            my,
-        "opp":           _pok(snap.opp_slice, weather),
+        "opp":           opp,
         "my_bench":      my_bench,
         "opp_bench":     opp_bench,
         "trainer_items": [

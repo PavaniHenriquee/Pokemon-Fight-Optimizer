@@ -48,6 +48,17 @@ function buildNodeMap(node: TreeNode, map = new Map<string, TreeNode>()) {
   return map;
 }
 
+const AUTO_CONTINUE_KEY = "pbo.autoContinue";
+
+// On until switched off
+function readAutoContinue(): boolean {
+  try {
+    return localStorage.getItem(AUTO_CONTINUE_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
 export default function App() {
   // ── state ──────────────────────────────────────────────────────────────────
   // useState(initialValue) declares a piece of state.
@@ -67,8 +78,10 @@ export default function App() {
   const [trainerDB, setTrainerDB] = useState<TrainerDB>({});
   const [myTeam, setMyTeam] = useState<PokemonConfig[]>([]);
   const [oppTeam, setOppTeam] = useState<PokemonConfig[]>([]);
-  const [iterations, setIterations] = useState(500_000);
-  const [runMax, setRunMax] = useState(0); // max iterations of the current run (progress bar)
+  const [stoppedBy, setStoppedBy] = useState<WSMessage["stopped_by"]>(null);
+  // Picking an outcome starts the search again from it. Remembered across launches
+  const [autoContinue, setAutoContinue] = useState(readAutoContinue);
+  const continuing = useRef(false); // an auto-continue request is on its way
   const [continueNodeId, setContinueNodeId] = useState<string | null>(null);
   const [sessionActive, setSessionActive] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -289,6 +302,7 @@ export default function App() {
         const msg: WSMessage = JSON.parse(e.data);
         setActualIterations(msg.iterations);
         setRunning(msg.running);
+        setStoppedBy(msg.stopped_by ?? null);
         setCompiling(!!msg.compiling);
         if (msg.type === "tree_update" && msg.tree) setTree(msg.tree);
         if (msg.error && msg.error !== lastErrorRef.current) {
@@ -340,7 +354,7 @@ export default function App() {
     const action = currentNode?.actions[key];
     if (!action) return;
     if (action.nodes.length === 1 && action.opp_moves.length <= 1) {
-      navigateTo(action.nodes[0].id, action.opp_moves[0]?.label ?? null);
+      pickOutcome(action.nodes[0].id, action.opp_moves[0]?.label ?? null);
     } else {
       setSelectedKey(key);
     }
@@ -359,6 +373,44 @@ export default function App() {
     return () => clearInterval(id);
   }, [running, startTime]);
 
+  // A search started from a node: the tree and the path start over from it
+  const onContinued = () => {
+    setSessionActive(true);
+    setTree(null);
+    setPathIds([]);
+    setPathMoves([]);
+    setSelectedKey(null);
+    setStartTime(Date.now());
+    setElapsed(0);
+    // The counter starts over too, not down from the last search's count
+    prevDisplayRef.current = 0;
+    setDisplayIterations(0);
+    setActualIterations(0);
+  };
+
+  // An outcome picked. With Auto-continue on, the search starts again from it with the node's HP
+  // (Continue from here sets the real one)
+  const pickOutcome = async (nodeId: string, oppMove: string | null) => {
+    if (continuing.current) return;
+    navigateTo(nodeId, oppMove);
+    if (!autoContinue || nodeMap.get(nodeId)?.snapshot.terminal) return;
+    continuing.current = true;
+    const path = pathIds.map((id, i) => ({ node_id: id, opp_move: pathMoves[i] }));
+    try {
+      await postJSON("/continue_from_node", {
+        node_id: nodeId,
+        path: [...path, { node_id: nodeId, opp_move: oppMove }],
+      });
+      onContinued();
+    } catch (e) {
+      toast.error("Couldn't continue from this node", {
+        description: e instanceof Error ? e.message : String(e),
+      });
+    } finally {
+      continuing.current = false;
+    }
+  };
+
   // Fetch pokemon data once the backend is up (add to the existing useEffect block or separate)
   useEffect(() => {
     if (!everConnected) return;
@@ -375,7 +427,6 @@ export default function App() {
       await postJSON("/start", {
         my_team: myTeam,
         opp_team: oppTeam,
-        iterations,
         trainer_items: trainerItems.filter(Boolean),
         terrain,
       });
@@ -387,7 +438,6 @@ export default function App() {
       setSelectedKey(null);
       setStartTime(Date.now());
       setElapsed(0);
-      setRunMax(iterations);
       setView("explore");
     } catch (e) {
       console.error(e);
@@ -424,10 +474,17 @@ export default function App() {
           sessionActive={sessionActive}
           displayIterations={displayIterations}
           actualIterations={actualIterations}
-          maxIterations={runMax || iterations}
+          stoppedBy={stoppedBy}
           elapsed={elapsed}
-          iterations={iterations}
-          onIterations={setIterations}
+          autoContinue={autoContinue}
+          onAutoContinue={(on) => {
+            setAutoContinue(on);
+            try {
+              localStorage.setItem(AUTO_CONTINUE_KEY, on ? "1" : "0");
+            } catch {
+              // No storage: the switch still works until the app closes
+            }
+          }}
           canStart={canStart}
           onStart={() => start(myTeam, oppTeam)}
           onStop={stop}
@@ -524,7 +581,7 @@ export default function App() {
                   </div>
                   <OutcomeInspector
                     action={selectedAction}
-                    onSelect={navigateTo}
+                    onSelect={pickOutcome}
                     onClose={() => setSelectedKey(null)}
                   />
                 </div>
@@ -537,17 +594,7 @@ export default function App() {
             nodeId={continueNodeId}
             path={pathIds.map((id, i) => ({ node_id: id, opp_move: pathMoves[i] }))}
             onClose={() => setContinueNodeId(null)}
-            defaultIterations={iterations}
-            onStarted={(n) => {
-              setSessionActive(true);
-              setTree(null);
-              setPathIds([]);
-              setPathMoves([]);
-              setSelectedKey(null);
-              setStartTime(Date.now());
-              setElapsed(0);
-              setRunMax(n);
-            }}
+            onStarted={onContinued}
           />
         )}
         {saveImport && pokemonData && (

@@ -1487,256 +1487,6 @@
       }
     ]
   },
-  "Reporter Kinsey 1": {
-    "split": "Roark",
-    "id": 370,
-    "sprite": "reporter",
-    "team": [
-      {
-        "name": "Drifloon",
-        "gender": "Female",
-        "level": 10,
-        "ability": "Unburden",
-        "nature": "Hardy",
-        "moves": ["Astonish", "Minimize", "Gust", "Focus Energy"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Shinx",
-        "gender": "Female",
-        "level": 10,
-        "ability": "Intimidate",
-        "nature": "Careful",
-        "moves": ["Leer", "Howl", "Quick Attack", "Spark"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
-  "Cameraman Tevin 1": {
-    "split": "Roark",
-    "id": 369,
-    "sprite": "cameraman",
-    "team": [
-      {
-        "name": "Mime_jr",
-        "gender": "Male",
-        "level": 10,
-        "ability": "Filter",
-        "nature": "Careful",
-        "moves": ["Pound", "Confusion", "Copycat", "Meditate"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Machop",
-        "gender": "Male",
-        "level": 10,
-        "ability": "Guts",
-        "nature": "Brave",
-        "moves": ["Leer", "Focus Energy", "Karate Chop", "Foresight"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
-  "Idol Grace 1": {
-    "split": "Roark",
-    "id": 371,
-    "sprite": "idol",
-    "team": [
-      {
-        "name": "Igglybuff",
-        "gender": "Female",
-        "level": 10,
-        "ability": "Cute Charm",
-        "nature": "Bashful",
-        "moves": ["Disarming Voice", "Defense Curl", "Pound", "Sweet Kiss"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Cleffa",
-        "gender": "Female",
-        "level": 10,
-        "ability": "Cute Charm",
-        "nature": "Careful",
-        "moves": ["Disarming Voice", "Sweet Kiss", "Encore", "Sing"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
-  "Guitarist Arturo 1": {
-    "split": "Roark",
-    "id": 431,
-    "sprite": "guitarist-gen4",
-    "team": [
-      {
-        "name": "Kricketot",
-        "gender": "Male",
-        "level": 10,
-        "ability": "Run Away",
-        "nature": "Careful",
-        "moves": ["Growl", "Bide", "Bug Bite", "String Shot"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Voltorb",
-        "gender": null,
-        "level": 10,
-        "ability": "Soundproof",
-        "nature": "Jolly",
-        "moves": ["Tackle", "Screech", "Sonic Boom", "Thunder Shock"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
-  "Pok\u00e9 Kid Ariel 1": {
-    "split": "Roark",
-    "id": 465,
-    "sprite": "pokekid",
-    "team": [
-      {
-        "name": "Pichu",
-        "gender": "Female",
-        "level": 10,
-        "ability": "Static",
-        "nature": "Impish",
-        "moves": ["Tail Whip", "Disarming Voice", "Charm", "Sweet Kiss"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Pichu",
-        "gender": "Female",
-        "level": 10,
-        "ability": "Static",
-        "nature": "Impish",
-        "moves": ["Tail Whip", "Disarming Voice", "Charm", "Sweet Kiss"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Pichu",
-        "gender": "Female",
-        "level": 10,
-        "ability": "Static",
-        "nature": "Impish",
-        "moves": ["Tail Whip", "Disarming Voice", "Charm", "Sweet Kiss"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
-  "Clown Lee 1": {
-    "split": "Roark",
-    "id": 460,
-    "sprite": "clown",
-    "team": [
-      {
-        "name": "Aipom",
-        "gender": "Male",
-        "level": 10,
-        "ability": "Run Away",
-        "nature": "Hardy",
-        "moves": ["Tail Whip", "Sand Attack", "Astonish", "Tickle"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Abra",
-        "gender": "Male",
-        "level": 10,
-        "ability": "Magic Guard",
-        "nature": "Relaxed",
-        "moves": ["Teleport", "", "", ""],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
   "Galactic Grunt 1": {
     "split": "Gardenia",
     "id": 415,
@@ -4324,7 +4074,12 @@
         "level": 19,
         "ability": "Static",
         "nature": "Rash",
-        "moves": ["Sweet Kiss", "Thunder Wave", "Nasty Plot", "Disarming Voice"],
+        "moves": [
+          "Sweet Kiss",
+          "Thunder Wave",
+          "Nasty Plot",
+          "Disarming Voice"
+        ],
         "ivs": {
           "HP": 12,
           "Attack": 12,
@@ -4340,7 +4095,12 @@
         "level": 19,
         "ability": "Static",
         "nature": "Rash",
-        "moves": ["Sweet Kiss", "Thunder Wave", "Nasty Plot", "Disarming Voice"],
+        "moves": [
+          "Sweet Kiss",
+          "Thunder Wave",
+          "Nasty Plot",
+          "Disarming Voice"
+        ],
         "ivs": {
           "HP": 12,
           "Attack": 12,
@@ -5345,7 +5105,12 @@
         "level": 26,
         "ability": "Thick Fat",
         "nature": "Rash",
-        "moves": ["Vital Throw", "Smelling Salts", "Belly Drum", "Wake-Up Slap"],
+        "moves": [
+          "Vital Throw",
+          "Smelling Salts",
+          "Belly Drum",
+          "Wake-Up Slap"
+        ],
         "ivs": {
           "HP": 24,
           "Attack": 24,
@@ -6555,7 +6320,12 @@
         "item": "Wise Glasses",
         "ability": "Levitate",
         "nature": "Naive",
-        "moves": ["Shadow Ball", "Will-O-Wisp", "Sludge Bomb", "Dazzling Gleam"],
+        "moves": [
+          "Shadow Ball",
+          "Will-O-Wisp",
+          "Sludge Bomb",
+          "Dazzling Gleam"
+        ],
         "ivs": {
           "HP": 30,
           "Attack": 30,
@@ -7707,7 +7477,12 @@
         "level": 28,
         "ability": "Static",
         "nature": "Brave",
-        "moves": ["Sweet Kiss", "Thunder Wave", "Nasty Plot", "Disarming Voice"],
+        "moves": [
+          "Sweet Kiss",
+          "Thunder Wave",
+          "Nasty Plot",
+          "Disarming Voice"
+        ],
         "ivs": {
           "HP": 12,
           "Attack": 12,
@@ -7826,7 +7601,12 @@
         "level": 26,
         "ability": "Static",
         "nature": "Serious",
-        "moves": ["Thunder Wave", "Thunder Punch", "Light Screen", "Brick Break"],
+        "moves": [
+          "Thunder Wave",
+          "Thunder Punch",
+          "Light Screen",
+          "Brick Break"
+        ],
         "ivs": {
           "HP": 12,
           "Attack": 12,
@@ -9268,256 +9048,6 @@
           "Special Attack": 29,
           "Special Defense": 29,
           "Speed": 29
-        }
-      }
-    ]
-  },
-  "Reporter Kinsey 2": {
-    "split": "Maylene",
-    "id": 894,
-    "sprite": "reporter",
-    "team": [
-      {
-        "name": "Drifloon",
-        "gender": "Female",
-        "level": 30,
-        "ability": "Unburden",
-        "nature": "Brave",
-        "moves": ["Swallow", "Spit Up", "Shadow Ball", "Amnesia"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Luxio",
-        "gender": "Female",
-        "level": 30,
-        "ability": "Intimidate",
-        "nature": "Modest",
-        "moves": ["Thunder Fang", "Ice Fang", "Fire Fang", "Roar"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
-  "Cameraman Tevin 2": {
-    "split": "Maylene",
-    "id": 874,
-    "sprite": "cameraman",
-    "team": [
-      {
-        "name": "Mime_jr",
-        "gender": "Male",
-        "level": 30,
-        "ability": "Filter",
-        "nature": "Adamant",
-        "moves": ["Light Screen", "Reflect", "Dazzling Gleam", "Substitute"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Machoke",
-        "gender": "Male",
-        "level": 30,
-        "ability": "Guts",
-        "nature": "Careful",
-        "moves": ["Knock Off", "Vital Throw", "Wake-Up Slap", "Payback"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
-  "Idol Grace 2": {
-    "split": "Maylene",
-    "id": 880,
-    "sprite": "idol",
-    "team": [
-      {
-        "name": "Jigglypuff",
-        "gender": "Female",
-        "level": 30,
-        "ability": "Cute Charm",
-        "nature": "Calm",
-        "moves": ["Wake-Up Slap", "Hyper Voice", "Rest", "Moonblast"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Clefairy",
-        "gender": "Female",
-        "level": 30,
-        "ability": "Cute Charm",
-        "nature": "Calm",
-        "moves": ["Metronome", "Cosmic Power", "Lucky Chant", "Moonblast"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
-  "Guitarist Arturo 2": {
-    "split": "Maylene",
-    "id": 877,
-    "sprite": "guitarist-gen4",
-    "team": [
-      {
-        "name": "Kricketune",
-        "gender": "Male",
-        "level": 30,
-        "ability": "Technician",
-        "nature": "Lonely",
-        "moves": ["Focus Energy", "Slash", "Night Slash", "X-Scissor"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Electrode",
-        "gender": null,
-        "level": 30,
-        "ability": "Soundproof",
-        "nature": "Mild",
-        "moves": ["Charge Beam", "Swift", "Selfdestruct", "Discharge"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
-  "Pok\u00e9 Kid Ariel 2": {
-    "split": "Maylene",
-    "id": 889,
-    "sprite": "pokekid",
-    "team": [
-      {
-        "name": "Pichu",
-        "gender": "Female",
-        "level": 30,
-        "ability": "Static",
-        "nature": "Gentle",
-        "moves": ["Sweet Kiss", "Thunder Wave", "Nasty Plot", "Disarming Voice"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Pikachu",
-        "gender": "Female",
-        "level": 30,
-        "ability": "Static",
-        "nature": "Quiet",
-        "moves": ["Double Team", "Slam", "Thunderbolt", "Agility"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Pikachu",
-        "gender": "Female",
-        "level": 30,
-        "ability": "Static",
-        "nature": "Quiet",
-        "moves": ["Double Team", "Slam", "Thunderbolt", "Agility"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
-  "Clown Lee 2": {
-    "split": "Maylene",
-    "id": 886,
-    "sprite": "clown",
-    "team": [
-      {
-        "name": "Aipom",
-        "gender": "Male",
-        "level": 30,
-        "ability": "Run Away",
-        "nature": "Careful",
-        "moves": ["Covet", "Swift", "Screech", "Agility"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Kadabra",
-        "gender": "Male",
-        "level": 30,
-        "ability": "Magic Guard",
-        "nature": "Hasty",
-        "moves": ["Night Shade", "Miracle Eye", "Reflect", "Light Screen"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
         }
       }
     ]
@@ -14649,7 +14179,12 @@
         "item": "Life Orb",
         "ability": "Adaptability",
         "nature": "Impish",
-        "moves": ["High Jump Kick", "Meteor Mash", "Blaze Kick", "Bullet Punch"],
+        "moves": [
+          "High Jump Kick",
+          "Meteor Mash",
+          "Blaze Kick",
+          "Bullet Punch"
+        ],
         "ivs": {
           "HP": 31,
           "Attack": 31,
@@ -15730,279 +15265,6 @@
           "Special Attack": 31,
           "Special Defense": 31,
           "Speed": 31
-        }
-      }
-    ]
-  },
-  "Reporter Kinsey 3": {
-    "split": "Byron",
-    "id": 895,
-    "sprite": "reporter",
-    "team": [
-      {
-        "name": "Drifblim",
-        "gender": "Female",
-        "level": 40,
-        "ability": "Unburden",
-        "nature": "Quirky",
-        "moves": ["Shadow Ball", "Amnesia", "Air Slash", "Hypnosis"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Luxray",
-        "gender": "Female",
-        "level": 40,
-        "ability": "Intimidate",
-        "nature": "Docile",
-        "moves": ["Fire Fang", "Roar", "Crunch", "Swagger"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
-  "Cameraman Tevin 3": {
-    "split": "Byron",
-    "id": 875,
-    "sprite": "cameraman",
-    "team": [
-      {
-        "name": "Mr_mime",
-        "gender": "Male",
-        "level": 40,
-        "ability": "Filter",
-        "nature": "Sassy",
-        "moves": ["Substitute", "Psychic", "Trick", "Nasty Plot"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Machamp",
-        "gender": "Male",
-        "level": 40,
-        "ability": "Guts",
-        "nature": "Gentle",
-        "moves": ["Wake-Up Slap", "Payback", "Counter", "Bulk Up"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
-  "Idol Grace 3": {
-    "split": "Byron",
-    "id": 881,
-    "sprite": "idol",
-    "team": [
-      {
-        "name": "Wigglytuff",
-        "gender": "Female",
-        "level": 40,
-        "ability": "Cute Charm",
-        "nature": "Timid",
-        "moves": ["Disable", "Defense Curl", "Double Slap", "Hyper Voice"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Clefable",
-        "gender": "Female",
-        "level": 40,
-        "ability": "Cute Charm",
-        "nature": "Timid",
-        "moves": ["Double Slap", "Minimize", "Metronome", "Moonblast"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
-  "Guitarist Arturo 3": {
-    "split": "Byron",
-    "id": 878,
-    "sprite": "guitarist-gen4",
-    "team": [
-      {
-        "name": "Kricketune",
-        "gender": "Male",
-        "level": 40,
-        "ability": "Technician",
-        "nature": "Impish",
-        "moves": ["Screech", "Knock Off", "Taunt", "Heal Bell"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Electrode",
-        "gender": null,
-        "level": 40,
-        "ability": "Soundproof",
-        "nature": "Careful",
-        "moves": ["Discharge", "Light Screen", "Magnet Rise", "Thunderbolt"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
-  "Pok\u00e9 Kid Ariel 3": {
-    "split": "Byron",
-    "id": 890,
-    "sprite": "pokekid",
-    "team": [
-      {
-        "name": "Pichu",
-        "gender": "Female",
-        "level": 40,
-        "ability": "Static",
-        "nature": "Quiet",
-        "moves": ["Sweet Kiss", "Thunder Wave", "Nasty Plot", "Disarming Voice"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Pikachu",
-        "gender": "Female",
-        "level": 40,
-        "ability": "Static",
-        "nature": "Sassy",
-        "moves": ["Discharge", "Wild Charge", "Light Screen", "Thunder"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Raichu",
-        "gender": "Female",
-        "level": 40,
-        "ability": "Static",
-        "nature": "Rash",
-        "moves": ["Thunder Shock", "Tail Whip", "Quick Attack", "Thunderbolt"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
-  "Clown Lee 3": {
-    "split": "Byron",
-    "id": 887,
-    "sprite": "clown",
-    "team": [
-      {
-        "name": "Ambipom",
-        "gender": "Male",
-        "level": 40,
-        "ability": "Technician",
-        "nature": "Mild",
-        "moves": ["Agility", "Double Hit", "Fake Out", "Fling"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Alakazam",
-        "gender": "Male",
-        "level": 40,
-        "ability": "Magic Guard",
-        "nature": "Relaxed",
-        "moves": ["Psycho Cut", "Recover", "Psychic", "Calm Mind"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
-  "Galactic Grunt 26": {
-    "split": "Candice",
-    "id": 425,
-    "sprite": "galacticgruntf",
-    "team": [
-      {
-        "name": "Purugly",
-        "gender": "Female",
-        "level": 50,
-        "ability": "Thick Fat",
-        "nature": "Docile",
-        "moves": ["Wake-Up Slap", "Play Rough", "Attract", "Body Slam"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
         }
       }
     ]
@@ -19796,7 +19058,12 @@
         "level": 56,
         "ability": "Water Absorb",
         "nature": "Sassy",
-        "moves": ["Brick Break", "Dynamic Punch", "Mind Reader", "Close Combat"],
+        "moves": [
+          "Brick Break",
+          "Dynamic Punch",
+          "Mind Reader",
+          "Close Combat"
+        ],
         "ivs": {
           "HP": 12,
           "Attack": 12,
@@ -21080,7 +20347,12 @@
         "level": 59,
         "ability": "Water Absorb",
         "nature": "Relaxed",
-        "moves": ["Brick Break", "Dynamic Punch", "Mind Reader", "Close Combat"],
+        "moves": [
+          "Brick Break",
+          "Dynamic Punch",
+          "Mind Reader",
+          "Close Combat"
+        ],
         "ivs": {
           "HP": 12,
           "Attack": 12,
@@ -23695,7 +22967,12 @@
     "sprite": "lucas-gen4pt",
     "if_starter": "Chimchar",
     "if_player": "Female",
-    "trainer_items": ["Full Restore", "Full Restore", "Full Restore", "Full Restore"],
+    "trainer_items": [
+      "Full Restore",
+      "Full Restore",
+      "Full Restore",
+      "Full Restore"
+    ],
     "team": [
       {
         "name": "Alakazam",
@@ -23807,7 +23084,12 @@
     "sprite": "lucas-gen4pt",
     "if_starter": "Piplup",
     "if_player": "Female",
-    "trainer_items": ["Full Restore", "Full Restore", "Full Restore", "Full Restore"],
+    "trainer_items": [
+      "Full Restore",
+      "Full Restore",
+      "Full Restore",
+      "Full Restore"
+    ],
     "team": [
       {
         "name": "Alakazam",
@@ -23919,7 +23201,12 @@
     "sprite": "lucas-gen4pt",
     "if_starter": "Turtwig",
     "if_player": "Female",
-    "trainer_items": ["Full Restore", "Full Restore", "Full Restore", "Full Restore"],
+    "trainer_items": [
+      "Full Restore",
+      "Full Restore",
+      "Full Restore",
+      "Full Restore"
+    ],
     "team": [
       {
         "name": "Alakazam",
@@ -25992,7 +25279,12 @@
         "item": "Choice Scarf",
         "ability": "Pure Power",
         "nature": "Naive",
-        "moves": ["Zen Headbutt", "High Jump Kick", "Thunder Punch", "Ice Punch"],
+        "moves": [
+          "Zen Headbutt",
+          "High Jump Kick",
+          "Thunder Punch",
+          "Ice Punch"
+        ],
         "ivs": {
           "HP": 29,
           "Attack": 29,
@@ -26279,7 +25571,12 @@
     "split": "Champion",
     "id": 267,
     "sprite": "cynthia-gen4",
-    "trainer_items": ["Full Restore", "Full Restore", "Full Restore", "Full Restore"],
+    "trainer_items": [
+      "Full Restore",
+      "Full Restore",
+      "Full Restore",
+      "Full Restore"
+    ],
     "team": [
       {
         "name": "Spiritomb",
@@ -26305,7 +25602,12 @@
         "item": "White Herb",
         "ability": "Technician",
         "nature": "Timid",
-        "moves": ["Leaf Storm", "Sludge Bomb", "Dazzling Gleam", "Sleep Powder"],
+        "moves": [
+          "Leaf Storm",
+          "Sludge Bomb",
+          "Dazzling Gleam",
+          "Sleep Powder"
+        ],
         "ivs": {
           "HP": 31,
           "Attack": 31,
@@ -26339,7 +25641,12 @@
         "item": "Life Orb",
         "ability": "Adaptability",
         "nature": "Jolly",
-        "moves": ["High Jump Kick", "Meteor Mash", "Extreme Speed", "Ice Punch"],
+        "moves": [
+          "High Jump Kick",
+          "Meteor Mash",
+          "Extreme Speed",
+          "Ice Punch"
+        ],
         "ivs": {
           "HP": 31,
           "Attack": 31,
@@ -26389,7 +25696,12 @@
     "split": "Champion",
     "id": 993,
     "sprite": "cynthia-gen4",
-    "trainer_items": ["Full Restore", "Full Restore", "Full Restore", "Full Restore"],
+    "trainer_items": [
+      "Full Restore",
+      "Full Restore",
+      "Full Restore",
+      "Full Restore"
+    ],
     "team": [
       {
         "name": "Milotic",
@@ -26499,7 +25811,12 @@
     "split": "Champion",
     "id": 994,
     "sprite": "cynthia-gen4",
-    "trainer_items": ["Full Restore", "Full Restore", "Full Restore", "Full Restore"],
+    "trainer_items": [
+      "Full Restore",
+      "Full Restore",
+      "Full Restore",
+      "Full Restore"
+    ],
     "team": [
       {
         "name": "Togekiss",
@@ -26559,7 +25876,12 @@
         "item": "Life Orb",
         "ability": "Adaptability",
         "nature": "Hasty",
-        "moves": ["High Jump Kick", "Meteor Mash", "Bullet Punch", "Stone Edge"],
+        "moves": [
+          "High Jump Kick",
+          "Meteor Mash",
+          "Bullet Punch",
+          "Stone Edge"
+        ],
         "ivs": {
           "HP": 30,
           "Attack": 30,
@@ -26609,7 +25931,12 @@
     "split": "Champion",
     "id": 995,
     "sprite": "cynthia-gen4",
-    "trainer_items": ["Full Restore", "Full Restore", "Full Restore", "Full Restore"],
+    "trainer_items": [
+      "Full Restore",
+      "Full Restore",
+      "Full Restore",
+      "Full Restore"
+    ],
     "team": [
       {
         "name": "Clefable",
@@ -26635,7 +25962,12 @@
         "item": "Choice Scarf",
         "ability": "Technician",
         "nature": "Modest",
-        "moves": ["Energy Ball", "Sludge Bomb", "Shadow Ball", "Dazzling Gleam"],
+        "moves": [
+          "Energy Ball",
+          "Sludge Bomb",
+          "Shadow Ball",
+          "Dazzling Gleam"
+        ],
         "ivs": {
           "HP": 30,
           "Attack": 30,
@@ -26711,256 +26043,6 @@
           "Special Attack": 30,
           "Special Defense": 30,
           "Speed": 30
-        }
-      }
-    ]
-  },
-  "Reporter Kinsey 4": {
-    "split": "Champion",
-    "id": 896,
-    "sprite": "reporter",
-    "team": [
-      {
-        "name": "Drifblim",
-        "gender": "Female",
-        "level": 60,
-        "ability": "Unburden",
-        "nature": "Hasty",
-        "moves": ["Baton Pass", "Weather Ball", "Hurricane", "Explosion"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Luxray",
-        "gender": "Female",
-        "level": 60,
-        "ability": "Intimidate",
-        "nature": "Quirky",
-        "moves": ["Wild Charge", "Scary Face", "Discharge", "Sucker Punch"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
-  "Cameraman Tevin 4": {
-    "split": "Champion",
-    "id": 876,
-    "sprite": "cameraman",
-    "team": [
-      {
-        "name": "Mr_mime",
-        "gender": "Male",
-        "level": 60,
-        "ability": "Filter",
-        "nature": "Naive",
-        "moves": ["Nasty Plot", "Role Play", "Baton Pass", "Safeguard"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Machamp",
-        "gender": "Male",
-        "level": 60,
-        "ability": "Guts",
-        "nature": "Jolly",
-        "moves": ["Scary Face", "Dynamic Punch", "Close Combat", "Superpower"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
-  "Idol Grace 4": {
-    "split": "Champion",
-    "id": 882,
-    "sprite": "idol",
-    "team": [
-      {
-        "name": "Wigglytuff",
-        "gender": "Female",
-        "level": 60,
-        "ability": "Cute Charm",
-        "nature": "Lonely",
-        "moves": ["Defense Curl", "Double Slap", "Hyper Voice", "Moonblast"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Clefable",
-        "gender": "Female",
-        "level": 60,
-        "ability": "Cute Charm",
-        "nature": "Hasty",
-        "moves": ["Double Slap", "Minimize", "Metronome", "Moonblast"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
-  "Guitarist Arturo 4": {
-    "split": "Champion",
-    "id": 879,
-    "sprite": "guitarist-gen4",
-    "team": [
-      {
-        "name": "Kricketune",
-        "gender": "Male",
-        "level": 60,
-        "ability": "Technician",
-        "nature": "Lonely",
-        "moves": ["Heal Bell", "Bug Buzz", "Hyper Voice", "Perish Song"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Electrode",
-        "gender": null,
-        "level": 60,
-        "ability": "Soundproof",
-        "nature": "Timid",
-        "moves": ["Explosion", "Gyro Ball", "Mirror Coat", "Thunder"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
-  "Pok\u00e9 Kid Ariel 4": {
-    "split": "Champion",
-    "id": 891,
-    "sprite": "pokekid",
-    "team": [
-      {
-        "name": "Pichu",
-        "gender": "Female",
-        "level": 60,
-        "ability": "Static",
-        "nature": "Modest",
-        "moves": ["Sweet Kiss", "Thunder Wave", "Nasty Plot", "Disarming Voice"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Pikachu",
-        "gender": "Female",
-        "level": 60,
-        "ability": "Static",
-        "nature": "Calm",
-        "moves": ["Discharge", "Wild Charge", "Light Screen", "Thunder"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Raichu",
-        "gender": "Female",
-        "level": 60,
-        "ability": "Static",
-        "nature": "Quiet",
-        "moves": ["Thunder Shock", "Tail Whip", "Quick Attack", "Thunderbolt"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      }
-    ]
-  },
-  "Clown Lee 4": {
-    "split": "Champion",
-    "id": 888,
-    "sprite": "clown",
-    "team": [
-      {
-        "name": "Ambipom",
-        "gender": "Male",
-        "level": 60,
-        "ability": "Technician",
-        "nature": "Gentle",
-        "moves": ["Bounce", "Nasty Plot", "Switcheroo", "Last Resort"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
-        }
-      },
-      {
-        "name": "Alakazam",
-        "gender": "Male",
-        "level": 60,
-        "ability": "Magic Guard",
-        "nature": "Adamant",
-        "moves": ["Future Sight", "Substitute", "Trick", "Aura Sphere"],
-        "ivs": {
-          "HP": 12,
-          "Attack": 12,
-          "Defense": 12,
-          "Special Attack": 12,
-          "Special Defense": 12,
-          "Speed": 12
         }
       }
     ]

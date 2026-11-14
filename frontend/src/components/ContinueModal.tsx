@@ -16,7 +16,6 @@ import {
 } from "./ui/dialog";
 import { Button } from "./ui/button";
 import { Sprite } from "./common/Sprite";
-import { IterationsInput } from "./common/IterationsInput";
 
 function HpRow({
   entry,
@@ -93,11 +92,10 @@ interface Props {
   nodeId: string;
   path: PathClick[];
   onClose: () => void;
-  onStarted: (iterations: number) => void;
-  defaultIterations: number; // the top bar's
+  onStarted: () => void;
 }
 
-export default function ContinueModal({ nodeId, path, onClose, onStarted, defaultIterations }: Props) {
+export default function ContinueModal({ nodeId, path, onClose, onStarted }: Props) {
   const [nodeInfo, setNodeInfo] = useState<NodeInfoData | null>(null);
   const [myActiveHp, setMyActiveHp] = useState(0);
   const [oppActiveHp, setOppActiveHp] = useState(0);
@@ -107,7 +105,6 @@ export default function ContinueModal({ nodeId, path, onClose, onStarted, defaul
   const [oppPp, setOppPp] = useState<Record<string, number>>({});
   // The path when the modal opened, the parent rebuilds the array on every render
   const [openPath] = useState(path);
-  const [iterations, setIterations] = useState(defaultIterations);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -143,7 +140,6 @@ export default function ContinueModal({ nodeId, path, onClose, onStarted, defaul
     setStarting(true);
     postJSON("/continue_from_node", {
       node_id: nodeId,
-      iterations,
       my_active_hp: nodeInfo?.my_active ? myActiveHp : null,
       opp_active_hp: oppActiveHp,
       bench_hps: benchHps,
@@ -151,7 +147,7 @@ export default function ContinueModal({ nodeId, path, onClose, onStarted, defaul
       opp_pp: oppPp,
     })
       .then(() => {
-        onStarted(iterations);
+        onStarted();
         onClose();
       })
       .catch((e: Error) => {
@@ -236,9 +232,6 @@ export default function ContinueModal({ nodeId, path, onClose, onStarted, defaul
                 ))}
               </>
             )}
-
-            <SectionLabel>Iterations</SectionLabel>
-            <IterationsInput value={iterations} onChange={setIterations} className="w-36" />
           </div>
         )}
 

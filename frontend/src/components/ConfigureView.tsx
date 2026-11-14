@@ -1,5 +1,6 @@
 import { useCallback, useState, useEffect } from "react";
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   MapPin,
@@ -21,6 +22,7 @@ import { OPPONENT_MIN_HEIGHT, teamCardFit } from "@/lib/cardFit";
 import {
   boxAfterPartyEdit,
   partyAfterEdit,
+  partyItems,
   trainerPickable,
   trainerVisible,
 } from "@/lib/nuzlocke";
@@ -35,7 +37,14 @@ import {
   ComboboxLabel,
   ComboboxList,
 } from "./ui/combobox";
-import { displayName } from "@/lib/format";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
+import { displayName, splitColor } from "@/lib/format";
 import { trainerSprite } from "@/lib/sprites";
 import type { BoxState } from "@/lib/useBox";
 import { Sprite } from "./common/Sprite";
@@ -107,6 +116,7 @@ function partyRows(count: number, width: number): number[] {
 function PartyGrid({
   team,
   pokemonData,
+  bag,
   emptyHint,
   onChange,
   onRemove,
@@ -114,6 +124,7 @@ function PartyGrid({
 }: {
   team: PokemonConfig[];
   pokemonData: PokemonData;
+  bag: Record<string, number>;
   emptyHint: string;
   onChange: (idx: number, updated: PokemonConfig) => void;
   onRemove: (idx: number) => void;
@@ -126,6 +137,7 @@ function PartyGrid({
     (size.height - CARD_GAP * (rows.length - 1)) / rows.length,
   );
   const perRowOf = rows.flatMap((perRow) => Array<number>(perRow).fill(perRow)); // by party slot
+  const items = partyItems(bag, team);
 
   return (
     <div ref={measure} className="min-h-0 flex-1 overflow-y-auto p-4">
@@ -163,6 +175,7 @@ function PartyGrid({
                   isLead={idx === 0}
                   fit={teamCardFit(width, cardHeight)}
                   pokemonData={pokemonData}
+                  items={items[idx]}
                 />
               </div>
             );
@@ -271,6 +284,49 @@ function TrainerSelect({
   );
 }
 
+// The split whose trainers the panel lists, where the party count used to be
+function SplitSelect({
+  splits,
+  value,
+  onChange,
+}: {
+  splits: string[];
+  value: string;
+  onChange: (split: string) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        title="Choose the split"
+        className="flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium ring-1 ring-foreground/10 transition-colors hover:bg-foreground/10"
+        style={{
+          background: `color-mix(in oklab, ${splitColor(value)} 18%, transparent)`,
+        }}
+      >
+        <span
+          className="size-2 rounded-full"
+          style={{ background: splitColor(value) }}
+        />
+        {value} split
+        <ChevronDown className="size-3.5 text-subtle-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="min-w-40">
+        <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
+          {splits.map((split) => (
+            <DropdownMenuRadioItem key={split} value={split}>
+              <span
+                className="size-2 rounded-full"
+                style={{ background: splitColor(split) }}
+              />
+              {split}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function OpponentPanel({
   trainerDB,
   run,
@@ -298,6 +354,22 @@ function OpponentPanel({
     trainerVisible(trainerDB[t], run),
   );
   const options = visible.filter((t) => !trainerDB[t].lacks); // ‹ › skip what the engine can't run
+  // The split follows the trainer, so ‹ › roll over into the next one. With no trainer it's the one
+  // picked last.
+  const splits = [...new Set(visible.map((t) => trainerDB[t].split))];
+  const [pickedSplit, setPickedSplit] = useState("");
+  const split =
+    trainerDB[selectedTrainer]?.split ??
+    (splits.includes(pickedSplit) ? pickedSplit : (splits[0] ?? ""));
+  const inSplit = visible.filter((t) => trainerDB[t].split === split);
+  const color = splitColor(split);
+
+  function pickSplit(next: string) {
+    setPickedSplit(next);
+    onSelectTrainer(
+      options.find((t) => trainerDB[t].split === next) ?? null,
+    );
+  }
   const position = options.indexOf(selectedTrainer); // -1 with none selected: › goes to the first
   const sprite = trainerDB[selectedTrainer]?.sprite;
   const items = trainerItems.filter(Boolean);
@@ -307,9 +379,17 @@ function OpponentPanel({
     (teamSize.height - slotGap * (team.length - 1)) / Math.max(1, team.length);
 
   return (
-    <aside className="flex min-h-0 flex-col border-l bg-card/40">
-      <div className="flex h-11 shrink-0 items-center border-b px-3">
-        <PanelTitle count={`${team.length}/6`}>Opponent</PanelTitle>
+    <aside
+      className="flex min-h-0 flex-col border-l bg-card/40"
+      style={{
+        backgroundImage: `linear-gradient(to bottom, color-mix(in oklab, ${color} 16%, transparent), color-mix(in oklab, ${color} 5%, transparent))`,
+      }}
+    >
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b px-3">
+        <PanelTitle>Opponent</PanelTitle>
+        {split && (
+          <SplitSelect splits={splits} value={split} onChange={pickSplit} />
+        )}
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
@@ -318,7 +398,7 @@ function OpponentPanel({
           className="relative shrink-0 overflow-hidden rounded-xl border p-3"
           style={{
             background:
-              "radial-gradient(ellipse 70% 90% at 85% 50%, oklch(0.32 0.06 250 / 45%), transparent 70%), var(--card)",
+              `radial-gradient(ellipse 70% 90% at 85% 50%, color-mix(in oklab, ${color} 22%, transparent), transparent 70%), var(--card)`,
           }}
         >
           <div className="flex items-center gap-3">
@@ -363,10 +443,13 @@ function OpponentPanel({
               </div>
               <TrainerSelect
                 trainerDB={trainerDB}
-                trainers={visible}
+                trainers={inSplit}
                 value={selectedTrainer}
-                onChange={(v) => onSelectTrainer(v || null)}
-                placeholder={options[0]}
+                onChange={(v) => {
+                  setPickedSplit(split); // clearing the trainer stays in its split
+                  onSelectTrainer(v || null);
+                }}
+                placeholder={inSplit.find((t) => !trainerDB[t].lacks)}
               />
             </div>
           </div>
@@ -674,6 +757,7 @@ export default function ConfigureView({
         <PartyGrid
           team={myTeam}
           pokemonData={pokemonData}
+          bag={run?.bag ?? {}}
           emptyHint={
             box === null
               ? "Your PC box isn't loaded."

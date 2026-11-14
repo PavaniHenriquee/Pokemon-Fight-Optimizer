@@ -2,9 +2,11 @@
 The real UserData/box.json and nuzlocke.json are never written: their paths point to temp files."""
 import json
 import os
+import sys
 import pytest
 from fastapi.testclient import TestClient
 from backend import main
+from Utils.memory import physical_memory
 from backend.serializer import serialize_node, opp_move_label, battle_sprite, own_species
 from SearchEngine.models import (
     GameState, Node, reconstruct_battle_array, OPP_DIDNT_MOVE, OPP_STRUGGLED, OPP_SWITCHED,
@@ -177,6 +179,7 @@ def test_nuzlocke_without_a_file_is_an_empty_run(client):
         "encounters": {},
         "last_trainer": "",
         "items": [],
+        "bag": {},
     }
 
 
@@ -198,6 +201,7 @@ def test_nuzlocke_round_trip(client, tmp_path):
         },
         "last_trainer": "Lass Natalie 1",
         "items": ["Route 203||Silk Scarf|"],
+        "bag": {"Oran Berry": 3},
     }
     assert client.post("/nuzlocke", json=run).json() == {"status": "saved"}
     assert client.get("/nuzlocke").json() == run
@@ -216,7 +220,17 @@ def test_nuzlocke_loads_a_run_saved_before_last_trainer(client, tmp_path):
     """Runs saved before the last trainer was kept still load, with none picked"""
     old = {"player": "Male", "starter": {"species": "Piplup", "status": "caught"}, "encounters": {}}
     (tmp_path / "nuzlocke.json").write_text(json.dumps(old), encoding="utf-8")
-    assert client.get("/nuzlocke").json() == {**old, "last_trainer": "", "items": []}
+    assert client.get("/nuzlocke").json() == {**old, "last_trainer": "", "items": [], "bag": {}}
+
+
+def test_nuzlocke_run_saved_before_the_bag_gets_its_ticked_items(client, tmp_path):
+    """One of each item pickup already ticked, a TM isn't a bag item. A saved bag is left alone."""
+    old = {"player": "", "starter": {"species": "", "status": "caught"}, "encounters": {},
+           "last_trainer": "", "items": ["Jubilife City||Scope Lens|", "Lake Verity||TM38|Item on ground"]}
+    (tmp_path / "nuzlocke.json").write_text(json.dumps(old), encoding="utf-8")
+    assert client.get("/nuzlocke").json()["bag"] == {"Scope Lens": 1}
+    (tmp_path / "nuzlocke.json").write_text(json.dumps({**old, "bag": {}}), encoding="utf-8")
+    assert client.get("/nuzlocke").json()["bag"] == {}
 
 
 @pytest.mark.parametrize("text", ["", "{ not json", '{"player": "Nobody"}'])
@@ -281,6 +295,37 @@ def test_start_node_info_and_continue(client):
     assert new_sess is not sess
     _wait(new_sess)
     assert new_sess.root.snapshot.my_slice[Pok.CURRENT_HP] == 5
+
+
+def test_search_without_a_cap_stops_when_memory_runs_low(client, monkeypatch):
+    """The app sends no iterations: the search ends at the first check that finds the memory low"""
+    monkeypatch.setattr(main, "CHECK_EVERY", 20)
+    monkeypatch.setattr(main, "physical_memory", lambda: (1, 10))
+    res = client.post("/start", json={"my_team": [TEAM_MEMBER], "opp_team": [OPP_MEMBER, OPP_MEMBER]}).json()
+    assert res == {"status": "started"}
+    sess = main._session  # pylint: disable=protected-access
+    _wait(sess)
+    assert sess.max_iterations is None and sess.iterations == 21
+    assert sess.stopped_by == "memory" and not sess.running
+
+
+def test_memory_is_low_under_the_reserve(monkeypatch):
+    """Under MEMORY_RESERVE of the machine's total, and never where the memory can't be read"""
+    total = 1000
+    reserve = int(main.MEMORY_RESERVE * total)
+    monkeypatch.setattr(main, "physical_memory", lambda: (reserve - 1, total))
+    assert main._memory_low()  # pylint: disable=protected-access
+    monkeypatch.setattr(main, "physical_memory", lambda: (reserve, total))
+    assert not main._memory_low()  # pylint: disable=protected-access
+    monkeypatch.setattr(main, "physical_memory", lambda: None)
+    assert not main._memory_low()  # pylint: disable=protected-access
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="read from Windows")
+def test_physical_memory_reads_the_machine():
+    """(free, total) in bytes"""
+    free, total = physical_memory()
+    assert 0 < free <= total
 
 
 def _pack(*turns):
@@ -350,6 +395,27 @@ def test_continue_without_the_path_is_the_snapshot(client, stale_path):
     expected = _foe_pp(reconstruct_battle_array(node.snapshot, sess.battle_array))
     extra = {"path": [{"node_id": "gone", "opp_move": "Tackle"}]} if stale_path else {}
     assert _continue_foe_pp(client, sess, node, **extra) == expected
+
+
+def test_continue_without_hp_starts_from_the_nodes(client):
+    """A click on an outcome sends no HP"""
+    sess, node = _merged_node(client)
+    hp = [i * POK_LEN + Pok.CURRENT_HP for i in range(12)]
+    expected = reconstruct_battle_array(node.snapshot, sess.battle_array)[hp]
+    res = client.post("/continue_from_node", json={"node_id": str(id(node)), "iterations": 5}).json()
+    assert res == {"status": "started"}
+    new_sess = main._session  # pylint: disable=protected-access
+    assert new_sess is not sess
+    _wait(new_sess)
+    assert (new_sess.battle_array[hp] == expected).all()
+
+
+def test_a_new_search_drops_the_old_tree(client):
+    """Its memory is free before the new search first checks what's left"""
+    sess, node = _merged_node(client)
+    assert sess.root.children
+    _continue_foe_pp(client, sess, node)
+    assert not sess.root.children
 
 
 @pytest.mark.parametrize("did, label", [
@@ -770,3 +836,11 @@ def test_continue_takes_the_pp_i_set(client):
     tackle, _tail_whip = _foe_pp(sess.battle_array)
     path = [{"node_id": str(id(node)), "opp_move": "Tackle"}]
     assert _continue_foe_pp(client, sess, node, path=path, opp_pp={"0:1": 0}) == [tackle - 1, 0]
+
+
+def test_continue_without_pp_takes_the_spite_guess(client):
+    """A click on an outcome sets no PP: my Spite cuts the move the dialog would have suggested"""
+    sess, node, _ = _spite_node(client)
+    tackle, tail_whip = _foe_pp(sess.battle_array)
+    path = [{"node_id": str(id(node)), "opp_move": "Tackle"}]
+    assert _continue_foe_pp(client, sess, node, path=path) == [tackle - 5, tail_whip]

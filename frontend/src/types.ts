@@ -25,6 +25,7 @@ export interface PokemonState {
   stages: Record<string, number>; // { "Atk": 2, "SpD": -1 } — only non-zero
   item?: string;
   moves?: MoveEntry[];
+  speed?: number; // effective turn-order speed: stages, paralysis, items, abilities, Tailwind
 }
 
 export interface SnapshotData {
@@ -97,6 +98,7 @@ export interface WSMessage {
   type: "tree_update" | "waiting" | "status";
   iterations: number;
   running: boolean;
+  stopped_by?: "converged" | "memory" | null; // why the search ended by itself, null for Stop
   error?: string | null; // traceback when the MCTS worker crashed
   compiling?: boolean; // the backend's startup warm-up is compiling / loading the engine
   tree?: TreeNode;
@@ -260,6 +262,7 @@ export interface NuzlockeRun {
   encounters: Record<string, NuzlockeEncounter>; // by location, a missing one is still open
   last_trainer: string; // the trainer picked last in Setup, empty until one is
   items: string[]; // ItemPickup ids picked up, on the Tracker's Items tab
+  bag: Record<string, number>; // item → how many I own (held ones included), on the Tracker's Bag tab
 }
 
 // DataBase/ItemLocationDB.json: what can be picked up at each location, in story order

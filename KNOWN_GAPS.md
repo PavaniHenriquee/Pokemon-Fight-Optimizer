@@ -188,15 +188,24 @@
 - Search: `evaluate_terminal` counts deaths, so every Pokemon is worth the same: a win that loses the
   team's best Pokemon scores like one that loses its worst.
 - Search: `ROOT_C` costs wins at very low budgets: Roark weak at 200 iterations wins 2.1%, against 8.7% with
-  a root `c` of 0.3. The app runs at least 5000 unless stopped by hand or given a lower cap
+  a root `c` of 0.3. The app runs at least 30,000 unless stopped by hand
   (`NN_PLAN.md` Step 1a).
-- Search: `prune_dominated`'s 0.88 and the 5,000-visit stop rule are hand-set too. Nothing has pointed
-  at them yet.
+- Search: `prune_dominated`'s 0.88 is hand-set too. Nothing has pointed at it yet. The stop rule's 30,000 visits
+  (`CONVERGED_VISITS`, `backend/main.py`) comes from one measurement, the benchmark fights on two seeds.
+- Search: the stop rule fires early when the best path is short. Roark good at 4 against 2 stops at 42,500
+  iterations with the best move's win chance 2.2 points under its value at 300,000.
+- Search: `benchmarks/search.py` still times the old rule (5,000 visits, 350,000 iterations at most), so its
+  `converged_s` isn't the app's anymore.
 - Search: `mcts_loop` (benchmarks, `python main.py`) prunes every 500 iterations, the backend every 2500,
   so full-battle numbers prune sooner than the app. Low `c` values could score a bit differently there.
 - Search: at the first turn of Roark weak and Barry 2-P the stop rule never fires within 350,000 iterations
-  (29-42 s), so the app runs to its cap, 500,000 by default in the UI. Roark weak's top action has only 12% of
-  the visits.
+  (29-42 s), so the app runs until I pick an outcome, press Stop or the memory reserve is reached. Roark
+  weak's top action has only 12% of the visits.
+- Search: the memory reserve is only read on Windows (`Utils/memory.py`). Anywhere else a search with no stop
+  rule hit has no ceiling.
+- Auto-continue: the path before the picked outcome is gone, like after Continue from here, so a wrong click
+  can't be taken back.
+- Frontend: `common/IterationsInput.tsx` has no user left.
 - Continue from here: only the foe's PP follows every step of the path. Everything else comes from the node's
   snapshot, or its parent's when the last step runs again, so it keeps that visit's history for the earlier steps: my
   own PP (a flinch doesn't show in `node_key`) and hidden counters. If the last step's re-run misses its 100 ms, the

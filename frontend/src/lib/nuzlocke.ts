@@ -22,6 +22,7 @@ export const EMPTY_RUN: NuzlockeRun = {
   encounters: {},
   last_trainer: "",
   items: [],
+  bag: {},
 };
 
 // Rival variants the run can't meet are hidden. A choice not made yet hides nothing.
@@ -130,6 +131,34 @@ export function makeLockOf(itemDB: ItemLocationDB | null, run: NuzlockeRun): Loc
     const need = METHOD_NEEDS.find((n) => table.method.startsWith(n.method));
     return need && !owned.has(need.item) ? need.label : "";
   };
+}
+
+// ─── The bag: what the party can hold ─────────────────────────────────────────
+
+// The run with that many of an item put in the bag or taken out. At none left the item leaves it.
+export function withBag(run: NuzlockeRun, item: string, change: number): NuzlockeRun {
+  const bag = { ...run.bag };
+  const count = (bag[item] ?? 0) + change;
+  if (count > 0) bag[item] = count;
+  else delete bag[item];
+  return { ...run, bag };
+}
+
+// What each party slot can hold: the bag's items the rest of the party leaves free, each with how many
+// are left for it. What a slot holds already stays in its list, even when the bag doesn't have it.
+export function partyItems(
+  bag: Record<string, number>,
+  team: PokemonConfig[],
+): Record<string, number>[] {
+  return team.map((member, slot) => {
+    const left: Record<string, number> = {};
+    for (const [item, count] of Object.entries(bag)) {
+      const held = team.filter((other, i) => i !== slot && other.item === item).length;
+      if (count - held > 0) left[item] = count - held;
+    }
+    if (member.item && !left[member.item]) left[member.item] = 0;
+    return left;
+  });
 }
 
 // How many of a location's Pokémon can still be caught

@@ -32,8 +32,9 @@ from SearchEngine.models import (
     OPP_SWITCHED,
 )
 from SearchEngine.my_mcts import _select_expand, _rollout, _backprop, find_best_terminal_node
-from SearchEngine.helper import prune_dominated
+from SearchEngine.helper import prune_dominated, _truncate_subtree
 from Utils.jit import njit
+from Utils.memory import physical_memory
 from Utils.helper import to_battle_array
 from Utils.loader import natures
 from DataBase.loader import pkDB, moveDB, abDB, itemDB
@@ -128,12 +129,13 @@ app.add_middleware(
 # ─── shared state ────────────────────────────────────────────────────────────
 class Session:
     """Everything that belongs to one MCTS run."""
-    def __init__(self, root: Node, battle_array: np.ndarray, max_iterations: int):
+    def __init__(self, root: Node, battle_array: np.ndarray, max_iterations: int | None = None):
         self.root = root
         self.battle_array = battle_array
-        self.max_iterations = max_iterations
+        self.max_iterations = max_iterations  # None: no cap, the stop rule or the memory ends it
         self.iterations = 0
         self.running = True
+        self.stopped_by: str | None = None  # "converged" or "memory", None for Stop and a cap
         self.error: str | None = None
         self.stop_event = threading.Event()
         self.thread: threading.Thread | None = None
@@ -175,6 +177,7 @@ class NuzlockeRun(BaseModel):
     encounters: dict[str, NuzlockeEncounter] = Field(default_factory=dict)
     last_trainer: str = ""  # the trainer picked last in Setup, empty until one is
     items: list[str] = Field(default_factory=list)  # ItemLocationDB ids picked up, on the Items tab
+    bag: dict[str, int] = Field(default_factory=dict)  # item -> how many I own, on the Bag tab
 
 
 class PokemonConfig(BaseModel):
@@ -197,7 +200,7 @@ class BattleConfig(BaseModel):
     """
     my_team: list[PokemonConfig]
     opp_team: list[PokemonConfig]
-    iterations: int = 350_000
+    iterations: Optional[int] = None  # a cap, the app sends none
     trainer_items: list[str] = Field(default_factory=list)
     terrain: str = "plain"
 
@@ -252,12 +255,13 @@ class ContinueConfig(BaseModel):
     Continue config
     """
     node_id:       str
-    iterations:    int
-    my_active_hp:  Optional[int] = None   # None when phase == DEATH
-    opp_active_hp: int
-    bench_hps:     dict[int, int]          # slot_index → hp
+    iterations:    Optional[int] = None   # a cap, the app sends none
+    my_active_hp:  Optional[int] = None   # None: the node's (and when phase == DEATH)
+    opp_active_hp: Optional[int] = None   # None: the node's
+    bench_hps:     dict[int, int] = Field(default_factory=dict)  # slot_index → hp, the node's if left out
     path:          list[PathStep] = Field(default_factory=list)  # root → node, what the foe really did
-    opp_pp:        dict[str, int] = Field(default_factory=dict)  # "foe party slot:move slot" → PP
+    # "foe party slot:move slot" → PP. Empty: spite_rows' guess
+    opp_pp:        dict[str, int] = Field(default_factory=dict)
 
 
 class SpitePpQuery(BaseModel):
@@ -382,12 +386,26 @@ async def get_pokemon_data() -> dict:
 
 # ─── MCTS worker ─────────────────────────────────────────────────────────────
 
+# Iterations between two prunes and stop checks
+CHECK_EVERY = 2500
+# The stop rule: the most visited path ends in a finished battle with this many visits
+CONVERGED_VISITS = 30_000
+# A search stops once the machine's free memory is under this share of its total
+MEMORY_RESERVE = 0.2
+
+
+def _memory_low() -> bool:
+    """The machine's free memory is under MEMORY_RESERVE of its total (never where it can't be read)"""
+    memory = physical_memory()
+    return memory is not None and memory[0] < MEMORY_RESERVE * memory[1]
+
+
 def _mcts_worker(session: Session, root_state: GameState) -> None:
     try:
         _seed_search()
         root = session.root
 
-        for i in range(session.max_iterations):
+        for i in range(sys.maxsize if session.max_iterations is None else session.max_iterations):
             if session.stop_event.is_set():
                 break
 
@@ -397,11 +415,16 @@ def _mcts_worker(session: Session, root_state: GameState) -> None:
             _backprop(path, actions, value, win, dead)
             session.iterations = i + 1
 
-            if i % 2500 == 0 and i > 0:
+            if i % CHECK_EVERY == 0 and i > 0:
                 terminal_node, _, _ = find_best_terminal_node(root)
                 _ = prune_dominated(root)
-                if terminal_node.snapshot.terminal and terminal_node.visits >= 5_000:
+                if terminal_node.snapshot.terminal and terminal_node.visits >= CONVERGED_VISITS:
+                    session.stopped_by = "converged"
                     print(f"[MCTS] converged at {i:,} iterations")
+                    break
+                if _memory_low():
+                    session.stopped_by = "memory"
+                    print(f"[MCTS] memory limit at {i:,} iterations")
                     break
     except Exception:
         session.error = traceback.format_exc()
@@ -411,7 +434,7 @@ def _mcts_worker(session: Session, root_state: GameState) -> None:
         print(f"[MCTS] done — {session.iterations:,} iterations")
 
 
-async def _launch(root_state: GameState, battle: np.ndarray, max_iterations: int) -> None:
+async def _launch(root_state: GameState, battle: np.ndarray, max_iterations: int | None) -> None:
     """Stop the current run (if any), then start a new independent one."""
     global _session  #pylint:disable=W0603
     old = _session
@@ -426,6 +449,10 @@ async def _launch(root_state: GameState, battle: np.ndarray, max_iterations: int
         target=_mcts_worker, args=(session, root_state), daemon=True
     )
     _session = session
+    # The old tree goes now: the websocket holds its session a moment longer, and the new search
+    # would count that memory as taken
+    if old is not None and (old.thread is None or not old.thread.is_alive()):
+        _truncate_subtree(old.root, 0)
     session.thread.start()
 
 # ─── REST endpoints ───────────────────────────────────────────────────────────
@@ -576,13 +603,30 @@ async def save_box(entries: list[BoxEntry]) -> dict:
     return {"status": "saved"}
 
 
+def _bag_from_pickups(picked: list[str]) -> dict[str, int]:
+    """The bag of a run saved before it had one: one of each item pickup already ticked"""
+    with open(os.path.join(_ROOT, "DataBase", "ItemLocationDB.json"), "r", encoding="utf-8") as f:
+        locations = json.load(f)["locations"]
+    ticked = set(picked)
+    bag: dict[str, int] = {}
+    for pickups in locations.values():
+        for pickup in pickups:
+            if pickup["kind"] == "item" and pickup["id"] in ticked:
+                bag[pickup["item"]] = bag.get(pickup["item"], 0) + 1
+    return bag
+
+
 @app.get("/nuzlocke")
 async def get_nuzlocke() -> dict:
     """Load the Nuzlocke run. No file yet is an empty run. An unreadable file is an error, not an empty
     run: the tracker saves every change, so an empty answer would end up replacing the real run."""
     try:
         with open(_NUZLOCKE_PATH, "r", encoding="utf-8") as f:
-            return NuzlockeRun.model_validate(json.load(f)).model_dump()
+            data = json.load(f)
+        run = NuzlockeRun.model_validate(data)
+        if isinstance(data, dict) and "bag" not in data:
+            run.bag = _bag_from_pickups(run.items)
+        return run.model_dump()
     except FileNotFoundError:
         return NuzlockeRun().model_dump()
     except ValueError as e:  # bad JSON and pydantic's ValidationError are both ValueErrors
@@ -689,19 +733,25 @@ async def continue_from_node(config: ContinueConfig) -> dict:
 
     snap   = node.snapshot
     path   = _clicked_path(sess.root, config.path, sess.battle_array)
+    opp_pp = {}
     if path and path[-1][2] is node:
         _seed_search()
         battle = real_position(sess.battle_array, path)
+        # A click on an outcome sets no PP, so a Spite's moves get the guess the dialog shows
+        for row in spite_rows(sess.battle_array, path):
+            for move in row["moves"]:
+                opp_pp[f"{row['slot']}:{move['move_slot']}"] = move["pp"]
     else:
         battle = reconstruct_battle_array(snap, sess.battle_array)
 
     if config.my_active_hp is not None and snap.my_active >= 0:
         battle[snap.my_active * POK_LEN + Pok.CURRENT_HP] = config.my_active_hp
-    battle[(snap.opp_active + 6) * POK_LEN + Pok.CURRENT_HP] = config.opp_active_hp
+    if config.opp_active_hp is not None:
+        battle[(snap.opp_active + 6) * POK_LEN + Pok.CURRENT_HP] = config.opp_active_hp
     for slot, hp in config.bench_hps.items():
         battle[int(slot) * POK_LEN + Pok.CURRENT_HP] = hp
     # What I set for the moves a Spite of mine may have cut, the arithmetic can't know it
-    for key, pp in config.opp_pp.items():
+    for key, pp in (config.opp_pp or opp_pp).items():
         foe, move_slot = (int(x) for x in key.split(":"))
         battle[(foe + 6) * POK_LEN + Pok.MOVE1_ID + move_slot * MOVE_STRIDE + Move.PP] = pp
 
@@ -737,6 +787,7 @@ async def ws_endpoint(ws: WebSocket) -> None:
                         "type": "tree_update",
                         "iterations": iterations,
                         "running": sess.running,
+                        "stopped_by": sess.stopped_by,
                         "error": sess.error,
                         "compiling": _warmup_running,
                         "tree": tree,
@@ -747,6 +798,7 @@ async def ws_endpoint(ws: WebSocket) -> None:
                         "type": "status",
                         "iterations": iterations,
                         "running": sess.running,
+                        "stopped_by": sess.stopped_by,
                         "error": sess.error,
                         "compiling": _warmup_running,
                     })

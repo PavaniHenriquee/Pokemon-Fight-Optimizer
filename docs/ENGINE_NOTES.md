@@ -157,6 +157,13 @@ Read the matching section before engine, AI or search work. Moved out of `CLAUDE
 - Search tuning (`c`, `ROOT_C`, `terminal_iterations`) lives in
   `SearchEngine/models.py` and `my_mcts.py`. The code is the source of truth; ask before
   changing values. Keep `terminal_iterations` low enough to be reachable at tree depth.
+- The app's search has no iteration budget. It runs until its stop rule (`CONVERGED_VISITS` in `backend/main.py`: the
+  most visited path ends in a finished battle with that many visits), Stop, a new search, or the machine's free memory
+  falling under `MEMORY_RESERVE` of its total. A rule on the root's numbers settling was measured and dropped: at Barry
+  2-P's first turn the best move stays near 6% for 200,000 iterations, then climbs past 20%.
+- Picking an outcome with Auto-continue on starts a new search from it, through the same `/continue_from_node` as the
+  dialog, with the node's HP and `spite_rows`' PP guess. A fresh tree on purpose, not the node's subtree: that one's
+  numbers are averaged over an HP bracket, and outcomes the real HP can't reach would stay in its win chance.
 - Continue from here starts from the node's snapshot on purpose, it exists for rare nodes with few visits. Replaying
   the path to rebuild the history doesn't work there: a rare step that needs a rare state before it gave no hit in
   30 s (Reporter Helen, depth 6, 24 visits). Only a last step whose move differs from the snapshot's visit runs again,

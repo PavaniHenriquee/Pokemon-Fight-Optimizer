@@ -45,6 +45,7 @@ import type {
   NuzlockeRun,
   PokemonData,
 } from "../types";
+import BagTracker from "./BagTracker";
 import BoxEditor from "./BoxEditor";
 import ItemTracker from "./ItemTracker";
 import { Button } from "./ui/button";
@@ -59,8 +60,17 @@ const PLAYERS = [
 const SUB_TABS = [
   { id: "pokemon", label: "Pokémon" },
   { id: "items", label: "Items" },
+  { id: "bag", label: "Bag" },
 ] as const;
 type SubTab = (typeof SUB_TABS)[number]["id"];
+
+// The Pokémon tab's groups of locations, top to bottom
+const SECTIONS = [
+  { id: "caught", label: "Caught" },
+  { id: "open", label: "Available" },
+  { id: "missed", label: "Missed" },
+] as const;
+type Section = (typeof SECTIONS)[number]["id"];
 
 const STARTER_LEVEL = 5; // Sandgem Town's briefcase table
 const OPEN_ICONS = 4; // Pokémon shown on the card of an open location
@@ -913,6 +923,17 @@ function ExpandedCard({
   );
 }
 
+// A line between two groups of locations, with what the next one is
+function SectionBreak({ label, count }: { label: string; count: number }) {
+  return (
+    <div className="flex items-center gap-3 py-3 text-[11px] font-medium tracking-wider text-subtle-foreground uppercase">
+      {label}
+      <span className="num text-subtle-foreground/70">{count}</span>
+      <span className="h-px flex-1 bg-border" />
+    </div>
+  );
+}
+
 // ─── Exported: the tab ────────────────────────────────────────────────────────
 
 export default function TrackerView({
@@ -1053,6 +1074,69 @@ export default function TrackerView({
     onClearRow(withRow(run, where, null), entry);
   }
 
+  // One location's card: caught, open on its tables, or closed
+  function card([name, tables]: [string, EncounterTable[]]) {
+    if (!run || !box || !pokemonData) return null;
+    const encounter = run.encounters[name];
+    if (encounter && encounter.status !== "missed") {
+      return (
+        <CaughtCard
+          key={name}
+          name={name}
+          encounter={encounter}
+          boxEntry={boxEntryOf(box, lineOf, encounter.species)}
+          pokemonData={pokemonData}
+          onOpen={() => openRow(name, encounter, tables)}
+          onStatus={(status) =>
+            onChange(withRow(run, name, { ...encounter, status }))
+          }
+          onClear={() => clearRow(name, encounter)}
+        />
+      );
+    }
+    if (expanded === name) {
+      return (
+        <ExpandedCard
+          key={name}
+          name={name}
+          tables={tables}
+          encounter={encounter}
+          nameToId={nameToId}
+          holders={holders}
+          lineOf={lineOf}
+          lockOf={lockOf}
+          onCollapse={() => setExpanded(null)}
+          onPick={(species, level) => pick(name, species, level)}
+          onMissed={() =>
+            onChange(
+              withRow(run, name, { species: "", status: "missed" }),
+            )
+          }
+          onClear={() => clearRow(name, encounter)}
+        />
+      );
+    }
+    return (
+      <OpenCard
+        key={name}
+        name={name}
+        tables={unlocked(tables)}
+        needs={lockedNeeds(tables, lockOf, holders, lineOf)}
+        encounter={encounter}
+        nameToId={nameToId}
+        holders={holders}
+        lineOf={lineOf}
+        onExpand={() => setExpanded(name)}
+        onClear={() => clearRow(name, encounter)}
+      />
+    );
+  }
+
+  const sectionOf = (name: string): Section => {
+    const status = run.encounters[name]?.status;
+    return !status ? "open" : status === "missed" ? "missed" : "caught";
+  };
+
   const subTabs = (
     <nav className="flex shrink-0 rounded-lg bg-card/60 p-0.5 ring-1 ring-border">
       {SUB_TABS.map((t) => (
@@ -1130,64 +1214,22 @@ export default function TrackerView({
           </Button>
         </div>
 
-        {/* dense: open cards fill in around the taller caught ones, an expanded card opens under its row */}
-        <div className="grid grid-flow-dense auto-rows-[minmax(90px,auto)] grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-2">
-          {shown.map(([name, tables]) => {
-            const encounter = run.encounters[name];
-            if (encounter && encounter.status !== "missed") {
-              return (
-                <CaughtCard
-                  key={name}
-                  name={name}
-                  encounter={encounter}
-                  boxEntry={boxEntryOf(box, lineOf, encounter.species)}
-                  pokemonData={pokemonData}
-                  onOpen={() => openRow(name, encounter, tables)}
-                  onStatus={(status) =>
-                    onChange(withRow(run, name, { ...encounter, status }))
-                  }
-                  onClear={() => clearRow(name, encounter)}
-                />
-              );
-            }
-            if (expanded === name) {
-              return (
-                <ExpandedCard
-                  key={name}
-                  name={name}
-                  tables={tables}
-                  encounter={encounter}
-                  nameToId={nameToId}
-                  holders={holders}
-                  lineOf={lineOf}
-                  lockOf={lockOf}
-                  onCollapse={() => setExpanded(null)}
-                  onPick={(species, level) => pick(name, species, level)}
-                  onMissed={() =>
-                    onChange(
-                      withRow(run, name, { species: "", status: "missed" }),
-                    )
-                  }
-                  onClear={() => clearRow(name, encounter)}
-                />
-              );
-            }
-            return (
-              <OpenCard
-                key={name}
-                name={name}
-                tables={unlocked(tables)}
-                needs={lockedNeeds(tables, lockOf, holders, lineOf)}
-                encounter={encounter}
-                nameToId={nameToId}
-                holders={holders}
-                lineOf={lineOf}
-                onExpand={() => setExpanded(name)}
-                onClear={() => clearRow(name, encounter)}
-              />
-            );
-          })}
-        </div>
+        {/* Story order in each: what you caught, what's still open, what you missed */}
+        {SECTIONS.map(({ id, label }, i) => {
+          const cards = shown.filter(([name]) => sectionOf(name) === id);
+          if (!cards.length) return null;
+          return (
+            <Fragment key={id}>
+              {(i > 0 || cards.length < shown.length) && (
+                <SectionBreak label={label} count={cards.length} />
+              )}
+              {/* dense: an expanded card opens under its row */}
+              <div className="grid grid-flow-dense auto-rows-[minmax(90px,auto)] grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-2">
+                {cards.map(card)}
+              </div>
+            </Fragment>
+          );
+        })}
         {shown.length === 0 && (
           <p className="py-8 text-center text-sm text-subtle-foreground">
             No locations match.
@@ -1202,6 +1244,15 @@ export default function TrackerView({
           error={error}
           tabs={subTabs}
           onRetry={onRetry}
+          onChange={onChange}
+        />
+      </div>
+
+      <div className={cn(tab !== "bag" && "hidden")}>
+        <BagTracker
+          run={run}
+          items={pokemonData.items}
+          tabs={subTabs}
           onChange={onChange}
         />
       </div>

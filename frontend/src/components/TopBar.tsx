@@ -7,7 +7,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { IterationsInput } from "./common/IterationsInput";
 
 export type View = "configure" | "explore" | "tracker";
 
@@ -27,10 +26,10 @@ export default function TopBar({
   sessionActive,
   displayIterations,
   actualIterations,
-  maxIterations,
+  stoppedBy,
   elapsed,
-  iterations,
-  onIterations,
+  autoContinue,
+  onAutoContinue,
   canStart,
   onStart,
   onStop,
@@ -47,10 +46,10 @@ export default function TopBar({
   sessionActive: boolean;
   displayIterations: number;
   actualIterations: number;
-  maxIterations: number;
+  stoppedBy?: "converged" | "memory" | null;
   elapsed: number;
-  iterations: number;
-  onIterations: (n: number) => void;
+  autoContinue: boolean;
+  onAutoContinue: (on: boolean) => void;
   canStart: boolean;
   onStart: () => void;
   onStop: () => void;
@@ -58,9 +57,6 @@ export default function TopBar({
   battleOver: boolean;
   onContinue: () => void;
 }) {
-  const progress =
-    maxIterations > 0 ? Math.min(1, actualIterations / maxIterations) : 0;
-
   return (
     <header className="relative z-20 flex h-12 shrink-0 items-center gap-5 border-b bg-card/70 px-4 backdrop-blur select-none">
       {/* Brand */}
@@ -114,11 +110,8 @@ export default function TopBar({
                   <>
                     <span className="text-foreground">
                       {fmtInt(displayIterations)}
-                    </span>
-                    <span className="text-subtle-foreground">
-                      {" "}
-                      / {fmtInt(maxIterations)}
-                    </span>
+                    </span>{" "}
+                    iterations
                   </>
                 ) : connected && compiling ? (
                   <span className="flex items-center gap-1.5 text-warn">
@@ -127,7 +120,12 @@ export default function TopBar({
                   </span>
                 ) : actualIterations > 0 ? (
                   <>
-                    Done ·{" "}
+                    {stoppedBy === "memory" ? (
+                      <span className="text-warn">Memory limit</span>
+                    ) : (
+                      "Done"
+                    )}{" "}
+                    ·{" "}
                     <span className="text-foreground">
                       {fmtInt(actualIterations)}
                     </span>{" "}
@@ -151,21 +149,37 @@ export default function TopBar({
               ? "Can't reach the backend, retrying…"
               : compiling
                 ? "First start after a code change: compiling the engine (a minute or two). A search started now waits for it."
-                : "Connected to the backend"}
+                : !running && stoppedBy === "memory"
+                  ? "The search stopped to leave the computer enough free memory"
+                  : "Connected to the backend"}
           </TooltipContent>
         </Tooltip>
 
         {(view !== "tracker" || running) && <div className="h-5 w-px bg-border" />}
 
-        {view === "configure" && (
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            Iterations
-            <IterationsInput
-              value={iterations}
-              onChange={onIterations}
-              disabled={running || starting}
-              className="w-28"
-            />
+        {view !== "tracker" && (
+          <label
+            className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground"
+            title="Picking an outcome starts the search again from it. Off: it only opens the outcome"
+          >
+            Auto-continue
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoContinue}
+              onClick={() => onAutoContinue(!autoContinue)}
+              className={cn(
+                "relative h-5 w-9 cursor-pointer rounded-full outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+                autoContinue ? "bg-primary" : "bg-foreground/15",
+              )}
+            >
+              <span
+                className={cn(
+                  "absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform",
+                  autoContinue && "translate-x-4",
+                )}
+              />
+            </button>
           </label>
         )}
 
@@ -245,12 +259,11 @@ export default function TopBar({
         <div className="absolute inset-x-0 -bottom-px h-0.5 bg-transparent">
           <div
             className={cn(
-              "h-full transition-[width] duration-700 ease-out",
+              "h-full",
               running
-                ? "bg-primary shadow-[0_0_8px_var(--primary)]"
+                ? "animate-pulse bg-primary shadow-[0_0_8px_var(--primary)]"
                 : "bg-primary/40",
             )}
-            style={{ width: `${(running ? progress : 1) * 100}%` }}
           />
         </div>
       )}

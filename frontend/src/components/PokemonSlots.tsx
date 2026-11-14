@@ -193,11 +193,15 @@ export function ItemSelect({
   onChange,
   items,
   size = "sm",
+  placeholder = "No item",
+  left,
 }: {
   value: string;
   onChange: (v: string) => void;
   items: string[];
   size?: CardSize;
+  placeholder?: string;
+  left?: Record<string, number>; // how many of each the bag still has, shown beside it
 }) {
   return (
     <div className="flex min-w-0 items-center gap-1.5">
@@ -213,13 +217,16 @@ export function ItemSelect({
         value={value}
         onChange={onChange}
         items={items}
-        placeholder="No item"
+        placeholder={placeholder}
         clearable={!!value}
         className={INPUT_SIZE[size]}
         renderItem={(it) => (
-          <span className="flex items-center gap-2">
+          <span className="flex w-full items-center gap-2">
             <Sprite srcs={itemIcon(it)} alt="" width={18} height={18} />
             {it}
+            {!!left?.[it] && (
+              <span className="num ml-auto text-[11px] text-muted-foreground">×{left[it]}</span>
+            )}
           </span>
         )}
       />
@@ -483,6 +490,7 @@ export function MyTeamSlot({
   isLead,
   fit,
   pokemonData,
+  items,
 }: {
   config: PokemonConfig;
   nameToId: Record<string, number>;
@@ -492,6 +500,7 @@ export function MyTeamSlot({
   isLead: boolean;
   fit: CardFit;
   pokemonData?: PokemonData;
+  items: Record<string, number>; // what it can hold → how many the bag has left for it
 }) {
   function setMove(idx: number, value: string) {
     const moves = [...config.moves];
@@ -559,7 +568,9 @@ export function MyTeamSlot({
       <ItemSelect
         value={config.item ?? ""}
         onChange={(v) => onChange({ ...config, item: v || undefined })}
-        items={pokemonData?.items ?? []}
+        items={Object.keys(items).sort()}
+        left={items}
+        placeholder={Object.keys(items).length ? "No item" : "Bag is empty"}
         size={size}
       />
     </div>

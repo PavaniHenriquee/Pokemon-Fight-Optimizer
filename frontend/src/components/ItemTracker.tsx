@@ -1,6 +1,7 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { Check, Package, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { withBag } from "@/lib/nuzlocke";
 import { itemIcon, tmIcon } from "@/lib/sprites";
 import type { ItemLocationDB, ItemPickup, NuzlockeRun, PickupKind } from "../types";
 import { Button } from "./ui/button";
@@ -46,7 +47,15 @@ function PickupRow({
       type="button"
       onClick={onToggle}
       aria-pressed={picked}
-      title={picked ? "Picked up. Click to undo" : "Mark as picked up"}
+      title={
+        pickup.kind === "item"
+          ? picked
+            ? "Picked up. Click to undo: one leaves the bag"
+            : "Mark as picked up: it goes in the bag"
+          : picked
+            ? "Picked up. Click to undo"
+            : "Mark as picked up"
+      }
       className="flex min-h-9 w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-foreground/10"
     >
       <span
@@ -181,11 +190,16 @@ export default function ItemTracker({
   const all = locations.flatMap(([, pickups]) => pickups);
   const q = query.trim().toLowerCase();
 
+  // An item picked up goes in the bag, and leaves it when unticked. Rods and TMs aren't held.
   function toggle(id: string) {
-    onChange({
+    const pickup = all.find((p) => p.id === id);
+    const next = {
       ...run,
       items: picked.has(id) ? run.items.filter((i) => i !== id) : [...run.items, id],
-    });
+    };
+    onChange(
+      pickup?.kind === "item" ? withBag(next, pickup.item, picked.has(id) ? -1 : 1) : next,
+    );
   }
 
   function toggleKind(kind: PickupKind) {
