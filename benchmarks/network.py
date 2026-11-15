@@ -6,7 +6,8 @@ from Engine.damage_calc import calculate_damage
 from Models.constants import _FIELD_MY_POK, _FIELD_OPP_POK
 from Models.idx_const import MOVE_STRIDE, OFFSET_MOVE, POK_LEN
 from Utils.jit import njit
-from NeuralNetwork.models import MOVE_LEN, POK_LEN_NN, FIELD_FEATS, FEATS_LEN
+from NeuralNetwork.models import MOVE_LEN, POK_LEN_NN, FIELD_FEATS, FEATS_LEN, encode
+from NeuralNetwork.inference import forward, evaluate
 from benchmarks.fights import fight, seed_all
 
 pc = time.perf_counter
@@ -370,8 +371,66 @@ def _flat(report, budget, rng):
             f"{value:.1f} µs")
 
 
+@njit
+def _loop_encode(states, feats, ids, slot_map, reps):
+    total = 0.0
+    for r in range(reps):
+        encode(states[r % states.shape[0]], feats, ids, slot_map)
+        total += feats[0]
+    return total
+
+
+@njit
+def _loop_forward(encoded, enc_ids, enc_maps, w, dims, scratch, probs, reps):
+    total = 0.0
+    for r in range(reps):
+        k = r % encoded.shape[0]
+        forward(encoded[k], enc_ids[k], enc_maps[k], w, dims, scratch, probs)
+        total += probs[0]
+    return total
+
+
+@njit
+def _loop_leaf(states, w, dims, feats, ids, slot_map, scratch, probs, reps):
+    total = 0.0
+    for r in range(reps):
+        evaluate(states[r % states.shape[0]], w, dims, feats, ids, slot_map, scratch, probs)
+        total += probs[0]
+    return total
+
+
+def _leaf(report, budget):
+    """Step 4's evaluate (encode, then the packed forward) on 30 start states per split, random
+    weights at the default widths"""
+    from NeuralNetwork import inference, weights, models
+    from NeuralNetwork.scenarios import scenario, scenario_battle, SPLITS
+    w, dims = inference.pack(weights.random_model(seed=37))
+    feats, ids, slot_map, scratch, probs = inference.new_buffers(dims)
+    rows = []
+    for split in SPLITS:
+        states = np.stack([scenario_battle(scenario(seed, split)) for seed in range(30)])
+        encoded = np.zeros((len(states), models.FEATS_LEN), dtype=np.float32)
+        enc_ids = np.zeros((len(states), models.IDS_LEN), dtype=np.int32)
+        enc_maps = np.zeros((len(states), models.SLOTS), dtype=np.int32)
+        for k, arr in enumerate(states):
+            models.encode(arr, encoded[k], enc_ids[k], enc_maps[k])
+        enc = _best_us(budget, _loop_encode, states, feats, ids, slot_map, reps=30_000)
+        fwd = _best_us(budget, _loop_forward, encoded, enc_ids, enc_maps, w, dims, scratch, probs,
+                       reps=30_000)
+        leaf = _best_us(budget, _loop_leaf, states, w, dims, feats, ids, slot_map, scratch, probs,
+                        reps=30_000)
+        for key, value in (("encode", enc), ("forward", fwd), ("leaf", leaf)):
+            report.metric(f"network/leaf {split}/{key}_us", value)
+        rows.append((split, f"{enc:.1f} µs", f"{fwd:.1f} µs", f"{leaf:.1f} µs"))
+    widths = "/".join(str(int(d)) for d in dims[:3])
+    report.text(f"`inference.evaluate`, random weights at {widths} ({w.size:,} packed floats), "
+                "30 start states per split. Budget: 30 µs per leaf.")
+    report.table(("Split", "Encode", "Forward", "Leaf (both)"), rows)
+
+
 def run(report, budget):
-    """The kernels, the engine pieces a leaf needs, and the network at several sizes"""
+    """The kernels, the engine pieces a leaf needs, the network at several sizes and the real
+    leaf"""
     report.heading("A network in njit")
     rng = np.random.default_rng(37)
     rows = _kernels(report, budget, rng)
@@ -379,3 +438,4 @@ def run(report, budget):
     rows += _engine_pieces(report, budget)
     report.table(("Piece", "Measured"), rows)
     _sizes(report, budget, rng)
+    _leaf(report, budget)

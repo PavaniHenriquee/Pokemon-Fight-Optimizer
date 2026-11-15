@@ -23,9 +23,11 @@ damage calc at a fixed roll and no crit, so encoding draws no RNG and doesn't to
 Every width is len() of a name tuple. Each _write_* takes (out, offset, ...) and returns the offset
 after its block; the tests check that it lands on the declared width.
 """
+import hashlib
 import numpy as np
 from Utils.jit import njit
 from Utils.helper import get_type_effectiveness
+from Models import constants as _constants, idx_const as _idx_const
 from Models.idx_const import (
     POK_LEN, MOVE_STRIDE, OFFSET_MOVE, SIDE_REFLECT_TURNS, SIDE_LIGHT_SCREEN_TURNS, SIDE_MIST_TURNS,
     SIDE_SAFEGUARD_TURNS, SIDE_LUCKY_CHANT_TURNS, SIDE_TAILWIND_TURNS, SIDE_TOXIC_SPIKES, SIDE_SPIKES,
@@ -225,6 +227,32 @@ FIELD_OFFSET = POKS_OFFSET + SLOTS * POK_LEN_NN
 FEATS_LEN = FIELD_OFFSET + FIELD_FEATS
 MOVE_IDS_OFFSET = SLOTS * N_POK_IDS
 IDS_LEN = MOVE_IDS_OFFSET + SLOTS * N_MOVES
+
+# Bump by hand when a feature's meaning changes without its name changing (a scale, a formula)
+ENCODER_VERSION = 1
+_LAYOUT_PREFIXES = ("_POK_", "_FIELD_", "_MOVE_", "_FLAGS_", "_SEC_", "_ITEM_")
+
+
+def _int_attrs(module, prefixes=None):
+    return sorted(
+        (k, v) for k, v in vars(module).items()
+        if isinstance(v, int) and not isinstance(v, bool) and k.lstrip("_").isupper()
+        and (prefixes is None or k.startswith(prefixes))
+    )
+
+
+def layout_hash() -> str:
+    """The battle_array layout: every slot index and size, not the enum ids (the weights file's
+    vocabulary covers those). Raw states stored with one hash don't fit another"""
+    text = repr((_int_attrs(_constants, _LAYOUT_PREFIXES), _int_attrs(_idx_const)))
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def encoder_hash() -> str:
+    """What encode writes: its block names, slot counts and ENCODER_VERSION"""
+    text = repr((ENCODER_VERSION, SLOTS, N_MOVES, MOVE_STATIC_NAMES, MOVE_DYN_NAMES, POK_NAMES,
+                 FIELD_NAMES, POK_ID_NAMES))
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 # Same order as SIDE_NAMES' timers, relative to the side's SIDE_COND
 _SIDE_TIMERS = (

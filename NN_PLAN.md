@@ -22,7 +22,7 @@ Plan approved 2026-11-05. Revised 2026-11-14: the engine now runs the whole game
 | 1b   | Move `_select_expand`'s hot parts into njit       | [x]    |
 | 2    | Scenario sampler, arena, whole-game baseline      | [x]    |
 | 3    | State encoder (replaces the shell), coverage test | [x]    |
-| 4    | njit inference and weights file                   | [ ]    |
+| 4    | njit inference and weights file                   | [x]    |
 | 5    | Data generation                                   | [ ]    |
 | 6    | Training, offline check (Gate 1)                  | [ ]    |
 | 7    | Search integration, full-battle check (Gate 2)    | [ ]    |
@@ -80,7 +80,7 @@ The current list. The reasoning and numbers behind the 2026-11-05/06 ones are in
 - **(your call, 2026-11-14) One network for the whole game, staged** (Goal and scope).
 - **(your call, 2026-11-14) The 2026-11-05/06 tables are kept as the early-game baseline.** Step 2 measures the whole-game one. Don't re-run the long benchmark on the four old fights to refresh them.
 - **The value head outputs 7 classes:** loss, or win with 0-5 more deaths. `value`, `win` and `dead` are computed at run time from the classes with `evaluate_terminal`'s formula, so changing its numbers needs no retraining. Classes that can't happen given who is alive are masked. `_backprop` takes that value, with `wins` and `dead` as fractions. Look at this again at Step 6: a value per Pokemon (`KNOWN_GAPS.md`) would change what the classes have to say.
-- **Inference is hand-written njit, no torch or ONNX at run time.** Weights are one flat `float32` array passed as an argument, never a module global (Numba freezes globals and its cache doesn't see them). Kernels need `@njit(fastmath=True)` and must slice before the inner loop (`row = w[a:b]`, then `row[j]`): an index with an unknown offset is 17x slower.
+- **Inference is hand-written njit, no torch or ONNX at run time.** Weights are one flat `float32` array (plus a small `int64` `dims` array) passed as arguments, never module globals (Numba freezes globals and its cache doesn't see them). Kernels need `@njit(fastmath=True)` and must slice before the inner loop (`row = w[a:b]`, then `row[j]`): an index with an unknown offset is 17x slower.
 - **Shared encoders (DeepSets style).** Move features go through a move encoder and are pooled per Pokemon. Pokemon features plus that pool go through a Pokemon encoder. My active, foe active, both bench means and the field go through 2 hidden layers to the 7 classes. Bench order means nothing. The 64k candidate (move 56→32, Pokemon 104→64, 296→128→128→7) was sized on the early game: Step 3 derived the input widths again (move 95, Pokemon 131, field 132) and Step 6 picks the width.
 - **The encoder gets engine-computed matchups:** damage as % of HP both ways, with the helpers `rollout_pref` uses and a fixed roll, so encoding draws no RNG.
 - **Move, ability and item ids become embeddings through a name vocabulary stored in the weights file,** remapped at load, so alphabetical id shifts don't break a model.
@@ -124,12 +124,17 @@ What later steps must know:
 - Matchup damage is an expected value: resist berries on the first hit, multi-hit by expected hits, Triple Kick, Present, Beat Up and Bide included. Counter, Mirror Coat and Metal Burst count 0 (`KNOWN_GAPS.md`).
 - At these widths the 32/64/128 candidate is 81k parameters and 22 µs full, 10.3 µs with the move part cached (`docs/NN_MEASUREMENTS.md`). Step 4's 30 µs per leaf needs the cached move part.
 
-### Step 4: inference and weights file
+### Step 4: done (2026-11-15)
 
-- `NeuralNetwork/inference.py`: `@njit(fastmath=True)` forward over the flat weights, offsets derived in one place, static move embeddings computed once per search and passed in. Returns the 7 class probabilities with impossible classes masked.
-- `NeuralNetwork/weights.py`: `.npz` load and save with no torch dependency, holding weights, name vocabularies, encoder version, layout hash, engine source hash and training config. A layout or encoder mismatch refuses to load. An engine hash mismatch only warns. A model is 250 KB at 64k parameters and 3.4 MB at 870k, so weights are committed under `NeuralNetwork/weights/`.
+`NeuralNetwork/weights.py` (numpy only: `Model`, `save`, `load`, `random_model`, `check`) and `NeuralNetwork/inference.py` (`pack(model) -> (w, dims)`, `evaluate`, `forward`, `new_buffers`, `reference`). The leaf costs 19-27 µs with encoding, Roark to Champion, at 32/64/128 on random weights (`docs/NN_MEASUREMENTS.md`). Notes in `docs/NN_LOG.md`.
 
-Tests in `tests/test_nn_inference.py`: output matches a stored fixture, probabilities sum to 1, shuffling bench slots doesn't change the output, a mismatched file is refused. Budget: 30 µs or less per leaf including encoding on the home PC, measured with random weights.
+What later steps must know:
+
+- **(your call, 2026-11-15) The id-only part of each first layer is folded at load,** not cached per search: one row per engine move id (static features, embedding, bias) and per species, ability and item id. Embedding widths cost nothing at run time, and there's no vocabulary remap in the kernel.
+- The file stores training-form parameters (`move.W`, `pok.W`, `head1.W`, ..., W as (out, in) like `torch.nn.Linear`, the input orders in `weights.py`'s docstring), so Step 6 exports a state_dict by those names into `weights.Model` and calls `save`. Vocabulary row 0 is `<unk>`, row 1 `<none>` (engine id 0).
+- **(your call, 2026-11-15) The fixture is `inference.reference`,** the unfolded network in float64 numpy, not stored numbers. Step 6's parity test compares torch against it. `test_jit_smoke.py` compares the compiled fastmath forward against it (1e-4).
+- Classes are `weights.CLASS_NAMES`; `layout_hash()` (battle_array only, for Step 5's shards) and `encoder_hash()` with `ENCODER_VERSION` are in `models.py`. Bump `ENCODER_VERSION` when a feature's meaning changes without its name changing.
+- Champion is at 27 µs, so a wider network from Step 6's table goes past 30 µs per leaf. The cheapest saving is in `encode` (`KNOWN_GAPS.md`).
 
 ### Step 5: data generation
 

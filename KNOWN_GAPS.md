@@ -254,6 +254,9 @@
   (they return the foe's hit of the turn, which isn't known at the decision). Expected values elsewhere: a 2-5
   move counts 3 hits, Triple Kick all three kicks, Present its damaging rolls by their odds (the heal as 0),
   Psywave the level.
+- Leaf cost (`NeuralNetwork/inference.py`): `encode` still writes each move's 68 static features, which the
+  folded forward never reads (the move table already holds them per id). A leaf-only encode that skips them
+  would save part of the 5.5-9 µs encode. Not done: the leaf is inside its 30 µs at 32/64/128.
 - The metric keys `network/shell_encode_us` and `data/shell_encode_us` keep the shell's name so the reports stay
   comparable; they now time Step 3's encoder.
 

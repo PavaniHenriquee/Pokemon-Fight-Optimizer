@@ -17,6 +17,7 @@ import numpy as np
 import pytest
 from battle_driver import SCENARIOS, build_scenario
 from NeuralNetwork import models as nn_models
+from NeuralNetwork import inference as nn_inference, weights as nn_weights
 from NeuralNetwork.scenarios import scenario, scenario_battle, SPLITS
 from Utils.jit_cache import cache_dir
 
@@ -96,10 +97,23 @@ try:
 except Exception as exc:
     results["encoder"] = f"{type(exc).__name__}: {exc}"
 
+try:
+    from NeuralNetwork import inference as nn_inference, weights as nn_weights
+    w, dims = nn_inference.pack(nn_weights.random_model(seed=11))
+    probs = {}
+    for key, arr in [(n, bd.build_scenario(n)) for n in bd.SCENARIOS] + [
+        (s, scenario_battle(scenario(1, s))) for s in SPLITS
+    ]:
+        probs[key] = nn_inference.evaluate_array(arr, w, dims).tolist()
+    results["inference"] = "ok"
+    results["probs"] = probs
+except Exception as exc:
+    results["inference"] = f"{type(exc).__name__}: {exc}"
+
 print("JIT_RESULTS=" + json.dumps(results))
 """
 
-CASES = list(SCENARIOS) + ["mcts", "encoder"]
+CASES = list(SCENARIOS) + ["mcts", "encoder", "inference"]
 
 
 @pytest.fixture(scope="module", name="jit_results")
@@ -133,3 +147,18 @@ def test_compiled_encoder_matches_python(jit_results):
         if not np.allclose(compiled, nn_models.to_nn_input(arr), atol=1e-6):
             bad.append(key)
     assert not bad, f"compiled and Python encodes differ: {bad}"
+
+
+def test_compiled_inference_matches_reference(jit_results):
+    """The compiled fastmath forward gives the numpy reference's probabilities on start states"""
+    assert jit_results["inference"] == "ok", jit_results["inference"]
+    model = nn_weights.random_model(seed=11)
+    arrays = {n: build_scenario(n) for n in SCENARIOS} | {s: scenario_battle(scenario(1, s)) for s in SPLITS}
+    bad = []
+    for key, arr in arrays.items():
+        feats, ids, slot_map = nn_models.new_buffers()
+        nn_models.encode(arr, feats, ids, slot_map)
+        ref = nn_inference.reference(model, feats, ids, slot_map)
+        if np.abs(np.array(jit_results["probs"][key]) - ref).max() > 1e-4:
+            bad.append(key)
+    assert not bad, f"compiled forward and the reference differ: {bad}"

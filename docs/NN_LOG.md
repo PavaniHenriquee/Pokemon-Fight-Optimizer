@@ -332,6 +332,18 @@ The snapshot cost about 25 µs per new node, all of it Python loops over 12 slot
 
 **Deviations.** The writers fill caller buffers instead of returning a new array, so a leaf allocates nothing; `to_nn_input` stays as the allocating wrapper `benchmarks/` uses. Bitmap features come from the enum classes, so a new bit gets a feature by itself and only has to be listed in `coverage.py`. The JIT check that ran at import moved to `test_jit_smoke.py` (`encoder` case, plus a test that the compiled encode matches the Python one on 27 start states).
 
+### Step 4: inference and weights file (2026-11-15)
+
+**The network.** Move encoder: `[static, dynamic, move embedding]` -> 32, relu, mean over the moves a Pokemon has (not a fixed /4). Pokemon encoder: `[features, move pool, species, ability, item embeddings]` -> 64, relu. Head: my active, foe active, mean of my live bench, mean of the foe's live bench (zeros when none), field -> 128 -> 128 -> 7, softmax. Fainted and empty slots don't enter anywhere: the benchmark prototype divided the bench sum by a fixed 5, which counted their bias. A fainted active (death phase) is a zero vector. Embedding defaults: move 16, species 16, ability 8, item 8 (meta fields, Step 6 can change them).
+
+**Folding.** `pack` computes in float64 and stores float32: the move table is `W_static . static(id) + W_emb . emb(row(id)) + b` for all 468 `MOVE_TABLE` ids, so a leaf only multiplies the 27 dynamic features per move. Species, ability and item tables are `W_emb . emb(row(id))`, the Pokemon bias folded into species'. The packed array is 144k floats (564 KB), more than the 81k parameters, because the tables hold one row per engine id; the file stores the unfolded parameters. `layout(dims)` gives the offsets, and `pack` asserts its length against it.
+
+**Masking.** `dead` = my Pokemon with an id minus the live ones, like `evaluate_terminal`. `win with d dead` is zeroed when `d < dead` or `d > team - 1` and the rest renormalized. Loss is never masked.
+
+**Weights file.** `.npz` with `param/<name>`, `vocab/<kind>` (string arrays) and `meta` (JSON: format, encoder version and hash, layout hash, engine hash over `DataBase`, `Engine`, `Models`, widths, classes, training config). Loaded with `allow_pickle=False`. Format, layout, encoder, vocabulary kinds or a parameter shape that doesn't match raise `WeightsMismatch`. An engine-hash change and engine names missing from the vocabulary (they use row 0) only warn.
+
+**Deviations.** Folding at load instead of a per-search static cache, and `inference.reference` instead of a stored output fixture (both your OK). `dims` travels next to `w` as a second argument. The test states are the engine scenarios' and one sampled battle per split's start states plus every fourth state of five played battles, which include fainted Pokemon of mine for the mask test. The bench shuffle test permutes each side's non-active party blocks.
+
 ## Discoveries (noticed, not changed)
 
 Places where the sheet disagrees with itself or with PkDB, and PkDB was deliberately left alone. They matter if a later step reads those tabs.

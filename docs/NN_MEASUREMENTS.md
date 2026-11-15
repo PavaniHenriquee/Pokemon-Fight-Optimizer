@@ -187,6 +187,24 @@ Inside the 10 µs budget everywhere, with the matchup for every live Pokemon aga
 
 The candidate went from 64k to 81k parameters and from 10.5 to 22 µs. With a 7-9 µs encode, Step 4's 30 µs per leaf holds for it only with the move part cached (about 18 µs), and a full forward is right at the limit. The flat MLP row is now on 6,264 inputs (1.67M parameters, 110 µs).
 
+## Step 4, the leaf (2026-11-15)
+
+`python -m benchmarks.run network`, `benchmarks/results/2026-11-15_1626.md`, one run, 7800X3D. `inference.evaluate` on random weights at 32/64/128 (144,423 packed floats), 30 sampled start states per split (full teams, everyone alive, the most work), each column the best round of an njit loop:
+
+| Split    | Encode | Forward | Leaf (both) |
+| -------- | ------ | ------- | ----------- |
+| Roark    | 5.5 µs | 13.0 µs | 18.8 µs     |
+| Gardenia | 6.7 µs | 14.1 µs | 21.3 µs     |
+| Fantina  | 6.4 µs | 13.4 µs | 20.5 µs     |
+| Maylene  | 6.1 µs | 13.1 µs | 19.8 µs     |
+| Wake     | 7.0 µs | 14.0 µs | 21.6 µs     |
+| Byron    | 6.9 µs | 14.2 µs | 21.7 µs     |
+| Candice  | 6.7 µs | 14.2 µs | 21.4 µs     |
+| Volkner  | 7.7 µs | 15.5 µs | 23.8 µs     |
+| Champion | 9.0 µs | 17.0 µs | 27.0 µs     |
+
+Inside the 30 µs budget everywhere. The forward takes 13-17 µs against the prototype's 9.5 µs with the move part cached, since the prototype skipped the moves entirely; here every move still runs its 27 dynamic features (48 x 27 x 32), and the species, ability and item rows are added. The same run's size table repeats Step 3's within noise (20.7 / 9.5 µs for the candidate). `dense_fastmath` moved 0.57 -> 0.77 µs with no code change.
+
 ## Step 2, whole-game baseline (2026-11-15)
 
 `python -m benchmarks.run baseline --long`, `benchmarks/results/2026-11-15_1404.md` (per-battle results in `results/arena/`), 20 minutes on 8 pinned workers of the 7800X3D. Today's rollouts, wall clock per decision, the backend's stop rule, the most visited root action played. Bench set: `NeuralNetwork/data/bench_set.json`.
