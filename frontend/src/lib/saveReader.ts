@@ -14,6 +14,7 @@ export interface SaveMon {
   ivs: IVs;
   item: string; // "" when it holds nothing
   friendship: number;
+  exp: number; // total
   metLocation: string;
   box: number | null; // 0-17, null in the party
   egg: boolean;
@@ -150,6 +151,7 @@ function readMon(view: DataView, offset: number, box: number | null): SaveMon | 
     },
     item: SAVE_IDS.items[words[a + 1]] ?? "",
     friendship: words[a + 6] & 0xff,
+    exp,
     metLocation: SAVE_IDS.locations[words[b + 15]] ?? "",
     box,
     egg: !!((ivWord >>> 30) & 1),

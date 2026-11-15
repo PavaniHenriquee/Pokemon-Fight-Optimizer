@@ -1,4 +1,4 @@
-import { GitBranchPlus, Loader2, Play, Square } from "lucide-react";
+import { GitBranchPlus, Loader2, Play, RotateCcw, Square } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fmtInt, formatTime } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,9 @@ export default function TopBar({
   view,
   onView,
   connected,
+  frozen,
+  onRestart,
+  restarting,
   compiling,
   running,
   starting,
@@ -40,6 +43,9 @@ export default function TopBar({
   view: View;
   onView: (v: View) => void;
   connected: boolean;
+  frozen: boolean; // the socket is open but the backend stopped answering
+  onRestart?: () => void; // the Electron app only
+  restarting: boolean;
   compiling: boolean;
   running: boolean;
   starting: boolean;
@@ -106,7 +112,9 @@ export default function TopBar({
                 />
               </span>
               <span className="num">
-                {running ? (
+                {frozen ? (
+                  <span className="text-bad">Backend not responding</span>
+                ) : running ? (
                   <>
                     <span className="text-foreground">
                       {fmtInt(displayIterations)}
@@ -145,7 +153,11 @@ export default function TopBar({
             </div>
           </TooltipTrigger>
           <TooltipContent>
-            {!connected
+            {frozen
+              ? onRestart
+                ? "The backend stopped answering. Restart it to go on: the search and its tree are lost, the box and the Tracker are saved"
+                : "The backend stopped answering. Restart it from its window (dev.bat)"
+              : !connected
               ? "Can't reach the backend, retrying…"
               : compiling
                 ? "First start after a code change: compiling the engine (a minute or two). A search started now waits for it."
@@ -154,6 +166,13 @@ export default function TopBar({
                   : "Connected to the backend"}
           </TooltipContent>
         </Tooltip>
+
+        {frozen && onRestart && (
+          <Button variant="outline" size="sm" onClick={onRestart} disabled={restarting}>
+            {restarting ? <Loader2 className="animate-spin" /> : <RotateCcw />}
+            Restart backend
+          </Button>
+        )}
 
         {(view !== "tracker" || running) && <div className="h-5 w-px bg-border" />}
 

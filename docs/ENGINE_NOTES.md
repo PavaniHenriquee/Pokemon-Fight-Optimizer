@@ -19,8 +19,6 @@ Read the matching section before engine, AI or search work. Moved out of `CLAUDE
 2. Data: `MoveDB.json` entry and `MoveName` (`DataBase/MoveDB.py`), both alphabetical. Inserting
    shifts every later id → `python generate_constants.py`. A two-turn move needs `"charge": 1`
    (the `charge` flag alone does nothing). Check flags (`gravity`, `protect`, `sound`, ...).
-   `python -m DataBase.add_moves Move ...` builds both from those sources (`--write` inserts them and
-   regenerates); its notes list what MoveDB can't hold, which is the batch's engine work.
 3. New state: a `Pok` slot also goes in `Pokemon.to_np` (listed by hand), `reset_switch_out`,
    `_pass_baton` if Baton Pass keeps it, and `unlock_move` if it belongs to a charge or lock. A
    `Field` timer goes in `_count_down_field` at its Gen IV spot. A new enum class goes in
@@ -91,7 +89,7 @@ Read the matching section before engine, AI or search work. Moved out of `CLAUDE
   20% roll per holder per turn, within the same priority); the Metronome item follows [pp] (cap 10, keyed in
   `node_key` k4); RP's AI does steal with Covet; the rollout counts a working opponent OHKO as a KO. King's Rock
   / Razor Fang follow [SD gen4] (10% per hit, Serene Grace doubles it) on its move list plus RP's damaging moves
-  from after Gen IV (`kings_rock` in MoveDB, which `add_moves` sets). Choice Band / Specs go before every
+  from after Gen IV (`kings_rock` in MoveDB). Choice Band / Specs go before every
   ability ([pp] applies Huge Power, Pure Power and Slow Start first), and Band boosts the confusion self-hit ([pp]).
 - Berries (4.3): Micle follows [pp] (lasts until the holder's next accuracy roll or a switch-out, OHKO and
   always-hit moves keep it); Safeguard doesn't stop a confusion berry's confusion ([SD]); Enigma, Jaboca and
@@ -119,6 +117,13 @@ Read the matching section before engine, AI or search work. Moved out of `CLAUDE
   Explosion / Selfdestruct faint the user before the hit check; a double KO counts as a loss. Focus Band rolls
   on every damaging hit, lethal or not. The confusion self-hit uses Bulbapedia's Gen IV factor table (no Muscle
   Band). OHKO moves follow [pp] TryOHKOMove; Horn Drill is left out (RP has Drill Run there).
+- Exp (`Engine/experience.py`, [pp] BtlCmd_CalcExpGain / BattleScript_GetExpTask): `Field.EXP_MASK` is who
+  faced the foe's active (`switch_in` sets it: a foe coming in starts over with my active). `grant_exp` pays a
+  fainted foe once (its `BASE_EXP` goes to 0) after every move, my Pursuit, the end of turn and each AI
+  replacement. Only `Pok.EXP >= 0` gains, -1 (unknown) still takes its share. A level-up recalculates the
+  stats like [pp]'s reload: HP up by the max HP gain, a Transformed one gets its own stats back, under
+  Power Trick its own Attack and Defense come back with the flag kept (`POWER_TRICK_UNDONE` tells switch-out). A node keeps
+  each level and exp (`BENCH_LEVEL`, `BENCH_EXP`), `reconstruct_battle_array` rebuilds a benched one's stats.
 
 ## Mechanics order reference ([pp])
 
@@ -180,10 +185,3 @@ Read the matching section before engine, AI or search work. Moved out of `CLAUDE
   at small n.
 - Don't re-roll the full status gate on every hit of a multihit move. Only check for a faint
   mid-sequence.
-
-## Commands
-
-- Coverage report (what trainers use, what the engine supports):
-  `python -m DataBase.coverage`
-- New MoveDB entries ([SD] gen4 data + the MOVES tab's numbers): `python -m DataBase.add_moves [--sheet
-  workbook.xlsx] [--write] Move ...`; `--check` compares every MoveDB entry with what it would build

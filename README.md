@@ -84,8 +84,8 @@ carry over to new positions. A small penalty played about the same as none, so
 there was no reason to keep it.
 
 The larger root constant has its own cost at very low budgets: at 200 iterations
-per decision the weak-team win rate falls from about 8% to 2%. By default the
-tool runs at least 5000. The full tables are in `NN_PLAN.md`, Step 1a.
+per decision the weak-team win rate falls from about 8% to 2%. The app is far from that:
+it runs until 30,000 visits on a finished battle. The full tables are in `docs/NN_LOG.md`, Step 1a.
 
 ## Status
 

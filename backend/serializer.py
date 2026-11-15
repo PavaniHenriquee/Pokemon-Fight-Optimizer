@@ -21,7 +21,7 @@ from DataBase.ItemDB import ItemNames as _ItemNameEnum
 from DataBase.AbilitiesDB import AbilityNames
 from DataBase.loader import moveDB as _moveDB
 from SearchEngine.models import (
-    BENCH_ITEM, OPP_DIDNT_MOVE, OPP_STRUGGLED, OPP_SWITCHED, OPP_USED_ITEM, opp_turns,
+    BENCH_ITEM, BENCH_LEVEL, bench_max_hp, OPP_DIDNT_MOVE, OPP_STRUGGLED, OPP_SWITCHED, OPP_USED_ITEM, opp_turns,
 )
 
 
@@ -197,14 +197,16 @@ def _bench_entry(battle_array, snap, i: int, is_my: bool, weather: int = 0) -> d
         "id":     battle_sprite(battle_array[base : base + POK_LEN]),
         "name":   PokIdToName.get(own_species(battle_array[base : base + POK_LEN]), "?").capitalize(),
         "hp":     int(snap.bench_delta[delta_i, 0]),
-        "max_hp": int(battle_array[base + Pok.MAX_HP]),
+        "max_hp": bench_max_hp(snap, battle_array, delta_i),
         "status": STATUS.get(int(snap.bench_delta[delta_i, 1]), ""),
-        "level":  int(battle_array[base + Pok.LEVEL]),
+        "level":  int(snap.bench_delta[delta_i, BENCH_LEVEL]),  # the node's, it may have gained some
         "gender": _GENDER_NAMES.get(int(battle_array[base + Pok.GENDER])),
         "ability": _ABILITY_NAMES.get(int(battle_array[base + Pok.AB_ID]), ""),
         "types":  _types(battle_array[base : base + POK_LEN]),
         "item":   _ITEM_ID_TO_NAME.get(int(snap.bench_delta[delta_i, BENCH_ITEM]), ""),
         "moves":  moves,
+        # Levels gained since the search's root
+        "level_gain": int(snap.bench_delta[delta_i, BENCH_LEVEL]) - int(battle_array[base + Pok.LEVEL]),
     }
 
 
@@ -257,7 +259,8 @@ def _pok(arr, weather: int = 0) -> dict | None:
         "vol_status": [name for bit, name in VOL_BITS.items()
                        if int(arr[Pok.VOL_STATUS]) & bit]
                       + [name for bit, name in VOL2_BITS.items()
-                         if int(arr[Pok.VOL_STATUS2]) & bit and bit != VolStatus2.SUBSTITUTE]
+                         if int(arr[Pok.VOL_STATUS2]) & bit
+                         and bit not in (VolStatus2.SUBSTITUTE, VolStatus2.POWER_TRICK_UNDONE)]
                       + _substitute_chip(arr)
                       + _lock_chip(arr)
                       + _choice_chip(arr)
@@ -400,6 +403,8 @@ def _snapshot(snap, battle_array=None) -> dict:
                 if e:
                     opp_bench.append(e)
     my = _pok(snap.my_slice if not is_death else None, weather)
+    if my is not None and battle_array is not None:
+        my["level_gain"] = int(snap.my_slice[Pok.LEVEL]) - int(battle_array[snap.my_active * POK_LEN + Pok.LEVEL])
     if my is not None:
         # A battle message named it (Pok.AB_KNOWN) or the foe's move gave it (Field.AI_KNOWS)
         my["ability_known"] = bool(

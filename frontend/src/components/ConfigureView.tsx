@@ -662,6 +662,7 @@ export default function ConfigureView({
         ivs: { ...entry.ivs },
         item: entry.item ?? undefined,
         friendship: entry.friendship,
+        exp: entry.exp,
       },
       ...myTeam.slice(slot),
     ]);

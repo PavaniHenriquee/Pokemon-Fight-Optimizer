@@ -14,7 +14,8 @@ import { HoverCard, HoverCardTrigger, HoverCardContent } from "./ui/hover-card";
 import { cn } from "@/lib/utils";
 import { battleSprite, pokIcon } from "@/lib/sprites";
 import { OPP_DID, displayName, statusColor } from "@/lib/format";
-import type { TreeNode, PokemonState, BenchEntry, SnapshotData, SideEffect } from "../types";
+import type { TreeNode, PokemonState, BenchEntry, SnapshotData, SideEffect, Evolution } from "../types";
+import { levelEvolution } from "@/lib/exp";
 import { Sprite } from "./common/Sprite";
 import { HpBar } from "./common/HpBar";
 import { ItemIcon } from "./common/ItemIcon";
@@ -123,18 +124,49 @@ function EventLines({ snapshot, oppMove }: { snapshot: SnapshotData; oppMove?: s
 }
 
 // ── Info plate for an active Pokémon ───────────────────────────────────────────
+// Levels gained in the battle so far, and the evolution they bring after a win
+function LevelGain({
+  name,
+  level,
+  gain,
+  item,
+  evolutions,
+}: {
+  name: string;
+  level: number;
+  gain?: number;
+  item?: string;
+  evolutions?: Record<string, Evolution[]>;
+}) {
+  if (!gain || gain <= 0) return null;
+  const evolvesTo = levelEvolution(evolutions, name, level, item);
+  return (
+    <span
+      className="num text-xs font-semibold text-good"
+      title={`Gained ${gain} level${gain > 1 ? "s" : ""} in this battle${
+        evolvesTo ? `, evolves into ${displayName(evolvesTo)} after a win` : ""
+      }`}
+    >
+      +{gain}
+      {evolvesTo && ` → ${displayName(evolvesTo)}`}
+    </span>
+  );
+}
+
 function PokPlate({
   pok,
   label,
   side,
   foeSpeed,
   trickRoom,
+  evolutions,
 }: {
   pok: PokemonState;
   label: string;
   side?: SideEffect[];
   foeSpeed?: number;
   trickRoom?: boolean;
+  evolutions?: Record<string, Evolution[]>; // mine: the evolution a level gained brings
 }) {
   const speed = pok.speed;
   const order =
@@ -158,6 +190,9 @@ function PokPlate({
         </span>
         {!!pok.level && (
           <span className="num text-xs text-subtle-foreground">Lv {pok.level}</span>
+        )}
+        {!!pok.level && (
+          <LevelGain name={pok.name} level={pok.level} gain={pok.level_gain} item={pok.item} evolutions={evolutions} />
         )}
         {speed !== undefined && (
           <span
@@ -293,7 +328,13 @@ function BattleSprite({
 }
 
 // ── Party strip ────────────────────────────────────────────────────────────────
-function PartySlot({ entry }: { entry: BenchEntry }) {
+function PartySlot({
+  entry,
+  evolutions,
+}: {
+  entry: BenchEntry;
+  evolutions?: Record<string, Evolution[]>;
+}) {
   const fainted = entry.hp <= 0;
   return (
     <HoverCard openDelay={180} closeDelay={80}>
@@ -327,6 +368,13 @@ function PartySlot({ entry }: { entry: BenchEntry }) {
             <GenderMark gender={entry.gender ?? null} />
           </span>
           <span className="num text-xs text-subtle-foreground">Lv {entry.level}</span>
+          <LevelGain
+            name={entry.name}
+            level={entry.level}
+            gain={entry.level_gain}
+            item={entry.item}
+            evolutions={evolutions}
+          />
           <StatusBadge status={entry.status} className="ml-auto" />
         </div>
         <TypeBadges types={entry.types} className="mt-1.5" />
@@ -349,13 +397,21 @@ function PartySlot({ entry }: { entry: BenchEntry }) {
 }
 
 // Bench in slot order; only real party members (no empty-slot padding)
-function PartyStrip({ entries, className }: { entries: BenchEntry[]; className?: string }) {
+function PartyStrip({
+  entries,
+  className,
+  evolutions,
+}: {
+  entries: BenchEntry[];
+  className?: string;
+  evolutions?: Record<string, Evolution[]>;
+}) {
   if (entries.length === 0) return null;
   const sorted = [...entries].sort((a, b) => a.slot - b.slot);
   return (
     <div className={cn("flex flex-wrap gap-1.5", className)}>
       {sorted.map((e) => (
-        <PartySlot key={e.slot} entry={e} />
+        <PartySlot key={e.slot} entry={e} evolutions={evolutions} />
       ))}
     </div>
   );
@@ -365,9 +421,11 @@ function PartyStrip({ entries, className }: { entries: BenchEntry[]; className?:
 export default function BattleView({
   node,
   oppMove,
+  evolutions,
 }: {
   node: TreeNode;
   oppMove?: string | null;
+  evolutions?: Record<string, Evolution[]>; // for what a level gained in the battle evolves into
 }) {
   const { snapshot } = node;
   const isDeath = snapshot.phase === "DEATH";
@@ -420,7 +478,7 @@ export default function BattleView({
                 <div className="mb-2 text-xs text-bad">
                   {snapshot.terminal ? "Fainted" : "Fainted. Pick a replacement:"}
                 </div>
-                <PartyStrip entries={snapshot.my_bench} />
+                <PartyStrip entries={snapshot.my_bench} evolutions={evolutions} />
                 {(snapshot.field?.my_side?.length ?? 0) > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1">
                     <SideChips effects={snapshot.field?.my_side} />
@@ -436,11 +494,12 @@ export default function BattleView({
                     side={snapshot.field?.my_side}
                     foeSpeed={snapshot.opp?.speed}
                     trickRoom={!!snapshot.field?.trick_room_turns}
+                    evolutions={evolutions}
                   />
                 ) : (
                   <div className="text-xs text-subtle-foreground italic">Fainted</div>
                 )}
-                <PartyStrip entries={snapshot.my_bench} className="justify-end" />
+                <PartyStrip entries={snapshot.my_bench} className="justify-end" evolutions={evolutions} />
               </>
             )}
           </div>

@@ -26,6 +26,7 @@ export interface PokemonState {
   item?: string;
   moves?: MoveEntry[];
   speed?: number; // effective turn-order speed: stages, paralysis, items, abilities, Tailwind
+  level_gain?: number; // my active only: levels gained since the search's root
 }
 
 export interface SnapshotData {
@@ -124,6 +125,7 @@ export interface BoxEntry {
   ivs: IVs;
   item?: string | null; // set from the party, the box has no field for it
   friendship?: number; // 0-255, for Return and Frustration; missing means 255
+  exp?: number | null; // total exp, like the save; missing: unknown, it doesn't level up in a search
   dead?: boolean; // in the death box: can't join the party, still counts for the species clause
 }
 
@@ -137,6 +139,7 @@ export interface PokemonConfig {
   ivs?: IVs;
   item?: string;
   friendship?: number; // missing: 255 for mine, the species' base friendship for a trainer's
+  exp?: number | null; // total exp, missing: unknown (and every trainer's)
 }
 
 export interface BaseStats {
@@ -163,6 +166,8 @@ export interface PokemonData {
   learnsets?: Record<string, [number, string][]>; // level-up moves in game order, some not in MoveDB yet
   genderless?: string[];
   naturalGift?: Record<string, NaturalGift>; // by berry
+  growth?: Record<string, number>; // each species' row of expTable
+  expTable?: number[][]; // by growth, the total exp each level (0-100) starts at
 }
 
 // What Natural Gift becomes with a berry held
@@ -295,4 +300,5 @@ export interface BenchEntry {
   types?: string[];
   item?: string;
   moves?: MoveEntry[];
+  level_gain?: number; // levels gained since the search's root
 }

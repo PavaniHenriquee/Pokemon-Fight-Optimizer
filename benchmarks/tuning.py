@@ -1,4 +1,4 @@
-"""Finds values for the search's c: best_action's default and ROOT_C (NN_PLAN.md Step 1a).
+"""Finds values for the search's c: best_action's default and ROOT_C (docs/NN_LOG.md Step 1a).
 
 Scores each set two ways. Positions: does it pick the action that playouts show is right, in spots
 where the search has been seen taking a needless death risk, and one where staying in is right?

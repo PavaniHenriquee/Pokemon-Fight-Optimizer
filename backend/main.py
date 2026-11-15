@@ -29,7 +29,7 @@ from Models.pokemon import Pokemon
 from Engine.engine_helper import start_of_battle, SPITE_PP
 from SearchEngine.models import (
     GameState, Node, reconstruct_battle_array, real_position, foe_pp_along_path, opp_turns,
-    OPP_SWITCHED,
+    OPP_SWITCHED, bench_max_hp,
 )
 from SearchEngine.my_mcts import _select_expand, _rollout, _backprop, find_best_terminal_node
 from SearchEngine.helper import prune_dominated, _truncate_subtree
@@ -37,6 +37,7 @@ from Utils.jit import njit
 from Utils.memory import physical_memory
 from Utils.helper import to_battle_array
 from Utils.loader import natures
+from Utils.exp_tables import EXP_TABLE
 from DataBase.loader import pkDB, moveDB, abDB, itemDB
 from DataBase.PkDB import PokemonName, PokIdToName, sprite_id
 from DataBase.MoveDB import MoveName
@@ -72,6 +73,18 @@ def _nuzlocke_path() -> str:
 
 _NUZLOCKE_PATH = _nuzlocke_path()
 
+
+def _log_dir() -> str:
+    """logs/ in the repo, or PBO_LOG_DIR (the Electron app's logs folder in %APPDATA%)"""
+    return os.environ.get("PBO_LOG_DIR") or os.path.join(_ROOT, "logs")
+
+
+_LOG_DIR = _log_dir()
+# Each search's start and seed, so one that hung can be replayed (backend/replay_search.py). A
+# backend start moves the last one to PREV_SEARCH, like Electron's backend.log to backend.prev.log
+LAST_SEARCH = "last_search.npz"
+PREV_SEARCH = "prev_search.npz"
+
 _TRAINER_ITEM_FIELDS = (
     _FIELD_AI_ITEM1, _FIELD_AI_ITEM2, _FIELD_AI_ITEM3, _FIELD_AI_ITEM4,
 )
@@ -92,18 +105,41 @@ def _seed_search() -> None:
         _seed_numba(int(seed))
 
 
+def _search_seed() -> int:
+    """A search's seed: PBO_SEED when it's set, else a random one, recorded so the search replays"""
+    seed = os.environ.get("PBO_SEED")
+    return int(seed) if seed else int.from_bytes(os.urandom(4), "little") & 0x7FFFFFFF
+
+
+def _seed_all(seed: int) -> None:
+    random.seed(seed)
+    np.random.seed(seed)
+    _seed_numba(seed)
+
+
 # ─── app setup ───────────────────────────────────────────────────────────────
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
     """Compile the engine in the background at startup, unless JIT is off (pytest)"""
     global _warmup_running  #pylint:disable=W0603
+    _keep_prev_search()
     if os.environ.get("NUMBA_DISABLE_JIT") != "1":
         _warmup_running = True
         threading.Thread(target=_warm_up, daemon=True).start()
     if os.environ.get("PBO_EXIT_WITH_PARENT") == "1" and sys.stdin is not None:
         threading.Thread(target=_exit_when_parent_closes, args=(sys.stdin.fileno(),), daemon=True).start()
     yield
+
+
+def _keep_prev_search() -> None:
+    """The last backend's last search becomes PREV_SEARCH, so a restart after a hang keeps it"""
+    last = os.path.join(_LOG_DIR, LAST_SEARCH)
+    try:
+        if os.path.exists(last):
+            os.replace(last, os.path.join(_LOG_DIR, PREV_SEARCH))
+    except OSError:
+        traceback.print_exc()
 
 
 def _exit_when_parent_closes(fd: int) -> None:
@@ -139,6 +175,7 @@ class Session:
         self.error: str | None = None
         self.stop_event = threading.Event()
         self.thread: threading.Thread | None = None
+        self.seed = _search_seed()
 
 
 _session: Session | None = None
@@ -161,6 +198,7 @@ class BoxEntry(BaseModel):
     ivs: dict = Field(default_factory=lambda: dict(_DEFAULT_IVS))
     item: Optional[str] = None
     friendship: int = MY_FRIENDSHIP  # for Return and Frustration
+    exp: Optional[int] = None  # total exp, None: unknown, it doesn't level up in a search
     dead: bool = False  # in the death box: can't join the party, still counts for the species clause
 
 
@@ -193,6 +231,7 @@ class PokemonConfig(BaseModel):
     ivs: Optional[dict] = None
     item: Optional[str] = None
     friendship: Optional[int] = None  # None: mine MY_FRIENDSHIP, a trainer's its species' base one
+    exp: Optional[int] = None  # total exp, None: unknown (and every trainer's), it doesn't level up
 
 class BattleConfig(BaseModel):
     """
@@ -377,6 +416,9 @@ async def get_pokemon_data() -> dict:
         "pokemonAbilities": {name: list(dict.fromkeys(pkDB[name].get("abilities", []))) for name in pkDB},
         "learnsets": {name: pkDB[name].get("learnset", []) for name in pkDB},
         "genderless": [name for name in pkDB if pkDB[name].get("genderless")],
+        # For the box's "To next Lv.": each species' row of expTable, the exp a level starts at
+        "growth": {name: pkDB[name]["growth"] for name in pkDB},
+        "expTable": EXP_TABLE.tolist(),
         # What Natural Gift becomes with each berry held (the two ItemDB fields the engine reads)
         "naturalGift": {
             name: {"type": it["natural_gift_type"], "power": it["natural_gift_power"]}
@@ -402,7 +444,7 @@ def _memory_low() -> bool:
 
 def _mcts_worker(session: Session, root_state: GameState) -> None:
     try:
-        _seed_search()
+        _seed_all(session.seed)
         root = session.root
 
         for i in range(sys.maxsize if session.max_iterations is None else session.max_iterations):
@@ -434,6 +476,21 @@ def _mcts_worker(session: Session, root_state: GameState) -> None:
         print(f"[MCTS] done — {session.iterations:,} iterations")
 
 
+def _record_search(session: Session) -> None:
+    """Saves the search's start position, seed and cap to LAST_SEARCH. A failed write doesn't stop it"""
+    try:
+        os.makedirs(_LOG_DIR, exist_ok=True)
+        np.savez(
+            os.path.join(_LOG_DIR, LAST_SEARCH),
+            battle=session.battle_array,
+            seed=session.seed,
+            iterations=-1 if session.max_iterations is None else session.max_iterations,
+        )
+        print(f"[MCTS] seed {session.seed}, start saved to {LAST_SEARCH}")
+    except OSError:
+        traceback.print_exc()
+
+
 async def _launch(root_state: GameState, battle: np.ndarray, max_iterations: int | None) -> None:
     """Stop the current run (if any), then start a new independent one."""
     global _session  #pylint:disable=W0603
@@ -449,6 +506,7 @@ async def _launch(root_state: GameState, battle: np.ndarray, max_iterations: int
         target=_mcts_worker, args=(session, root_state), daemon=True
     )
     _session = session
+    _record_search(session)
     # The old tree goes now: the websocket holds its session a moment longer, and the new search
     # would count that memory as taken
     if old is not None and (old.thread is None or not old.thread.is_alive()):
@@ -480,6 +538,7 @@ def _build_battle(config: BattleConfig) -> np.ndarray:
             ivs=p.ivs,
             item=p.item if p.item else None,
             friendship=p.friendship if p.friendship is not None else friendship,
+            exp=p.exp,
         )
 
     my_party  = [make_pokemon(p, MY_FRIENDSHIP) for p in config.my_team]
@@ -559,16 +618,22 @@ async def get_trainers() -> dict:
 
 @app.get("/encounters")
 async def get_encounters() -> dict:
-    """What can be met at each location, from EncounterDB.json (DataBase/import_encounters.py)."""
+    """What can be met at each location, from EncounterDB.json."""
     with open(os.path.join(_ROOT, "DataBase", "EncounterDB.json"), "r", encoding="utf-8") as f:
         return json.load(f)
 
 
 @app.get("/item-locations")
 async def get_item_locations() -> dict:
-    """Where each item, TM and plate is picked up, from ItemLocationDB.json (DataBase/import_items.py)."""
+    """Where each item, TM and plate is picked up, from ItemLocationDB.json."""
     with open(os.path.join(_ROOT, "DataBase", "ItemLocationDB.json"), "r", encoding="utf-8") as f:
         return json.load(f)
+
+
+@app.get("/health")
+async def health() -> dict:
+    """Answers whenever the event loop runs: the app asks once the WebSocket goes quiet"""
+    return {"status": "ok"}
 
 
 @app.post("/stop")
@@ -701,7 +766,7 @@ async def node_info(node_id: str) -> dict:
         my_bench.append(_entry(
             pok_id,
             bench_hp,
-            int(initial[i * POK_LEN + Pok.MAX_HP]),
+            bench_max_hp(snap, initial, i),
             i,
         ))
 

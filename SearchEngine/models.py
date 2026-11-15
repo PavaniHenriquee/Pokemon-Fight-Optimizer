@@ -16,7 +16,7 @@ from Models.constants import (
     _FIELD_OPP_SIDE_COND, _FIELD_MY_TOXIC_SPIKES, _FIELD_OPP_TOXIC_SPIKES, _BATTLEPHASE_TURN_START,
     _FIELD_MY_SPIKES, _FIELD_OPP_SPIKES,
     _BATTLEPHASE_BATON_PASS, _FIELD_GRAVITY_TURNS, _POK_VOL_STATUS2, _ITEM_ID, _POK_AB_ID,
-    _VOLSTATUS2_ME_FIRST, _VOLSTATUS2_IMPRISONED,
+    _VOLSTATUS2_ME_FIRST, _VOLSTATUS2_IMPRISONED, _VOLSTATUS2_POWER_TRICK_UNDONE,
     _POK_METRONOME_COUNT, _POK_BASE_AB_ID, _FIELD_OPP_MOVE_RAN, _FIELD_PENDING_OPP_MOVE,
     _POK_TYPE1, _POK_TYPE2, _POK_ENCORE_TURNS, _POK_DISABLE_TURNS, _VOLSTATUS_ENCORE,
     _VOLSTATUS_DISABLE, _FIELD_TRICKROOM, _POK_CHOICE_LOCK, _ITEM_HOLD_EFFECT, _MOVENAME_LAST_RESORT,
@@ -30,6 +30,7 @@ from Engine.engine_helper import (
     imprisoned,
 )
 from Engine.speed import slow_start_active
+from Engine.experience import level_to, stat_at_level
 from Engine.status_calc import SLOT_MASK
 from Utils.jit import njit
 
@@ -46,7 +47,9 @@ _PP_IDXS = (
 BENCH_ITEM = 8
 BENCH_CONSUMED_ITEM = 9
 BENCH_KNOCKED_OFF = 10
-BENCH_COLS = BENCH_KNOCKED_OFF + 1
+BENCH_LEVEL = 11  # a level gained mid-battle, the stats follow from it
+BENCH_EXP = 12
+BENCH_COLS = BENCH_EXP + 1
 ACTION_ORDER = (
     tuple((ActionType.MOVE, i) for i in (0, 1, 2, 3, 10))
     + tuple((ActionType.SWITCH, i) for i in range(6))
@@ -249,8 +252,8 @@ SIDE_KEY_SHIFT = 32
 # working, then the Encore and Disable slots while they hold
 VOL2_KEY_BITS = 22
 # VOL_STATUS2 bits left out of the key: Me First's boost ends before any decision node, the
-# Imprison mark has its own bit in k2
-VOL2_UNKEYED = _VOLSTATUS2_ME_FIRST | _VOLSTATUS2_IMPRISONED
+# Imprison mark has its own bit in k2, Power Trick undone comes with a level-up (levels aren't keyed)
+VOL2_UNKEYED = _VOLSTATUS2_ME_FIRST | _VOLSTATUS2_IMPRISONED | _VOLSTATUS2_POWER_TRICK_UNDONE
 CHOICE_KEY_SHIFT = 22
 STOCKPILE_KEY_SHIFT = 25
 LAST_RESORT_KEY_BIT = 27
@@ -533,7 +536,7 @@ class NodeSnapshot:
     terminal:     bool
     opp_move_idx: int
     # (12, BENCH_COLS) int32 — [hp, status, sleep_ctr, turns, pp0..pp3, item, consumed item,
-    # knocked off] per slot
+    # knocked off, level, exp] per slot
     bench_delta:  np.ndarray
     field_block:  np.ndarray  # (FIELD_LEN,) int32
 
@@ -554,6 +557,8 @@ class NodeSnapshot:
             bench[i, BENCH_ITEM] = pok[Pok.ITEM_ID]
             bench[i, BENCH_CONSUMED_ITEM] = pok[Pok.CONSUMED_ITEM]
             bench[i, BENCH_KNOCKED_OFF] = pok[Pok.ITEM_KNOCKED_OFF]
+            bench[i, BENCH_LEVEL] = pok[Pok.LEVEL]
+            bench[i, BENCH_EXP] = pok[Pok.EXP]
         for i in range(6):
             pok = state.battle_array[(i + 6) * POK_LEN : (i + 7) * POK_LEN]
             bench[i + 6, 0] = pok[Pok.CURRENT_HP]
@@ -565,6 +570,8 @@ class NodeSnapshot:
             bench[i + 6, BENCH_ITEM] = pok[Pok.ITEM_ID]
             bench[i + 6, BENCH_CONSUMED_ITEM] = pok[Pok.CONSUMED_ITEM]
             bench[i + 6, BENCH_KNOCKED_OFF] = pok[Pok.ITEM_KNOCKED_OFF]
+            bench[i + 6, BENCH_LEVEL] = pok[Pok.LEVEL]
+            bench[i + 6, BENCH_EXP] = pok[Pok.EXP]
 
         field_start = POK_LEN * 12
         return NodeSnapshot(
@@ -578,6 +585,15 @@ class NodeSnapshot:
             bench_delta  = bench,
             field_block  = state.battle_array[field_start : field_start + FIELD_LEN].copy(),
         )
+
+
+def bench_max_hp(snap: NodeSnapshot, initial: np.ndarray, slot: int) -> int:
+    """A benched Pokemon's max HP at the node (slot 0-11), after any level it gained since the root"""
+    base = slot * POK_LEN
+    level = int(snap.bench_delta[slot, BENCH_LEVEL])
+    if level == int(initial[base + Pok.LEVEL]):
+        return int(initial[base + Pok.MAX_HP])
+    return int(stat_at_level(initial[base:base + POK_LEN], 0, level))
 
 
 def reconstruct_battle_array(snap: NodeSnapshot, initial: np.ndarray) -> np.ndarray:
@@ -607,6 +623,10 @@ def reconstruct_battle_array(snap: NodeSnapshot, initial: np.ndarray) -> np.ndar
         out[base + Pok.BADLY_POISON]   = 1 if snap.bench_delta[i, 1] == _STATUS_TOXIC else 0
         for m, pp_idx in enumerate(_PP_IDXS):
             out[base + pp_idx] = snap.bench_delta[i, 4 + m]
+        # A level gained since the root: its stats at that level
+        out[base + Pok.EXP] = snap.bench_delta[i, BENCH_EXP]
+        if snap.bench_delta[i, BENCH_LEVEL] != out[base + Pok.LEVEL]:
+            level_to(out[base:base + POK_LEN], int(snap.bench_delta[i, BENCH_LEVEL]))
 
     for i in range(6):
         base = (i + 6) * POK_LEN

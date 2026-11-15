@@ -3,6 +3,7 @@ The real UserData/box.json and nuzlocke.json are never written: their paths poin
 import json
 import os
 import sys
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from backend import main
@@ -35,6 +36,7 @@ def client(monkeypatch, tmp_path):
     """TestClient with the box and the run redirected to temp files and no leftover session"""
     monkeypatch.setattr(main, "_BOX_PATH", str(tmp_path / "box.json"))
     monkeypatch.setattr(main, "_NUZLOCKE_PATH", str(tmp_path / "nuzlocke.json"))
+    monkeypatch.setattr(main, "_LOG_DIR", str(tmp_path / "logs"))
     monkeypatch.setattr(main, "_session", None)
     with TestClient(main.app) as c:
         yield c
@@ -165,10 +167,13 @@ def test_box_unreadable_file_is_an_error_not_an_empty_box(client, tmp_path):
 
 
 def test_encounters(client):
-    """Encounter data is EncounterDB.json as-is, in the sheet's order"""
+    """Encounter data is EncounterDB.json as-is, in its order"""
     data = client.get("/encounters").json()
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "DataBase", "EncounterDB.json")
+    with open(path, encoding="utf-8") as f:
+        db = json.load(f)
     assert data["starters"] == ["Turtwig", "Chimchar", "Piplup"]
-    assert list(data["locations"])[0] == "Route 201"
+    assert list(data["locations"]) == list(db["locations"])
 
 
 def test_nuzlocke_without_a_file_is_an_empty_run(client):
@@ -625,6 +630,45 @@ def test_search_seed_env(monkeypatch):
     assert draws() != draws()
 
 
+def test_log_dir_env(monkeypatch, tmp_path):
+    """PBO_LOG_DIR overrides logs/ (the Electron app's logs folder)"""
+    monkeypatch.setenv("PBO_LOG_DIR", str(tmp_path))
+    assert main._log_dir() == str(tmp_path)  # pylint: disable=protected-access
+    monkeypatch.delenv("PBO_LOG_DIR")
+    assert main._log_dir() == os.path.join(main._ROOT, "logs")  # pylint: disable=protected-access
+
+
+def test_health(client):
+    """/health answers while the event loop runs"""
+    assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_search_is_recorded_and_replays(client, tmp_path):
+    """A search saves its start and seed, and the replay of that record runs the same search"""
+    from backend.replay_search import load, replay  # pylint: disable=import-outside-toplevel
+    config = {"my_team": [TEAM_MEMBER], "opp_team": [OPP_MEMBER], "iterations": 200}
+    assert client.post("/start", json=config).json()["status"] == "started"
+    sess = main._session  # pylint: disable=protected-access
+    _wait(sess)
+    battle, seed, iterations = load(str(tmp_path / "logs" / main.LAST_SEARCH))
+    assert np.array_equal(battle, sess.battle_array) and seed == sess.seed and iterations == 200
+
+    def visits(root):
+        return {str(action): sum(c.visits for c in children) for action, children in root.children.items()}
+
+    again = replay(battle, seed, iterations)
+    assert again.iterations == sess.iterations and visits(again.root) == visits(sess.root)
+
+
+def test_backend_start_keeps_the_last_search(monkeypatch, tmp_path):
+    """A new backend moves the last backend's last search to PREV_SEARCH"""
+    monkeypatch.setattr(main, "_LOG_DIR", str(tmp_path))
+    (tmp_path / main.LAST_SEARCH).write_bytes(b"hung")
+    main._keep_prev_search()  # pylint: disable=protected-access
+    assert (tmp_path / main.PREV_SEARCH).read_bytes() == b"hung"
+    assert not (tmp_path / main.LAST_SEARCH).exists()
+
+
 def test_exit_when_parent_closes(monkeypatch):
     """The backend exits once Electron's stdin pipe closes"""
     exits = []
@@ -652,6 +696,26 @@ def test_build_battle_friendship():
 def test_box_entry_friendship_defaults_to_255():
     entry = main.BoxEntry(id="a", name="Lopunny")
     assert entry.friendship == 255
+
+
+def test_build_battle_exp():
+    """A given exp reaches the battle (kept inside its level), none is -1: it doesn't level up"""
+    def config(exp=None):
+        return main.PokemonConfig(name="Lopunny", level=30, ability="Cute Charm", moves=["Return"], exp=exp)
+    battle = main._build_battle(main.BattleConfig(  # pylint: disable=protected-access
+        my_team=[config(27500), config(), config(10 ** 6)], opp_team=[config(27500)],
+    ))
+    assert battle[Pok.EXP] == 27500
+    assert battle[POK_LEN + Pok.EXP] == -1
+    assert battle[2 * POK_LEN + Pok.EXP] == main.EXP_TABLE[0, 31] - 1  # Lopunny grows medium fast
+    assert battle[6 * POK_LEN + Pok.EXP] == 27500 and main.BoxEntry(id="a", name="Lopunny").exp is None
+
+
+def test_pokemon_data_exp_tables(client):
+    """The box popup's "To next Lv." needs each species' growth and the tables"""
+    data = client.get("/pokemon-data").json()
+    assert set(data["growth"]) == set(data["pokemon"])
+    assert data["expTable"][data["growth"]["Bulbasaur"]][100] == 1059860
 
 
 @pytest.mark.parametrize("m_type, sprite", [

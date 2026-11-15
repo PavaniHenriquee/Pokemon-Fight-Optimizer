@@ -5,7 +5,7 @@ const envUrl = import.meta.env.VITE_API_URL as string | undefined;
 // Set by electron/preload.cjs: the Electron app starts its own backend on a free port
 declare global {
   interface Window {
-    desktop?: { apiUrl: string | null };
+    desktop?: { apiUrl: string | null; restartBackend?: () => Promise<void> };
   }
 }
 

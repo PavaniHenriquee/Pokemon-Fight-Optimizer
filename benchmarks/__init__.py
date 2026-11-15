@@ -1,1 +1,1 @@
-"""Benchmarks behind the numbers in NN_PLAN.md. Start with: python -m benchmarks.run --help"""
+"""Benchmarks behind the numbers in docs/NN_MEASUREMENTS.md. Start with: python -m benchmarks.run --help"""

@@ -116,6 +116,10 @@
 - Magic Coat / Snatch: a called move (Metronome, Copycat...) can be bounced or snatched ([SD]); [pp] has
   `SYSCTL_SKIP_STOLEN_CHECK` and whether a called move sets it wasn't traced. A stolen move keeps the original
   user's Metronome item count (not checked in [pp]). The rollout scores both moves as plain status moves.
+- Exp (`Engine/experience.py`): a level-up learns no move (a choice in the game), and its friendship gain
+  ([pp] FRIENDSHIP_EVENT_LEVEL_UP) isn't applied, so Return / Frustration keep their power. A traded Pokemon's
+  x1.5 / x1.7 isn't there (the box doesn't know the OT). Exp. Share and Lucky Egg read the item the Pokemon
+  holds in the battle, [pp] reads the party's (a knocked-off or Tricked one still counts there).
 
 ## Items
 
@@ -136,7 +140,7 @@
 
 ## MoveDB and tests
 
-- MoveDB flags from after Gen IV (`python -m DataBase.add_moves --check` lists them): Absorb and Mega
+- MoveDB flags from after Gen IV (`DataBase/add_moves.py --check` listed them; it was removed in ecd4903, MoveDB is edited by hand now): Absorb and Mega
   Drain have `heal`; Roar has no `protect`.
 - `DamageSources.MAGIC_COAT` (MoveDB `"damage": "magic_coat"`) is Mirror Coat's, not the move Magic Coat's.
 - MoveDB: Earthquake's flag is spelled `nonsky`, every other move's `non_sky`. Nothing reads it yet.
@@ -214,6 +218,14 @@
   range` in `rollout_arr`, cause not traced. The same party without it runs fine. `/pokemon-data` leaves it out, so
   the move lists don't offer it, and only a box entry already saved with it can reach this.
 
+- Search: once (2026-11-14, installed app) a search started by Continue stopped answering: no
+  iterations, Stop and Continue unanswered, no error, memory growing, the process still up. Cause unknown.
+  The app now records each search (`prev_search.npz` after a restart) for `python -m backend.replay_search`.
+- Search: `node_key` doesn't see levels or exp. Outcomes of one action that differ only in who gained exp
+  (not in a KO, the foe's slot or HP) would share a node.
+- Analyze: on a death node my fainted active isn't on the plate or the bench strip, so its "+N" and evolution
+  aren't shown there.
+
 ## Benchmarks
 
 - Benchmarks: `quality` and the `tuning` stages share seeds (`100_000 * iters + i`), so re-running `quality`
@@ -221,7 +233,7 @@
 - Benchmarks on the i5: at this repo's folder depth, `.numba_cache/benchmarks/...` reaches the 260
   character path limit and the compile fails. `PBO_CACHE_ROOT` set to a short folder gets around it.
 - Benchmarks: `benchmarks/fights.py` keeps its own copy of the trainer item table; `TRAINER_ITEMS` in
-  `DataBase/support.py` is the one the backend and the coverage report read.
+  `DataBase/support.py` is the one the backend reads.
 
 ## Trainers
 
@@ -265,6 +277,8 @@
 - Setup: at 3× a sprite that fills its frame (Gyarados) pokes a few pixels past its party card's edge.
 - Lint: the `calculateStats` export in `PokemonSlots.tsx` fails `react-refresh/only-export-components`, and so do
   `ui/button.tsx` and `ui/combobox.tsx`. `ConfigureView.tsx` has two `react-hooks/exhaustive-deps` warnings.
+- Docs: `docs/APP_NOTES.md` gives `python -m DataBase.import_save_ids [enums.js]` as the generator of
+  `frontend/src/lib/saveIds.ts`, but `DataBase/import_save_ids.py` isn't in the repo and never was in git.
 
 ## Out of scope
 

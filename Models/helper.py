@@ -107,6 +107,7 @@ class VolStatus2:
     TRANSFORM         = 2097152
     ME_FIRST          = 4194304
     IMPRISONED        = 8388608
+    POWER_TRICK_UNDONE = 16777216  # a level-up reloaded its own Attack and Defense under Power Trick
 
 
 @dataclass(slots=True)

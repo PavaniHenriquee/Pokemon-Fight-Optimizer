@@ -28,6 +28,7 @@ from Engine.engine_helper import (
     suppress_ability, role_play, skill_swap, conversion, conversion2, camouflage, type_move_fails,
     mimic, sketch, transform,
 )
+from Engine.experience import grant_exp
 from Engine.status_calc import (
     sec_effects, calculate_effects, TURNS_2_5, sleep_blocked, SLOT_MASK, SLOT_STEP,
     ability_blocks_status, cure_status, stat_changes,
@@ -407,6 +408,7 @@ def start_of_turn(opp_move, switch_idx, battle_array, current_move=-1):
     if opp_switch >= 0:
         if _pursuit(current_pokemon, current_opp, current_move, True, battle_array):
             current_move = NO_ACTION
+            grant_exp(battle_array)
         _switch_opp_side(battle_array, current_opp, current_pokemon, opp_switch)
 
     if switch_idx >= 0:
@@ -1782,6 +1784,7 @@ def action(current_move, opp_move, battle_array):
                 count = 1
             _u_turn_switch(atk1, def1, battle_array, first_is_mine)
         _after_move_items(battle_array)
+        grant_exp(battle_array)
 
     # My Baton Pass: the turn waits for my pick, the slower opponent's move runs after it
     if battle_array[_FIELD_PHASE] == _BATTLEPHASE_BATON_PASS:
@@ -1820,6 +1823,7 @@ def action(current_move, opp_move, battle_array):
         if atk2[_POK_VOL_STATUS2] & _VOLSTATUS2_U_TURN:
             _u_turn_switch(atk2, def2, battle_array, not first_is_mine)
         _after_move_items(battle_array)
+        grant_exp(battle_array)
 
 
 @njit
@@ -2239,6 +2243,8 @@ def _replace_fainted_opp(battle_array, current_pokemon, current_opp):
     opp_pty = battle_array[(6 * POK_LEN):(12 * POK_LEN)]
     i = -1
     for _ in range(6):
+        # The one that fainted, before the next one resets who faced it
+        grant_exp(battle_array)
         if count_party(opp_pty) == 0:
             break
         i = sub_after_death(
@@ -2254,6 +2260,7 @@ def _replace_fainted_opp(battle_array, current_pokemon, current_opp):
         switch_in(current_opp, current_pokemon, battle_array, False)
         if current_opp[_POK_CURRENT_HP] > 0:
             break
+    grant_exp(battle_array)
     return i
 
 
@@ -2308,6 +2315,8 @@ def end_of_turn(battle_array):
     # puts a Pokemon to sleep)
     _sleep_ends_rampage(first)
     _sleep_ends_rampage(second)
+    # A foe the residuals fainted, also next to mine
+    grant_exp(battle_array)
 
     # If Opponent is dead
     if current_opp[_POK_CURRENT_HP] == 0 and current_pokemon[_POK_CURRENT_HP] != 0:
@@ -2550,6 +2559,7 @@ def baton_pass_action(battle_array, switch_idx: int):
         if current_opp[_POK_VOL_STATUS2] & _VOLSTATUS2_U_TURN:
             _u_turn_switch(current_opp, current_pokemon, battle_array, False)
         _after_move_items(battle_array)
+        grant_exp(battle_array)
     phase, _opp_idx = _finish_turn(battle_array)
     battle_array[_FIELD_PHASE] = phase
     return phase

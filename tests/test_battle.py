@@ -254,7 +254,7 @@ FIXED_TEAMS = (
     (
         _fixed("Darkrai", ["Dark Void", "Roar of Time", "Spite"]),
         _fixed("Regigigas", ["Crush Grip", "Cut", "Rock Climb", "Rock Smash"]),
-        _fixed("Arceus", ["Judgment", "Gravity", "Defog"]),
+        _fixed("Arceus", ["Judgment", "Gravity", "Defog", "Miracle Eye"]),
         _fixed("Porygon2", ["Conversion", "Conversion 2", "Sharpen", "Secret Power"]),
         _fixed("Pinsir", ["Vice Grip", "Bind", "Comet Punch", "Rolling Kick"]),
         _fixed("Walrein", ["Ice Ball", "Crabhammer", "Clamp"]),

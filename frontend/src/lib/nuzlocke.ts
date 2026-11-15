@@ -10,6 +10,7 @@ import type {
   PokemonData,
   TrainerEntry,
 } from "../types";
+import { levelStart } from "./exp";
 
 export const NO_ENCOUNTER: NuzlockeEncounter = {
   species: "",
@@ -270,6 +271,8 @@ export function catchDraft(data: PokemonData, species: string, level: number): O
     // With two to choose from it stays empty until you say which: the search depends on it
     ability: abilities.length === 1 ? abilities[0] : "",
     moves: startingMoves(data, species, level).moves,
+    // Just caught: the exp its level starts at ([pp] sub_02073E18: Pokemon_GetSpeciesBaseExpAt)
+    exp: levelStart(data, species, level),
   };
 }
 
@@ -324,6 +327,7 @@ export function partyAfterEdit(
           ivs: { ...entry.ivs },
           item: entry.item ?? undefined,
           friendship: entry.friendship,
+          exp: entry.exp,
         }
       : member,
   );
@@ -346,6 +350,7 @@ export function boxAfterPartyEdit(box: BoxEntry[], member: PokemonConfig): BoxEn
           ivs: member.ivs ? { ...member.ivs } : entry.ivs,
           item: member.item ?? null,
           friendship: member.friendship ?? entry.friendship,
+          exp: member.exp === undefined ? entry.exp : member.exp,
         }
       : entry,
   );

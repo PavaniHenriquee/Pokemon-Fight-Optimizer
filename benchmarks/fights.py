@@ -1,4 +1,4 @@
-"""The test fights behind the numbers in NN_PLAN.md, and the helpers to build and seed them.
+"""The test fights behind the numbers in docs/NN_MEASUREMENTS.md, and the helpers to build and seed them.
 
 TrainerDB entries are used whole with only the level changed, and foes keep their TrainerDB items.
 build_battle does what backend/main.py _build_battle does. backend isn't imported here because

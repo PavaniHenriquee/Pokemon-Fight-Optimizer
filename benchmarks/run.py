@@ -1,4 +1,4 @@
-"""Measures the numbers in NN_PLAN.md again and compares them with earlier runs.
+"""Measures the numbers in docs/NN_MEASUREMENTS.md again and compares them with earlier runs.
 
     python -m benchmarks.run quick            search speed and network kernels, about 1.5 minutes
     python -m benchmarks.run all              everything but the extras, about 10 minutes
@@ -8,7 +8,7 @@
 
 Sections: search, network, workers, rates, data, training (needs torch, see
 requirements-train.txt) and quality. Extras, only when named: compile, quality25k and tuning (values
-for the search's c, NN_PLAN.md Step 1a, about 2 hours). quality uses
+for the search's c, docs/NN_LOG.md Step 1a, about 2 hours). quality uses
 fixed seeds, so with no code change it repeats exactly. Reports go to benchmarks/results/ and only
 compare with runs of the same length. Keep the machine quiet for the timing sections.
 """

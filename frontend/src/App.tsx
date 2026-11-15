@@ -49,6 +49,10 @@ function buildNodeMap(node: TreeNode, map = new Map<string, TreeNode>()) {
 }
 
 const AUTO_CONTINUE_KEY = "pbo.autoContinue";
+// The WebSocket quiet this long asks /health, which gets this long to answer before the backend
+// counts as not responding. Generous: Continue on a big tree holds the backend a few seconds
+const QUIET_MS = 10_000;
+const HEALTH_TIMEOUT_MS = 5_000;
 
 // On until switched off
 function readAutoContinue(): boolean {
@@ -69,6 +73,8 @@ export default function App() {
   const [connected, setConnected] = useState(false);
   const [everConnected, setEverConnected] = useState(false);
   const [compiling, setCompiling] = useState(false); // backend warm-up still compiling
+  const [frozen, setFrozen] = useState(false); // the socket is open but the backend stopped answering
+  const [restarting, setRestarting] = useState(false);
   const [actualIterations, setActualIterations] = useState(0);
   const [displayIterations, setDisplayIterations] = useState(0);
   const prevDisplayRef = useRef(0); // tracks where animation is currently at
@@ -277,6 +283,8 @@ export default function App() {
     let retryId: number | undefined;
     let delay = 1000;
     let disposed = false;
+    let lastMessage = Date.now();
+    let probing = false;
 
     // Events from a socket this effect already disposed are ignored: in dev, StrictMode mounts
     // the effect twice and the first socket's late "close" would mark the live one offline.
@@ -286,19 +294,23 @@ export default function App() {
       socket.onopen = () => {
         if (disposed) return;
         delay = 1000;
+        lastMessage = Date.now();
         setConnected(true);
         setEverConnected(true);
       };
       socket.onclose = () => {
         if (disposed) return;
         setConnected(false);
+        setFrozen(false);
         retryId = window.setTimeout(connect, delay);
         delay = Math.min(delay * 2, 5000);
       };
       socket.onerror = () => socket.close(); // onclose schedules the retry
       socket.onmessage = (e) => {
         if (disposed) return;
+        lastMessage = Date.now();
         setConnected(true);
+        setFrozen(false);
         const msg: WSMessage = JSON.parse(e.data);
         setActualIterations(msg.iterations);
         setRunning(msg.running);
@@ -315,11 +327,23 @@ export default function App() {
       };
     };
 
+    // The backend sends every second. After QUIET_MS without a message, /health tells a WebSocket
+    // loop busy with a big tree from a backend that stopped answering (the socket itself stays open)
+    const watchdog = window.setInterval(() => {
+      if (probing || ws?.readyState !== WebSocket.OPEN || Date.now() - lastMessage < QUIET_MS) return;
+      probing = true;
+      fetch(`${API_URL}/health`, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) })
+        .then((res) => !disposed && setFrozen(!res.ok))
+        .catch(() => !disposed && setFrozen(true))
+        .finally(() => (probing = false));
+    }, 2000);
+
     connect();
     return () => {
       // cleanup: stop retrying and close the WebSocket when the app unmounts
       disposed = true;
       window.clearTimeout(retryId);
+      window.clearInterval(watchdog);
       ws?.close();
     };
   }, []);
@@ -457,6 +481,16 @@ export default function App() {
 
   const canStart = myTeam.length > 0 && oppTeam.length > 0;
 
+  // Electron only: the WebSocket reconnects to the new backend by itself
+  const restartBackend = window.desktop?.restartBackend;
+  const restart = () => {
+    if (!restartBackend) return;
+    setRestarting(true);
+    restartBackend()
+      .catch((e: Error) => toast.error("Couldn't restart the backend", { description: e.message }))
+      .finally(() => setRestarting(false));
+  };
+
   // ── render ──────────────────────────────────────────────────────────────────
   // JSX looks like HTML but it's actually JavaScript.
   // className instead of class (class is a reserved word in JS).
@@ -467,7 +501,10 @@ export default function App() {
         <TopBar
           view={view}
           onView={setView}
-          connected={connected}
+          connected={connected && !frozen}
+          frozen={frozen}
+          onRestart={restartBackend && restart}
+          restarting={restarting}
           compiling={compiling}
           running={running}
           starting={starting}
@@ -566,6 +603,7 @@ export default function App() {
                     <div className="mx-auto max-w-[1080px]">
                       <BattleView
                         node={currentNode}
+                        evolutions={encounterDB?.evolutions}
                         oppMove={
                           currentNode.id === pathIds[pathIds.length - 1]
                             ? pathMoves[pathMoves.length - 1]

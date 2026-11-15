@@ -32,6 +32,9 @@ organization comes second.
   frontend conventions. Read before frontend, backend, Tracker or database-import work.
 - `KNOWN_GAPS.md`: what isn't done yet, by area. Before working on a move, item, ability, AI
   branch or UI area, grep it for the names involved. New gaps go there.
+- `NN_PLAN.md`: the neural network plan (status, decisions, open steps). Read before any `NeuralNetwork/`
+  work. `docs/NN_MEASUREMENTS.md` (benchmark tables) and `docs/NN_LOG.md` (finished steps, Step 1a's
+  tuning) are only for looking things up.
 
 ## Layout
 
@@ -62,8 +65,8 @@ organization comes second.
 
 ## Generated / derived files: don't hand-edit
 
-- `Models/constants.py` (from `generate_constants.py`), and `EncounterDB.json`, `TrainerDB.json`,
-  `ItemLocationDB.json` (from `DataBase/import_*.py`: fix the importer, then re-import).
+- `Models/constants.py` (from `generate_constants.py`). `EncounterDB.json`, `TrainerDB.json` and
+  `ItemLocationDB.json` have no importer anymore: they're edited by hand, and `test_database.py` checks them.
 - Sizes and offsets in `idx_const.py` and `NeuralNetwork/models.py` are derived with `len()` or
   arithmetic from name-tuples. Don't replace them with hand-typed literals.
 

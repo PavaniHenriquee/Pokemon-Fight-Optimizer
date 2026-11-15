@@ -16,6 +16,7 @@ from Engine.damage_calc import (
     UNDERGROUND_MOVES, UNDERWATER_MOVES, HITS_UNDERWATER,
     METRONOME_MOVE_SHIFT, METRONOME_COUNT_MASK, life_orb_damage
 )
+from Engine.experience import flag_exp_gain
 from Engine.ability_helper import (
     ignorable_ability, levitates, reveal_ability, effective_weather, normalized_type,
     grounded_by_item, slot_move_type, forecast_actives, magnet_risen,
@@ -110,7 +111,7 @@ from Models.constants import (
     _POK_SUB_HP, _VOLSTATUS2_SUBSTITUTE, _FLAGS_BYPASS_SUB, _MOVENAME_CURSE, _TYPES_GHOST,
     _MOVENAME_SWAGGER, _MOVENAME_FLATTER, _VOLSTATUS_YAWN, _MOVE_STATUS, _MOVE_VOL_STATUS,
     _MOVENAME_BELLY_DRUM, _MOVENAME_ACUPRESSURE, _MOVENAME_CAPTIVATE, _POK_GENDER,
-    _MOVENAME_POWER_SWAP, _MOVENAME_GUARD_SWAP, _VOLSTATUS2_POWER_TRICK,
+    _MOVENAME_POWER_SWAP, _MOVENAME_GUARD_SWAP, _VOLSTATUS2_POWER_TRICK, _VOLSTATUS2_POWER_TRICK_UNDONE,
     _GENDER_GENDERLESS,
     _HOLDEFFECT_CHANSEY_CRITRATE_UP, _HOLDEFFECT_FARFETCHD_CRITRATE_UP, _ITEMNAMES_GRISEOUS_ORB,
     _POK_ID, _HOLDEFFECT_PRIORITY_DOWN, _HOLDEFFECT_ACCURACY_UP, _HOLDEFFECT_ACCURACY_UP_SLOWER,
@@ -685,6 +686,16 @@ def swap_atk_def(pok):
     attack = pok[_POK_ATTACK]
     pok[_POK_ATTACK] = pok[_POK_DEFENSE]
     pok[_POK_DEFENSE] = attack
+
+
+@njit
+def power_trick_swapped(pok):
+    """Its Attack and Defense are traded right now: Power Trick is up, unless a level-up reloaded its own
+    ones since (pokeplatinum BattleSystem_ReloadPokemon leaves the flag), and a second Power Trick swaps them
+    again"""
+    on = pok[_POK_VOL_STATUS2] & _VOLSTATUS2_POWER_TRICK != 0
+    undone = pok[_POK_VOL_STATUS2] & _VOLSTATUS2_POWER_TRICK_UNDONE != 0
+    return on != undone
 
 
 @njit
@@ -1968,7 +1979,7 @@ def reset_switch_out(pok):
     pok[_POK_SEMI_INV_MOVE] = 0
     pok[_POK_METRONOME_COUNT] = 0
     # Power Trick ends: back to its own Attack and Defense
-    if pok[_POK_VOL_STATUS2] & _VOLSTATUS2_POWER_TRICK:
+    if power_trick_swapped(pok):
         swap_atk_def(pok)
     # Transform and Mimic end, after Power Trick so its trade can't touch the restored stats
     restore_copied(pok)
@@ -2308,6 +2319,8 @@ def switch_in(attacker, defender, battle_array, is_mine, foe_entering=False):
     foe_entering: the defender comes in at the same time and runs its own switch_in right after
     (start of battle, both replacing a fainted Pokemon), so its Trace doesn't try again here
     """
+    # Shown before the hazards hit it (pokeplatinum BtlCmd_ShowEncounter flags the exp first)
+    flag_exp_gain(battle_array, is_mine)
     # The foe's infatuation was with the Pokemon that just left
     defender[_POK_VOL_STATUS] &= ~_VOLSTATUS_ATTRACT
     # and so was the bind
@@ -3639,7 +3652,7 @@ def transform(user, target, battle_array, is_mine):
     is_mine: the user is on my side
     """
     # A Power Trick on the user trades its own stats back first, so the backup has the real ones
-    if user[_POK_VOL_STATUS2] & _VOLSTATUS2_POWER_TRICK:
+    if power_trick_swapped(user):
         swap_atk_def(user)
     if not user[_POK_VOL_STATUS2] & _VOLSTATUS2_TRANSFORM:
         user[_POK_ORIG_ID] = user[_POK_ID]

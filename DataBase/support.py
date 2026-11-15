@@ -1,4 +1,4 @@
-"""What the engine can't run yet, for a trainer's team (the Setup picker, /start, the coverage report)"""
+"""What the engine can't run yet, for a trainer's team (the Setup picker, /start)"""
 from DataBase.loader import moveDB, abDB, itemDB
 from Models.constants import (
     _POTIONS_POTION, _POTIONS_SUPER_POTION, _POTIONS_HYPER_POTION,

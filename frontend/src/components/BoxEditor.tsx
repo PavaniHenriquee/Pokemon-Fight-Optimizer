@@ -5,6 +5,7 @@ import { battleSprite, pokIcon } from "@/lib/sprites";
 import { displayName, typeColor } from "@/lib/format";
 import { hiddenPower, moveInfoFor } from "@/lib/hiddenPower";
 import { MAX_FRIENDSHIP, genderFor, startingMoves } from "@/lib/nuzlocke";
+import { expFromToNext, levelStart, toNextLevel } from "@/lib/exp";
 import type { BoxEntry, Evolution, IVs, PokemonData } from "../types";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { Button } from "./ui/button";
@@ -186,7 +187,46 @@ function ProfilePanel({
           className="mt-2 w-full cursor-pointer accent-(--primary)"
           aria-label="Level"
         />
+        <ToNextLevel draft={draft} patch={patch} pokemonData={pokemonData} />
       </div>
+    </div>
+  );
+}
+
+// The summary's "To next Lv.": empty when the exp isn't known, then it doesn't level up in a search
+function ToNextLevel({
+  draft,
+  patch,
+  pokemonData,
+}: {
+  draft: Draft;
+  patch: (p: Partial<Draft>) => void;
+  pokemonData: PokemonData;
+}) {
+  const toNext = toNextLevel(pokemonData, draft.name, draft.level, draft.exp);
+  const maxLevel = draft.level >= 100;
+  function set(value: string) {
+    if (value.trim() === "") {
+      patch({ exp: null });
+      return;
+    }
+    const v = parseInt(value);
+    if (Number.isNaN(v)) return;
+    patch({ exp: expFromToNext(pokemonData, draft.name, draft.level, v) });
+  }
+  return (
+    <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+      <span title="Empty: unknown, it won't level up during a search">To next Lv.</span>
+      <input
+        type="number"
+        min={1}
+        value={toNext ?? ""}
+        placeholder={maxLevel ? "—" : "unknown"}
+        disabled={maxLevel || !draft.name}
+        onChange={(e) => set(e.target.value)}
+        className="num h-7 w-24 rounded-md border border-input bg-input/30 text-center text-sm text-foreground outline-none placeholder:text-subtle-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+        aria-label="Exp to next level"
+      />
     </div>
   );
 }
@@ -690,7 +730,12 @@ export default function BoxEditor({
       autoMoves && p.level !== undefined
         ? { moves: startingMoves(pokemonData, draft.name, p.level).moves }
         : {};
-    setDraft((d) => ({ ...d, ...p, ...refill }));
+    // A level set by hand starts at that level's exp, when the exp is known
+    const exp =
+      p.level !== undefined && p.exp === undefined && draft.exp !== null && draft.exp !== undefined
+        ? { exp: levelStart(pokemonData, draft.name, p.level) }
+        : {};
+    setDraft((d) => ({ ...d, ...p, ...refill, ...exp }));
   }
 
   const leftOut = autoMoves ? startingMoves(pokemonData, draft.name, draft.level).leftOut : [];

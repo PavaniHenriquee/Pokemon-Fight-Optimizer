@@ -91,7 +91,17 @@ class Pok:
     ORIG_WEIGHT               = ORIG_SPEED + 1
     ORIG_HIDDEN_POWER_TYPE    = ORIG_WEIGHT + 1
     ORIG_HIDDEN_POWER_POWER   = ORIG_HIDDEN_POWER_TYPE + 1
-    AB_ID                     = ORIG_HIDDEN_POWER_POWER + 1
+    EXP                       = ORIG_HIDDEN_POWER_POWER + 1  # total exp, -1 untracked (never levels)
+    GROWTH                    = EXP + 1
+    BASE_EXP                  = GROWTH + 1  # exp yield, 0 once its faint paid out
+    NATURE_PLUS               = BASE_EXP + 1
+    BASE_IV_HP                = NATURE_PLUS + 1  # 2 * base stat + IV, for the level-up stats
+    BASE_IV_ATTACK            = BASE_IV_HP + 1
+    BASE_IV_DEFENSE           = BASE_IV_ATTACK + 1
+    BASE_IV_SPECIAL_ATTACK    = BASE_IV_DEFENSE + 1
+    BASE_IV_SPECIAL_DEFENSE   = BASE_IV_SPECIAL_ATTACK + 1
+    BASE_IV_SPEED             = BASE_IV_SPECIAL_DEFENSE + 1
+    AB_ID                     = BASE_IV_SPEED + 1
     AB_WHEN                   = AB_ID + 1
     AB_BREAKABLE              = AB_WHEN + 1
     """AB_CANT_SUPRESS           = AB_BREAKABLE + 1
@@ -297,9 +307,10 @@ class Field:
     AI_KNOWS           = AI_TOOK_DMG_LAST_TURN + 1
     PENDING_OPP_MOVE   = AI_KNOWS + 1  # Baton Pass phase: opp move slot + 1 still to run (+16 flinched), 0 none
     OPP_MOVE_RAN       = PENDING_OPP_MOVE + 1  # This turn: opp move slot + 1 + 16 * PP paid, 0 it didn't move
+    EXP_MASK           = OPP_MOVE_RAN + 1  # my slots that faced the foe's active ([pp] sideGetExpMask)
 
 # Last one minus first one +1 because idx 0
-FIELD_LEN = Field.OPP_MOVE_RAN - Field.MY_POK + 1
+FIELD_LEN = Field.EXP_MASK - Field.MY_POK + 1
 # Per-side slots relative to that side's SIDE_COND, both sides share the layout
 SIDE_REFLECT_TURNS      = Field.MY_REFLECT_TURNS - Field.MY_SIDE_COND
 SIDE_LIGHT_SCREEN_TURNS = Field.MY_LIGHT_SCREEN_TURNS - Field.MY_SIDE_COND

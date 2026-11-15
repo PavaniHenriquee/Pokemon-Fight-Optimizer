@@ -47,6 +47,7 @@ function toEntry(mon: SaveMon, data: PokemonData, dead: boolean) {
     ivs: mon.ivs,
     item,
     friendship: mon.friendship,
+    exp: mon.exp,
     dead,
   };
   return { entry, notes };
@@ -66,6 +67,7 @@ function changesBetween(before: BoxEntry, after: BoxEntry): string[] {
   if (!same(before.ivs, after.ivs)) changes.push("IVs");
   if ((before.item ?? null) !== (after.item ?? null)) changes.push(`Item ${after.item ?? "none"}`);
   if (before.friendship !== after.friendship) changes.push("Friendship");
+  if (before.level === after.level && (before.exp ?? null) !== (after.exp ?? null)) changes.push("Exp.");
   if (!before.dead && after.dead) changes.push("Died");
   return changes;
 }

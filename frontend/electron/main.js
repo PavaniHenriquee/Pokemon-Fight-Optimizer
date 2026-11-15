@@ -5,7 +5,7 @@
 // and the Vite dev server (`electron . --dist` loads the built dist/ instead).
 // Packaged: the bundled Python in resources/backend (see build_python.py), the box in
 // %APPDATA%\Nuzlocke Optimizer, the Numba cache in %LOCALAPPDATA%\Nuzlocke Optimizer.
-import { app, BrowserWindow, Menu, dialog, shell } from "electron";
+import { app, BrowserWindow, Menu, dialog, ipcMain, shell } from "electron";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
@@ -18,6 +18,7 @@ const LOAD_DIST = !DEV || process.argv.includes("--dist");
 
 let win = null;
 let backend = null;
+let backendPort = null; // a restart reuses it: the page's API URL is fixed when the window opens
 let quitting = false;
 const recentLog = []; // last lines of backend output, shown if it crashes
 
@@ -55,8 +56,12 @@ function backendPaths() {
   };
 }
 
+function logDir() {
+  return path.join(app.getPath("userData"), "logs");
+}
+
 function openLog() {
-  const dir = path.join(app.getPath("userData"), "logs");
+  const dir = logDir();
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, "backend.log");
   if (fs.existsSync(file)) fs.renameSync(file, path.join(dir, "backend.prev.log"));
@@ -67,11 +72,13 @@ function startBackend(port) {
   const { python, cwd, env } = backendPaths();
   const log = openLog();
   const args = ["-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", String(port)];
-  backend = spawn(python, args, {
+  backendPort = port;
+  const proc = spawn(python, args, {
     cwd,
     env: {
       ...process.env,
       ...env,
+      PBO_LOG_DIR: logDir(), // the backend records each search's start there
       PBO_EXIT_WITH_PARENT: "1", // the backend exits when this stdin pipe closes
       PYTHONUNBUFFERED: "1",
       PYTHONIOENCODING: "utf-8",
@@ -79,6 +86,7 @@ function startBackend(port) {
     stdio: ["pipe", "pipe", "pipe"],
     windowsHide: true,
   });
+  backend = proc;
 
   const onOutput = (chunk) => {
     log.write(chunk);
@@ -86,19 +94,21 @@ function startBackend(port) {
     recentLog.push(...chunk.toString().split(/\r?\n/).filter(Boolean));
     recentLog.splice(0, Math.max(0, recentLog.length - 25));
   };
-  backend.stdout.on("data", onOutput);
-  backend.stderr.on("data", onOutput);
+  proc.stdout.on("data", onOutput);
+  proc.stderr.on("data", onOutput);
+  proc.on("exit", () => log.end());
 
+  // A backend the restart replaced exits on purpose
   const fail = (reason) => {
-    if (quitting) return;
+    if (quitting || proc !== backend) return;
     dialog.showErrorBox(
       "The battle engine stopped",
       `${reason}\n\n${recentLog.join("\n")}\n\nFull log: ${path.join(app.getPath("userData"), "logs", "backend.log")}`,
     );
     app.quit();
   };
-  backend.on("error", (err) => fail(`Couldn't start Python (${python}): ${err.message}`));
-  backend.on("exit", (code) => fail(`The backend exited with code ${code}.`));
+  proc.on("error", (err) => fail(`Couldn't start Python (${python}): ${err.message}`));
+  proc.on("exit", (code) => fail(`The backend exited with code ${code}.`));
 }
 
 function stopBackend() {
@@ -109,6 +119,21 @@ function stopBackend() {
     backend.kill();
   }
 }
+
+// A backend that stopped answering is killed and started again on the same port, the window stays
+// open and its WebSocket reconnects. Its log becomes backend.prev.log, its last search prev_search.npz
+async function restartBackend() {
+  const old = backend;
+  if (old && old.exitCode === null) {
+    const exited = new Promise((resolve) => old.once("exit", resolve));
+    stopBackend();
+    await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 5000))]);
+  }
+  recentLog.length = 0;
+  startBackend(backendPort);
+}
+
+ipcMain.handle("restart-backend", () => restartBackend());
 
 // ─── window ─────────────────────────────────────────────────────────────────
 

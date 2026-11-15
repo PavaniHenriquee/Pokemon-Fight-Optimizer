@@ -20,7 +20,7 @@ class Budget:
     """How much each section measures. The default is short enough to run after any change"""
     name: str = "default"
     smoke: bool = False
-    full_tables: bool = False  # Every row of NN_PLAN.md's tables, not only the telling ones
+    full_tables: bool = False  # Every row of docs/NN_MEASUREMENTS.md's tables, not only the telling ones
     search_seconds: float = 20
     search_passes: int = 1
     worker_seconds: float = 10

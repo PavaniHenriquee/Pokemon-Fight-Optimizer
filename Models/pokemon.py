@@ -2,6 +2,7 @@
 import math
 import numpy as np
 from Utils.loader import natures
+from Utils.exp_tables import EXP_TABLE, MAX_LEVEL
 from DataBase.loader import pkDB, abDB, itemDB, moveDB
 from DataBase.PkDB import PokemonName
 from DataBase.MoveDB import MoveName
@@ -27,7 +28,8 @@ class Pokemon:
             evs: dict=None,
             status: str=0,
             item: str=None,
-            friendship: int=None
+            friendship: int=None,
+            exp: int=None
     ):
         self.name = name
         self.base_data = pkDB[name]
@@ -82,6 +84,9 @@ class Pokemon:
         self.special_defense = self.calculate_stat('Special Defense')
         self.speed = self.calculate_stat('Speed')
         self.current_hp = self.max_hp  # I use this to alter hp
+        self.growth = self.base_data["growth"]
+        # Total exp, kept inside this level's range; None: unknown, it never levels in a battle
+        self.exp = -1 if exp is None else self.clamp_exp(exp)
         self.turns = 0
         self.fainted = False
 
@@ -91,6 +96,9 @@ class Pokemon:
         iv = self.ivs['HP']
         ev = self.evs['HP']
         lvl = self.level
+        # pokeplatinum Pokemon_CalcStats: Shedinja always has 1
+        if self.name == "Shedinja":
+            return 1
         hp = ((2 * base + iv + (ev // 4)) * lvl) // 100 + lvl + 10
         return hp
 
@@ -110,6 +118,25 @@ class Pokemon:
         type_bits = sum((self.ivs[s] & 1) << i for i, s in enumerate(order))
         power_bits = sum(((self.ivs[s] >> 1) & 1) << i for i, s in enumerate(order))
         return type_bits * 15 // 63 + 2, power_bits * 40 // 63 + 30
+
+    def clamp_exp(self, exp):
+        """Exp inside the level's range, so a hand-edited level can't level up at once"""
+        start = int(EXP_TABLE[self.growth, self.level])
+        if self.level >= MAX_LEVEL:
+            return start
+        return max(start, min(int(exp), int(EXP_TABLE[self.growth, self.level + 1]) - 1))
+
+    def nature_plus(self):
+        """The stat the nature raises, 1-5 like nature_minus, 0 for a neutral nature"""
+        order = ('Attack', 'Defense', 'Special Attack', 'Special Defense', 'Speed')
+        for i, stat in enumerate(order):
+            if self.nature.get(stat, 1.0) > 1.0:
+                return i + 1
+        return 0
+
+    def base_iv(self, stat_name):
+        """2 * base stat + IV, what the level-up stats grow from (no EVs: RP gives none)"""
+        return 2 * self.base_data['base stats'][stat_name] + self.ivs[stat_name]
 
     def nature_minus(self):
         """The stat the nature lowers, 1-5 in stat stage order (Attack, Defense, Sp. Atk, Sp. Def,
@@ -200,6 +227,13 @@ class Pokemon:
             0, 0, 0, 0, 0,  # its own Attack, Defense, Sp. Atk, Sp. Def and Speed
             0,   # its own weight
             0, 0,  # and its own Hidden Power type and power
+            self.exp,  # Total exp, -1 untracked
+            self.growth,  # Growth rate, a row of EXP_TABLE
+            self.base_data["base exp"],  # Exp yield when it faints
+            self.nature_plus(),
+            *(self.base_iv(s) for s in (
+                'HP', 'Attack', 'Defense', 'Special Attack', 'Special Defense', 'Speed'
+            )),
         ], dtype=np.int32)
         ability = ability_to_np(self.ability)
 
