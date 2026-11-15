@@ -269,3 +269,18 @@ Inside the 30 µs budget everywhere. The forward takes 13-17 µs against the pro
 - By fight at 2 s: Gym Leader Roark 39% won, Barry 2 33%, Barry 1 67%, Dawn 1 86%, Lucas 1 83%, the other trainers 68%.
 - 13 Roark scenarios land at 0.9-1 in the report's own estimate: it reruns the 32 rollouts with other seeds, so scenarios near the line move across it.
 - Cost sample, battles per hour on 8 workers: 3,000-6,400 at 0.5 s and 960-1,700 at 2 s per split.
+
+## Step 5, data rates (2026-11-15)
+
+`python -m NeuralNetwork.make_data {bringup|search} --minutes 10`, Roark split, 8 pinned workers on the 7800X3D, nothing else running. Sizes are the compressed shards (`np.savez_compressed`), against 18.7 KB raw per state.
+
+| Mode                    | Battles | Won | States | States/battle | States/hour | Per 7-hour night | KB/state | Nearly decided dropped |
+| ----------------------- | ------- | --- | ------ | ------------- | ----------- | ---------------- | -------- | ---------------------- |
+| bring-up (16 rollouts)  | 265,645 | 26% | 4.05M  | 15.3          | 24.3M       | 170M             | 0.24     | 121,205 (31%)          |
+| search, 1000 iterations | 6,466   | 61% | 72k    | 11.1          | 412k        | 2.9M             | 0.27     | 2,884 (31%)            |
+
+- A night of search data is about 0.8 GB. Bring-up's 10 minutes were 951 MB, so it never needs a long run.
+- A searched decision costs about 69 ms (26 s per shard of about 34 kept battles and 11 states each), so about 69 µs per iteration counting the dead-scenario check and the forced decisions, against 36-42 µs per iteration in the arena tables.
+- Real outcomes by state in the search run: loss 41%, wins with 0-5 dead 29/14/8/5/2/1%. The search's own classes for the chosen action: loss 54%, 22/11/7/4/2/1%, so 1000 iterations of rollouts read lower than the battles end, like Step 2's check.
+- Search at 1000 iterations wins 61% of fresh draws, against the bench set's 50% at 0.02 s (about 480 iterations) and 59% at 2 s. Different scenarios, so only roughly comparable.
+

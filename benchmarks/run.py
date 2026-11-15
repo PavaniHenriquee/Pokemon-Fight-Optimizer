@@ -21,6 +21,7 @@ import sys
 import time
 import warnings
 from Utils.jit_cache import use_cache
+from Utils.keep_awake import keep_awake
 
 # Numba's own cache misses edits to callees in other files, so the cache folder follows a hash of
 # the sources. benchmarks/ stays out of the hash because every report it saves would change it.
@@ -42,15 +43,6 @@ _PRESETS = {
     "quick": ("search", "network"),
     "all": ("search", "network", "workers", "rates", "data", "training", "quality"),
 }
-
-
-def _keep_awake():
-    """The PC sleeps after 45 idle minutes otherwise. Lasts while this process runs, changes no
-    setting"""
-    if os.name == "nt":
-        import ctypes
-        es_continuous, es_system_required = 0x80000000, 0x00000001
-        ctypes.windll.kernel32.SetThreadExecutionState(es_continuous | es_system_required)
 
 
 def _section_names(requested):
@@ -80,7 +72,7 @@ def main():
     warnings.simplefilter("ignore")
     os.environ["PYTHONWARNINGS"] = "ignore"
     use_cache("benchmarks", _CACHE_DIRS)
-    _keep_awake()
+    keep_awake()
 
     from benchmarks.play import warm
     from benchmarks.report import LONG, RESULTS, SMOKE, Budget, Report

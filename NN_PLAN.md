@@ -23,7 +23,7 @@ Plan approved 2026-11-05. Revised 2026-11-14: the engine now runs the whole game
 | 2    | Scenario sampler, arena, whole-game baseline      | [x]    |
 | 3    | State encoder (replaces the shell), coverage test | [x]    |
 | 4    | njit inference and weights file                   | [x]    |
-| 5    | Data generation                                   | [ ]    |
+| 5    | Data generation                                   | [x]    |
 | 6    | Training, offline check (Gate 1)                  | [ ]    |
 | 7    | Search integration, full-battle check (Gate 2)    | [ ]    |
 | 8    | Improvement loop (Gate 3)                         | [ ]    |
@@ -136,16 +136,16 @@ What later steps must know:
 - Classes are `weights.CLASS_NAMES`; `layout_hash()` (battle_array only, for Step 5's shards) and `encoder_hash()` with `ENCODER_VERSION` are in `models.py`. Bump `ENCODER_VERSION` when a feature's meaning changes without its name changing.
 - Champion is at 27 µs, so a wider network from Step 6's table goes past 30 µs per leaf. The cheapest saving is in `encode` (`KNOWN_GAPS.md`).
 
-### Step 5: data generation
+### Step 5: done (2026-11-15)
 
-`NeuralNetwork/datagen.py`. The parent compiles to the Numba cache, holds the PC awake while it runs (`SetThreadExecutionState`, since the PC sleeps after 45 idle minutes), then spawns 8 workers, each pinned to its own physical core with `psutil` and seeded through njit (`_seed_numba`). Each worker plays sampled scenarios and writes shards.
+`NeuralNetwork/datagen.py` (play, label, write and read shards) and `NeuralNetwork/make_data.py`, the command line: `python -m NeuralNetwork.make_data search` (Roark split, 1000 iterations, 7 hours, 8 pinned workers, PC held awake), `bringup`, `--split all`, `--minutes`, `--workers 7`. `keep_awake` moved to `Utils/keep_awake.py`. Rates on the 7800X3D: search 412k states/h (2.9M per 7-hour night), bring-up 24M/h, 0.24-0.27 KB per state compressed (`docs/NN_MEASUREMENTS.md`). Notes in `docs/NN_LOG.md`.
 
-- Pipeline bring-up: states from rollout play, labelled by 16 of today's rollouts each. These labels only prove the pipeline works.
-- Real data: battles played by search at a fixed budget per decision (1000 or 5000 iterations, chosen when this step starts). Each decision records the state, the root's outcome-class distribution for the chosen action, root visit shares (stored now, used by Step 10), the valid-action mask, and later the battle's real outcome class.
-- **Stage A:** Roark-split scenarios. The old estimate was 2.5-3.5M states per 8-hour night at 1000 iterations from the early hard fights; measure it again.
-- **Stage B:** all 9 splits, the same number of battles from each to start. The rate comes from Step 2's cost sample: later fights cost about what Roark's do (within 2x per battle).
+What later steps must know:
 
-Add `.nn_data/` to `.gitignore`. Tests: a shard round-trips, and a wrong layout hash is refused.
+- **(your call, 2026-11-15) 1000 iterations per decision, 7-hour runs.**
+- A shard is `.nn_data/<run>/<first seed>.npz`: `states` (n, 4788) int32, `counts` (n, 7) the outcome classes of the iterations through the chosen action (bring-up: of 16 rollouts), `visits` (n, 11) the root's visits per `ACTION_ORDER` slot (zeros in bring-up), `mask`, `decision`, `outcome` (the battle's real class), `seed` (the scenario, so Step 6 splits by it), `split` (index into `SPLITS`) and `meta`. `datagen.read_shard` refuses another layout and warns on an engine change.
+- Only decisions with more than one valid action are stored. Scenarios come from seeds `DATA_SEED` up, 40% bosses, nearly decided ones and bench-set ones dropped. With `--split all`, seed s plays `SPLITS[s % 9]`.
+- The same settings resume the same run folder (`run.json` refuses others). Two runs from these 10-minute measurements are in `.nn_data/`: `measure_bringup` (4.05M states, 951 MB) and `measure_search_1000` (72k states).
 
 ### Step 6: training and Gate 1
 

@@ -21,3 +21,6 @@ UserData/nuzlocke.json
 UserData/nuzlocke.json.tmp
 # Backend logs and recorded searches (dev.bat)
 logs/
+
+# Network training data (NeuralNetwork/make_data.py)
+.nn_data/

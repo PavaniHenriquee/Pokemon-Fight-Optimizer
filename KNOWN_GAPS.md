@@ -257,6 +257,11 @@
 - Leaf cost (`NeuralNetwork/inference.py`): `encode` still writes each move's 68 static features, which the
   folded forward never reads (the move table already holds them per id). A leaf-only encode that skips them
   would save part of the 5.5-9 µs encode. Not done: the leaf is inside its 30 µs at 32/64/128.
+- Data labels (`NeuralNetwork/datagen.py`): a rollout cut off at its 100-step depth and a battle stopped at
+  `MAX_DECISIONS` (300) both count as the loss class, since `evaluate_terminal` returns `win` 0 for them. None
+  of Step 5's measured battles hit the cap; rollouts cut off weren't counted.
+- Data rows: decisions with one valid action (a forced switch-in, Struggle) aren't stored, so the network never
+  sees those states as training examples. They do appear as search leaves.
 - The metric keys `network/shell_encode_us` and `data/shell_encode_us` keep the shell's name so the reports stay
   comparable; they now time Step 3's encoder.
 

@@ -344,6 +344,18 @@ The snapshot cost about 25 µs per new node, all of it Python loops over 12 slot
 
 **Deviations.** Folding at load instead of a per-search static cache, and `inference.reference` instead of a stored output fixture (both your OK). `dims` travels next to `w` as a second argument. The test states are the engine scenarios' and one sampled battle per split's start states plus every fourth state of five played battles, which include fainted Pokemon of mine for the mask test. The bench shuffle test permutes each side's non-active party blocks.
 
+### Step 5: data generation (2026-11-15)
+
+**Search mode.** `datagen.search_counts` is `arena.search` at a fixed iteration count, with the same prune and stop check every 2,500 iterations (it never fires at 1000). Next to the tree it counts, per root action slot, the outcome class (`outcome_class(win, dead)`: loss, or win with 0-5 dead) of every iteration whose first step took that action. The row keeps the chosen action's counts, so they sum to its visits, and the visits of every slot (they sum to the iterations). `SearchEngine/` is unchanged. The chosen action is the most visited one, as in the arena.
+
+**Bring-up mode.** My side plays `rollout_arr(battle, 1)` one call per decision: exactly today's rollout policy (heuristic 48% of the time, else random), with no new njit code. Each state with a choice gets 16 rollouts on copies.
+
+**Scenarios.** `data_scenario(seed, split)` picks the trainer like `_named_draws` (bosses by fight, Gym Leaders 3x, 40% of draws), then `draw_scenario`. A draw equal to any bench-set scenario (as sorted JSON) is dropped, and so is a nearly decided one (`arena.nearly_decided`, the same seed). Both drops are counted in the shard's meta.
+
+**Deviations.** The command line is `NeuralNetwork/make_data.py`, not `datagen.py`: Numba's cache setting is read when the engine is imported, so the module run by `python -m` can't import the engine at its top (the same reason as `make_bench_set.py`). Shards are one task of 50 seeds each, written through a temporary file, so a run resumes by skipping shards that exist; the parent keeps two tasks per worker in flight and starts none after the time limit. Decisions with one valid action aren't stored in either mode (`KNOWN_GAPS.md`).
+
+**Measured.** 10 minutes of each mode on 8 workers, Roark split (`docs/NN_MEASUREMENTS.md`). The search rate matches the old 2.5-3.5M per night estimate. 31% of draws are nearly decided in both runs.
+
 ## Discoveries (noticed, not changed)
 
 Places where the sheet disagrees with itself or with PkDB, and PkDB was deliberately left alone. They matter if a later step reads those tabs.
