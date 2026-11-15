@@ -13,14 +13,17 @@ import json
 import os
 import subprocess
 import sys
+import numpy as np
 import pytest
-from battle_driver import SCENARIOS
+from battle_driver import SCENARIOS, build_scenario
+from NeuralNetwork import models as nn_models
+from NeuralNetwork.scenarios import scenario, scenario_battle, SPLITS
 from Utils.jit_cache import cache_dir
 
 pytestmark = pytest.mark.jit
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SOURCE_DIRS = ("DataBase", "Engine", "Models", "SearchEngine", "Utils", "tests")
+SOURCE_DIRS = ("DataBase", "Engine", "Models", "NeuralNetwork", "SearchEngine", "Utils", "tests")
 
 SCRIPT = r"""
 import json, random, sys
@@ -74,10 +77,29 @@ try:
 except Exception as exc:
     results["mcts"] = f"{type(exc).__name__}: {exc}"
 
+try:
+    from NeuralNetwork import models as nn_models
+    from NeuralNetwork.scenarios import scenario, scenario_battle, SPLITS
+    encoded = {}
+    for key, arr in [(n, bd.build_scenario(n)) for n in bd.SCENARIOS] + [
+        (s, scenario_battle(scenario(1, s))) for s in SPLITS
+    ]:
+        before = arr.copy()
+        encoded[key] = nn_models.to_nn_input(arr).tolist()
+        assert (arr == before).all(), f"{key}: encode wrote to the array"
+    seed_numba(5)
+    arr = bd.build_scenario("starters")
+    bd.play_battle(arr, 5)
+    nn_models.to_nn_input(arr)
+    results["encoder"] = "ok"
+    results["encoded"] = encoded
+except Exception as exc:
+    results["encoder"] = f"{type(exc).__name__}: {exc}"
+
 print("JIT_RESULTS=" + json.dumps(results))
 """
 
-CASES = list(SCENARIOS) + ["mcts"]
+CASES = list(SCENARIOS) + ["mcts", "encoder"]
 
 
 @pytest.fixture(scope="module", name="jit_results")
@@ -99,3 +121,15 @@ def fixture_jit_results():
 def test_compiled(jit_results, case):
     """Seeded battles + rollouts per scenario, and a short MCTS, all compiled"""
     assert jit_results[case] == "ok", jit_results[case]
+
+
+def test_compiled_encoder_matches_python(jit_results):
+    """The compiled encoder gives the same features as the pure Python one on start states"""
+    assert jit_results["encoder"] == "ok", jit_results["encoder"]
+    arrays = {n: build_scenario(n) for n in SCENARIOS} | {s: scenario_battle(scenario(1, s)) for s in SPLITS}
+    bad = []
+    for key, arr in arrays.items():
+        compiled = np.array(jit_results["encoded"][key], dtype=np.float32)
+        if not np.allclose(compiled, nn_models.to_nn_input(arr), atol=1e-6):
+            bad.append(key)
+    assert not bad, f"compiled and Python encodes differ: {bad}"

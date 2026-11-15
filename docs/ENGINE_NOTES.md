@@ -46,6 +46,9 @@ Read the matching section before engine, AI or search work. Moved out of `CLAUDE
 11. Tests and checks: unit tests in the matching file; re-bless golden and explain every
     turns/HP change; `pytest`, `-m jit`, `-m slow`. Then list the TODO comments that became
     outdated (remove them only when I ask).
+12. Network: a new `Pok` / `Move` / `Flags` / `Sec` / `Item` / `Field` slot or a new `VolStatus`, `VolStatus2` or
+    `SideCondition` bit goes in `NeuralNetwork/coverage.py`, encoded (a feature in `NeuralNetwork/models.py`) or
+    ignored with its reason. `tests/test_nn_features.py` fails until it's listed.
 
 ### Rules for abilities and items
 

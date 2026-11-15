@@ -8,34 +8,36 @@ import psutil
 import torch
 import torch.nn.functional as F
 from torch import nn
-from NeuralNetwork.models import to_nn_input
+from NeuralNetwork.models import to_nn_input, FEATS_LEN, MOVE_LEN, POK_LEN_NN, FIELD_FEATS, SLOTS
 from Utils.jit import njit
 from benchmarks.data import collect_states
 from benchmarks.play import core_cpus
 from benchmarks.workers import run_workers
 
 pc = time.perf_counter
-INPUTS = 48 * 56 + 12 * 72 + 40  # 3592 floats per state
+INPUTS = FEATS_LEN
+MOVES_END = SLOTS * 4 * MOVE_LEN
+POKS_END = MOVES_END + SLOTS * POK_LEN_NN
 _BLOCK = 50_000
 
 
 class Candidate(nn.Module):
-    """move 56->32, Pokemon 104->64, head 296->128->128->7, about 64k parameters"""
+    """move MOVE_LEN->32, Pokemon POK_LEN_NN+32->64, head 4*64+FIELD_FEATS->128->128->7"""
 
     def __init__(self):
         super().__init__()
-        self.move = nn.Linear(56, 32)
-        self.pok = nn.Linear(104, 64)
-        self.h1 = nn.Linear(296, 128)
+        self.move = nn.Linear(MOVE_LEN, 32)
+        self.pok = nn.Linear(POK_LEN_NN + 32, 64)
+        self.h1 = nn.Linear(4 * 64 + FIELD_FEATS, 128)
         self.h2 = nn.Linear(128, 128)
         self.out = nn.Linear(128, 7)
 
     def forward(self, x):
         """Move pools, Pokemon embeddings, actives and bench means, then the head"""
         b = x.shape[0]
-        moves = x[:, :48 * 56].reshape(b, 12, 4, 56)
-        poks = x[:, 48 * 56:48 * 56 + 12 * 72].reshape(b, 12, 72)
-        field = x[:, 48 * 56 + 12 * 72:]
+        moves = x[:, :MOVES_END].reshape(b, SLOTS, 4, MOVE_LEN)
+        poks = x[:, MOVES_END:POKS_END].reshape(b, SLOTS, POK_LEN_NN)
+        field = x[:, POKS_END:]
         pools = F.relu(self.move(moves)).mean(dim=2)
         e = F.relu(self.pok(torch.cat((poks, pools), dim=-1)))
         h = torch.cat(
@@ -116,18 +118,16 @@ def _latency(report):
 
 
 @njit
-def _encode_batch(states, idx, out, repeat):
-    """The shell stands in for Step 3's encoder. repeat=4 is about twice the shell's cost"""
+def _encode_batch(states, idx, out):
+    """Step 3's encoder, once per state"""
     for b in range(idx.shape[0]):
         x = to_nn_input(states[idx[b]])
-        for _ in range(repeat - 1):
-            x = to_nn_input(states[idx[b]])
         row = out[b]
         for k in range(x.shape[0]):
             row[k] = x[k]
 
 
-def _pipeline_rate(states, device, batch, repeat, seconds):
+def _pipeline_rate(states, device, batch, seconds):
     """The realistic trainer loop in one process: encode, copy, train"""
     model = Candidate().to(device)
     opt = torch.optim.AdamW(model.parameters(), lr=1e-3)
@@ -139,7 +139,7 @@ def _pipeline_rate(states, device, batch, repeat, seconds):
     start = pc()
     while pc() - start < seconds:
         t0 = pc()
-        _encode_batch(states, rng.integers(0, states.shape[0], batch), out, repeat)
+        _encode_batch(states, rng.integers(0, states.shape[0], batch), out)
         t1 = pc()
         _train_step(model, opt, torch.from_numpy(out).to(device), y)
         if device.type == "cuda":
@@ -155,17 +155,15 @@ def _pipeline(report, budget, devices):
     states = collect_states(budget.states)
     torch.set_num_threads(8)
     rows = []
-    for repeat in (1, 4):
-        for label, device, batches in devices:
-            for batch in batches:
-                rate, encode_us, step_share = _pipeline_rate(
-                    states, device, batch, repeat, budget.train_seconds,
-                )
-                report.metric(f"training/pipeline/{label}/x{repeat}/{batch}/states_s", rate)
-                rows.append((
-                    label, batch, f"{encode_us:.2f} µs", f"{rate:,.0f}", f"{step_share:.0f}%",
-                ))
-                report.progress(rows[-1])
+    for label, device, batches in devices:
+        for batch in batches:
+            rate, encode_us, step_share = _pipeline_rate(states, device, batch, budget.train_seconds)
+            # x1 kept in the key so the reports stay comparable with the ones that also ran x4
+            report.metric(f"training/pipeline/{label}/x1/{batch}/states_s", rate)
+            rows.append((
+                label, batch, f"{encode_us:.2f} µs", f"{rate:,.0f}", f"{step_share:.0f}%",
+            ))
+            report.progress(rows[-1])
     report.table(("Encoding on the fly", "Batch", "Encode per state", "States/s",
                   "Training step share"), rows)
 

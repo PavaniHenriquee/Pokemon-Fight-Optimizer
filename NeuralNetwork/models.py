@@ -1,485 +1,653 @@
 """
-Extract neural-network-ready features from a battle_array as a single
-flat float32 array, fully njit-compiled from the call into battle_array
-straight through to the returned array.
+State encoder: battle_array -> the network's input, fully njit.
 
-Layout, shape (TOTAL_SIZE,):
-  [0 : CONTINUOUS_SIZE]   continuous/categorical features
-  [CONTINUOUS_SIZE : end] N_ABILITY_SLOTS raw ability IDs, stored as
-                          float (lossless — float32 represents integers
-                          exactly up to 2**24, far past any ability ID),
-                          NOT normalized, since an embedding layer needs
-                          the literal integer back as a lookup index.
+encode(battle_array, feats, ids, slot_map) fills three caller-owned buffers and allocates nothing:
 
-Within the continuous block:
-  my_active     (_FULL_POKEMON_FEATURES)
-  opp_active    (_FULL_POKEMON_FEATURES)
-  my_bench x 5  (_FULL_POKEMON_FEATURES each)
-  opp_bench x 5 (_COARSE_POKEMON_FEATURES each)
-  matchup       (_MATCHUP_FEATURES)
-  field         (_FIELD_FEATURES)
+  feats (float32, FEATS_LEN):
+    MOVES  [SLOTS][4][MOVE_LEN]  per move: static part (MOVE_STATIC_LEN) then dynamic part
+    POKS   [SLOTS][POK_LEN_NN]
+    FIELD  [FIELD_FEATS]
+  ids (int32, IDS_LEN): per slot species, ability, item (POK_ID_NAMES), then per move slot its id.
+    Raw engine ids; Step 4 maps them through the weights file's vocabulary.
+  slot_map (int32, SLOTS): which battle_array Pokemon (0-11) sits in each slot, -1 for an empty one.
 
-ability slot order: [my_active, my_benchx5, opp_active, opp_benchx5]
+Slot order: my active, my bench by party slot, foe active, foe bench by party slot. A fainted or
+empty slot is all zeros (its slot_map entry still names a fainted Pokemon).
 
-Two templates, differing purely in move detail — "full" for active
-(both sides) and my whole bench, "coarse" (type-coverage only) for the
-opponent's bench, which I never act on directly. vol_status and stat
-stages are included in both uniformly; they're always zero for anyone
-not currently active, and a linear layer's gradient contribution from a
-constant-zero column is always zero, so the network simply never
-attaches meaning to it — there's no accuracy or speed cost to leaving
-it in, only a cost to maintaining a third template that strips it.
+The static move part is read from MOVE_TABLE by move id, so it depends on the id alone and can be
+cached per id. Everything that changes in battle (type, power, PP, matchup) is in the dynamic part.
 
-Architecture: every _write_* function takes (out, offset, ...), writes
-its block directly into out[offset:offset+width], and returns
-offset+width. There is no construct-and-return-a-small-array anywhere
-in this file, and that's deliberate, not just style — Numba compiles an
-entire njit function body ahead of running any of it, including
-branches a given call won't take. The previous design's early returns
-(`return np.zeros(_SOME_FEATURES, ...)` for an empty/fainted slot)
-referenced a size constant that didn't exist yet at first-call
-compilation time, which is exactly the error this hit. Writing in place
-removes the bug at the root: an empty slot just returns offset+width
-without writing anything, which is correct because the output buffer
-starts as np.zeros(...) and an unwritten slice is already zero.
+Matchups: every live Pokemon's moves against the opposing active, both sides, with the engine's
+damage calc at a fixed roll and no crit, so encoding draws no RNG and doesn't touch the array.
 
-Every width constant below is derived from already-known small facts —
-game-rule constants (19 types, 7 statuses, 5 weather states) or len() of
-a short tuple of field names — computed via plain arithmetic at import
-time, before any njit function is ever compiled. Nothing is measured by
-calling a function, so there's no circularity to trip over. The one
-remaining manual bit is keeping each scalar-name tuple in sync with the
-actual sequence of writes in its corresponding function; the assertion
-at the bottom of this file catches drift between the two immediately
-and loudly at import time, rather than producing a silently
-wrong-shaped array.
-
-Usage:
-    from NeuralNetwork.models import to_nn_input, split_features
-    combined = to_nn_input(battle_array)
-    continuous, ability_ids = split_features(combined)
+Every width is len() of a name tuple. Each _write_* takes (out, offset, ...) and returns the offset
+after its block; the tests check that it lands on the declared width.
 """
 import numpy as np
 from Utils.jit import njit
 from Utils.helper import get_type_effectiveness
-from DataBase.MoveDB import PHYSICAL, SPECIAL, FIRE_WATER_ELECTRIC
-from Models.idx_const import POK_LEN, MOVE_STRIDE, OFFSET_MOVE, Field
+from Models.idx_const import (
+    POK_LEN, MOVE_STRIDE, OFFSET_MOVE, SIDE_REFLECT_TURNS, SIDE_LIGHT_SCREEN_TURNS, SIDE_MIST_TURNS,
+    SIDE_SAFEGUARD_TURNS, SIDE_LUCKY_CHANT_TURNS, SIDE_TAILWIND_TURNS, SIDE_TOXIC_SPIKES, SIDE_SPIKES,
+    SIDE_WISH_TURNS, SIDE_FUTURE_TURNS, SIDE_FUTURE_DAMAGE,
+)
+from Models.helper import (
+    VolStatus, VolStatus2, SideCondition, Types, Status, Weather, Potions, Enemy_AI_Knows,
+    TARGET_SELF_SIDE,
+)
+from Models.move import MOVE_TABLE
 from Models.constants import (
-    _FIELD_MY_POK, _FIELD_OPP_POK, _FIELD_TURN, _FIELD_WEATHER,
-    _FIELD_TRICKROOM, _FIELD_PHASE,
-    _FIELD_MY_ENTER_FIELD, _FIELD_OPP_ENTER_FIELD,
+    _FIELD_MY_POK, _FIELD_OPP_POK, _FIELD_TURN, _FIELD_WEATHER, _FIELD_WEATHER_DURATION,
+    _FIELD_TRICKROOM, _FIELD_GRAVITY_TURNS, _FIELD_PHASE, _FIELD_MY_ENTER_FIELD, _FIELD_OPP_ENTER_FIELD,
+    _FIELD_MY_SIDE_COND, _FIELD_OPP_SIDE_COND, _FIELD_PENDING_OPP_MOVE,
     _FIELD_MY_LAST_MOVE, _FIELD_AI_TOOK_DMG_LAST_TURN, _FIELD_AI_KNOWS,
     _FIELD_AI_ITEM1, _FIELD_AI_ITEM2, _FIELD_AI_ITEM3, _FIELD_AI_ITEM4,
-    _POK_CURRENT_HP, _POK_MAX_HP,
+    _BATTLEPHASE_DEATH_END_OF_TURN, _BATTLEPHASE_BATON_PASS,
+    _POK_ID, _POK_LEVEL, _POK_TYPE1, _POK_TYPE2, _POK_CURRENT_HP, _POK_MAX_HP,
     _POK_ATTACK, _POK_DEFENSE, _POK_SPECIAL_ATTACK, _POK_SPECIAL_DEFENSE, _POK_SPEED,
-    _POK_ATTACK_STAT_STAGE, _POK_DEFENSE_STAT_STAGE,
-    _POK_SPECIAL_ATTACK_STAT_STAGE, _POK_SPECIAL_DEFENSE_STAT_STAGE,
-    _POK_SPEED_STAT_STAGE, _POK_ACCURACY_STAT_STAGE, _POK_EVASION_STAT_STAGE,
-    _POK_STATUS, _POK_VOL_STATUS, _POK_TYPE1, _POK_TYPE2,
-    _POK_AB_ID, _POK_LEVEL, _POK_TURNS, _POK_SLEEP_COUNTER, _POK_BADLY_POISON,
-    _MOVE_ID, _MOVE_CATEGORY, _MOVE_TYPE, _MOVE_POWER, _MOVE_ACCURACY,
-    _MOVE_PP, _MOVE_PRIORITY, _MOVE_STATUS,
-    _MOVE_BOOST_ATK, _MOVE_BOOST_DEF, _MOVE_BOOST_SPATK,
-    _MOVE_BOOST_SPDEF, _MOVE_BOOST_SPEED, _MOVE_BOOST_ACC, _MOVE_BOOST_EV,
-    _MOVE_RECOIL, _MOVE_DRAIN,
-    _SEC_CHANCE, _SEC_STATUS, _MOVENAME_FLAIL,
+    _POK_ATTACK_STAT_STAGE, _POK_DEFENSE_STAT_STAGE, _POK_SPECIAL_ATTACK_STAT_STAGE,
+    _POK_SPECIAL_DEFENSE_STAT_STAGE, _POK_SPEED_STAT_STAGE, _POK_ACCURACY_STAT_STAGE,
+    _POK_EVASION_STAT_STAGE, _POK_STATUS, _POK_VOL_STATUS, _POK_VOL_STATUS2,
+    _POK_SLEEP_COUNTER, _POK_BADLY_POISON, _POK_CONFUSION_COUNTER, _POK_DMG_TAKEN,
+    _POK_CHARGE_RECHARGE, _POK_LOCKED_MOVE, _POK_TURNS, _POK_TURNS_ACTIVE, _POK_GENDER,
+    _POK_PROTECT_COUNT, _POK_TRAP_TURNS, _POK_TAUNT_TURNS, _POK_ENCORE_TURNS, _POK_DISABLE_TURNS,
+    _POK_YAWN_TURNS, _POK_PERISH_TURNS, _POK_UPROAR_TURNS, _POK_CONSEC_COUNT, _POK_LAST_MOVE_ID,
+    _POK_CONSUMED_ITEM, _POK_ITEM_KNOCKED_OFF, _POK_AB_KNOWN, _POK_SEMI_INV_MOVE,
+    _POK_METRONOME_COUNT, _POK_SUB_HP, _POK_CHOICE_LOCK, _POK_EMBARGO_TURNS, _POK_HEAL_BLOCK_TURNS,
+    _POK_MAGNET_RISE_TURNS, _POK_RAMPAGE_TURNS, _POK_STOCKPILE, _POK_LOCK_ON_TURNS, _POK_AB_ID,
+    _ITEM_ID,
+    _MOVE_ID, _MOVE_CATEGORY, _MOVE_TARGET, _MOVE_POWER, _MOVE_ACCURACY,
+    _MOVE_CRIT_RATIO, _MOVE_WILL_CRIT, _MOVE_OH_KO, _MOVE_PRIORITY, _MOVE_IGNORE_IMMUNITY, _MOVE_PP,
+    _MOVE_MULTI_HIT_MIN, _MOVE_MULTI_HIT_MAX, _MOVE_SELF_SWITCH, _MOVE_FORCE_SWITCH, _MOVE_DAMAGE,
+    _MOVE_STATUS, _MOVE_VOL_STATUS, _MOVE_HAS_CRASH_DAMAGE, _MOVE_SELFDESTRUCT, _MOVE_SLEEP_USABLE,
+    _MOVE_BOOST_ATK, _MOVE_BOOST_DEF, _MOVE_BOOST_SPATK, _MOVE_BOOST_SPDEF, _MOVE_BOOST_SPEED,
+    _MOVE_BOOST_ACC, _MOVE_BOOST_EV, _MOVE_SIDE_CONDITION, _MOVE_RECOIL, _MOVE_CHARGE_RECHARGE,
+    _MOVE_DRAIN,
+    _FLAGS_BYPASS_SUB, _FLAGS_CONTACT, _FLAGS_DEFROST, _FLAGS_FUTURE_MOVE, _FLAGS_GRAVITY,
+    _FLAGS_PROTECT, _FLAGS_PUNCH, _FLAGS_REFLECTABLE, _FLAGS_SOUND, _FLAGS_SNATCH,
+    _SEC_CHANCE, _SEC_TARGET, _SEC_BOOST_ATK, _SEC_BOOST_DEF, _SEC_BOOST_SPATK, _SEC_BOOST_SPDEF,
+    _SEC_BOOST_SPEED, _SEC_BOOST_ACC, _SEC_BOOST_EV, _SEC_VOL_STATUS, _SEC_STATUS, _SEC_CHANCE2,
+    _SEC_VOL_STATUS2,
     _MOVECATEGORY_PHYSICAL, _MOVECATEGORY_SPECIAL, _MOVECATEGORY_STATUS,
-    _ENEMY_AI_KNOWS_ABILITY, _ENEMY_AI_KNOWS_MOVE1, _ENEMY_AI_KNOWS_MOVE2,
-    _ENEMY_AI_KNOWS_MOVE3, _ENEMY_AI_KNOWS_MOVE4,
-    _BATTLEPHASE_DEATH_END_OF_TURN,
+    _MOVENAME_MAGNITUDE, _MOVENAME_EARTHQUAKE, _TYPES_GROUND, _GENDER_MALE, _GENDER_FEMALE,
+    _DAMAGESOURCES_LEVEL, _DAMAGESOURCES_PSYWAVE, _DAMAGESOURCES_HALVE_HP, _DAMAGESOURCES_ENDEAVOR,
+    _DAMAGESOURCES_BIDE, _VOLSTATUS_BIDE, _MOVENAME_BEAT_UP, _MOVENAME_PRESENT, _MOVENAME_TRIPLE_KICK,
+    _ABILITYNAMES_SKILL_LINK,
 )
-from Engine.damage_calc import flail
-
-# ── Normalization ceilings for genuinely continuous fields ────────────────────
-_MAX_STAT       = 500.0
-_MAX_MOVE_POWER = 250.0
-_MAX_PRIORITY   = 7.0
-_MAX_PP         = 40.0
-_MAX_TURN       = 100.0
-
-# ── Stable game-rule constants (not feature-engineering choices) ──────────────
-_N_TYPES   = 19
-_N_STATUS  = 7
-_N_WEATHER = 5   # none, sun, rain, hail, sandstorm
-
-_VOL_BITS = (1, 2, 4, 8, 16, 32, 64, 128, 256)
-_N_VOL = len(_VOL_BITS)
-
-_AI_KNOWS_BITS = (
-    _ENEMY_AI_KNOWS_ABILITY, _ENEMY_AI_KNOWS_MOVE1, _ENEMY_AI_KNOWS_MOVE2,
-    _ENEMY_AI_KNOWS_MOVE3, _ENEMY_AI_KNOWS_MOVE4,
+from DataBase.MoveDB import PHYSICAL, SPECIAL, FIRE_WATER_ELECTRIC
+from Engine.damage_calc import (
+    calculate_damage, variable_power, matchup_types, is_scrappy, beat_up_base, TRIPLE_KICK_STEP,
 )
-_N_AI_KNOWS = len(_AI_KNOWS_BITS)
-
-_N_ITEM_CATS = 9  # 0 = empty slot, 1-8 = Potions enum values
-
-N_ABILITY_SLOTS = 12  # fixed by game rules (6v6 parties) — safe to hardcode
-
-# ── Block widths, derived from name-tuples and known constants, not measured ──
-_POKEMON_BASE_NAMES = (
-    'is_alive', 'hp_ratio', 'max_hp', 'attack', 'defense', 'spatk', 'spdef', 'speed',
-    'atk_stage', 'def_stage', 'spatk_stage', 'spdef_stage', 'spe_stage', 'acc_stage', 'eva_stage',
-    'level', 'turns', 'sleep_counter', 'badly_poison',
+from Engine.engine_helper import (
+    move_blocked, imprisoned, max_pp, ohko_fails, ability_immune, spit_up_move, resist_berry_applies,
 )
-_POKEMON_BASE_LEN = len(_POKEMON_BASE_NAMES)
-
-_MOVE_SCALAR_NAMES = (
-    'usable', 'power', 'ignores_acc', 'base_acc', 'pp_ratio', 'priority',
-    'boost_atk', 'boost_def', 'boost_spatk', 'boost_spdef', 'boost_speed',
-    'boost_acc', 'boost_ev', 'recoil', 'drain', 'sec_chance',
+from Engine.battle import MULTIHIT_PROB
+from Engine.ability_helper import (
+    effective_weather, normalized_type, weather_ball_move, levitates, magnet_risen,
 )
-_MOVE_SCALAR_LEN = len(_MOVE_SCALAR_NAMES)
-_MOVE_FEAT_LEN = _MOVE_SCALAR_LEN + 3 + _N_TYPES + _N_STATUS + _N_STATUS
+from Engine.speed import check_speed, has_tailwind
 
-_FULL_POKEMON_FEATURES = (
-    _POKEMON_BASE_LEN + _N_TYPES + _N_STATUS + _N_VOL + 4 * _MOVE_FEAT_LEN
+
+def _members(cls):
+    """An enum or bitmap class's (name, value) pairs in declaration order"""
+    return tuple((k, v) for k, v in vars(cls).items() if k.isupper() and isinstance(v, int))
+
+
+VOL_BITS = _members(VolStatus)
+VOL2_BITS = _members(VolStatus2)
+SIDE_BITS = _members(SideCondition)
+_VOL_MASKS = tuple(v for _, v in VOL_BITS)
+_VOL2_MASKS = tuple(v for _, v in VOL2_BITS)
+_SIDE_MASKS = tuple(v for _, v in SIDE_BITS)
+_AI_KNOWS_MASKS = tuple(v for _, v in _members(Enemy_AI_Knows))
+
+TYPE_NAMES = tuple(k.lower() for k, _ in _members(Types))          # values 1..N_TYPES
+STATUS_NAMES = tuple(k.lower() for k, _ in _members(Status))       # values 1..N_STATUS
+WEATHER_NAMES = tuple(k.lower() for k, _ in _members(Weather))     # values 1..N_WEATHER
+POTION_NAMES = tuple(k.lower() for k, _ in _members(Potions))      # values 1..N_POTIONS
+N_TYPES = len(TYPE_NAMES)
+N_STATUS = len(STATUS_NAMES)
+N_WEATHER = len(WEATHER_NAMES)
+N_POTIONS = len(POTION_NAMES)
+N_AI_KNOWS = len(_AI_KNOWS_MASKS)
+
+SLOTS = 12
+N_MOVES = 4
+FIXED_ROLL = 92            # middle of the 85-100 damage roll
+MAGNITUDE_AVG_POWER = 71   # Magnitude 4-10's powers weighted by their odds
+MEAN_HITS = sum(MULTIHIT_PROB) / len(MULTIHIT_PROB)  # a 2-5 move's expected hits
+PRESENT_POWERS = (40, 80, 120)  # Present's damaging rolls and their odds in tenths (battle._present_move)
+PRESENT_TENTHS = (4, 3, 1)
+
+# ── Normalization scales ──────────────────────────────────────────────────────
+_STAT = 512.0
+_POWER = 250.0
+_POWER_CAP = 2.0           # Rollout, Fury Cutter and doubled moves go past 250
+_PRIORITY = 7.0
+_STAGE = 6.0
+_BOOST = 2.0
+_TURN = 100.0
+
+
+def _onehot(prefix, names):
+    return tuple(f"{prefix}_{n}" for n in names)
+
+
+_STAGE_IDX = (
+    _POK_ATTACK_STAT_STAGE, _POK_DEFENSE_STAT_STAGE, _POK_SPECIAL_ATTACK_STAT_STAGE,
+    _POK_SPECIAL_DEFENSE_STAT_STAGE, _POK_SPEED_STAT_STAGE, _POK_ACCURACY_STAT_STAGE,
+    _POK_EVASION_STAT_STAGE,
 )
-_COARSE_POKEMON_FEATURES = (
-    _POKEMON_BASE_LEN + _N_TYPES + _N_STATUS + _N_VOL + _N_TYPES + 4 + 1
+_STAT_IDX = (_POK_ATTACK, _POK_DEFENSE, _POK_SPECIAL_ATTACK, _POK_SPECIAL_DEFENSE, _POK_SPEED)
+_BOOST_NAMES = ('atk', 'def', 'spatk', 'spdef', 'speed', 'acc', 'ev')
+_MOVE_BOOST_IDX = (
+    _MOVE_BOOST_ATK, _MOVE_BOOST_DEF, _MOVE_BOOST_SPATK, _MOVE_BOOST_SPDEF, _MOVE_BOOST_SPEED,
+    _MOVE_BOOST_ACC, _MOVE_BOOST_EV,
+)
+_SEC_BOOST_IDX = (
+    _SEC_BOOST_ATK, _SEC_BOOST_DEF, _SEC_BOOST_SPATK, _SEC_BOOST_SPDEF, _SEC_BOOST_SPEED,
+    _SEC_BOOST_ACC, _SEC_BOOST_EV,
+)
+_FLAG_NAMES = (
+    'bypass_sub', 'contact', 'defrost', 'future_move', 'gravity', 'protect', 'punch',
+    'reflectable', 'sound', 'snatch',
+)
+_FLAG_IDX = (
+    _FLAGS_BYPASS_SUB, _FLAGS_CONTACT, _FLAGS_DEFROST, _FLAGS_FUTURE_MOVE, _FLAGS_GRAVITY,
+    _FLAGS_PROTECT, _FLAGS_PUNCH, _FLAGS_REFLECTABLE, _FLAGS_SOUND, _FLAGS_SNATCH,
 )
 
-_LAST_MOVE_LEN = 5  # has_last_move, is_physical, is_special, is_status, is_fire_water_electric
-
-_FIELD_SCALAR_NAMES = (
-    'turn_ratio', 'trickroom_active', 'is_death_phase', 'my_enter_field', 'opp_enter_field'
+# ── Block names, the widths come from these ───────────────────────────────────
+MOVE_STATIC_NAMES = (
+    ('present', 'physical', 'special', 'status_move', 'power', 'accuracy', 'always_hits',
+     'crit_ratio', 'will_crit', 'ohko', 'priority', 'ignore_immunity', 'multi_hit_min',
+     'multi_hit_max', 'self_switch', 'force_switch', 'fixed_damage', 'vol_status', 'crash_damage',
+     'selfdestruct', 'sleep_usable', 'targets_self', 'side_condition', 'recoil', 'charge_turn',
+     'recharge', 'drain')
+    + _onehot('boost', _BOOST_NAMES)
+    + _onehot('inflicts', STATUS_NAMES)
+    + _onehot('flag', _FLAG_NAMES)
+    + ('sec_chance', 'sec_self', 'sec_vol_status', 'sec_chance2', 'sec_vol_status2')
+    + _onehot('sec_boost', _BOOST_NAMES)
+    + _onehot('sec_inflicts', STATUS_NAMES)
 )
-_FIELD_SCALAR_LEN = len(_FIELD_SCALAR_NAMES)
-_FIELD_FEATURES = (
-    _N_WEATHER
-    + _FIELD_SCALAR_LEN
-    + _LAST_MOVE_LEN
-    + _N_TYPES          # took-damage-last-turn type onehot
-    + _N_AI_KNOWS
-    + 4 * _N_ITEM_CATS
+MOVE_DYN_NAMES = (
+    ('pp_ratio', 'no_pp', 'blocked', 'last_used', 'eff_power')
+    + _onehot('eff_type', TYPE_NAMES)
+    + ('effectiveness', 'damage', 'ko')
 )
+MOVE_STATIC_LEN = len(MOVE_STATIC_NAMES)
+MOVE_DYN_LEN = len(MOVE_DYN_NAMES)
+MOVE_LEN = MOVE_STATIC_LEN + MOVE_DYN_LEN
 
-_MATCHUP_FEATURES = 4  # two stab-effectiveness pairs: mine→theirs, theirs→mine
-
-CONTINUOUS_SIZE = (
-    _FULL_POKEMON_FEATURES * 7      # my_active + opp_active + my_bench×5
-    + _COARSE_POKEMON_FEATURES * 5  # opp_bench×5
-    + _MATCHUP_FEATURES
-    + _FIELD_FEATURES
+POK_NAMES = (
+    ('alive', 'hp_ratio', 'max_hp', 'attack', 'defense', 'spatk', 'spdef', 'speed', 'level')
+    + _onehot('stage', _BOOST_NAMES)
+    + _onehot('status', STATUS_NAMES)
+    + ('sleep_counter', 'toxic_counter', 'confusion', 'dmg_taken', 'charging', 'recharging',
+       'locked', 'turns', 'turns_active', 'male', 'female', 'protect_count', 'trap', 'taunt',
+       'encore', 'disable', 'yawn', 'perish', 'uproar', 'consec', 'consumed_item', 'knocked_off',
+       'ab_known', 'semi_inv', 'metronome', 'sub_hp', 'choice_locked', 'embargo', 'heal_block',
+       'magnet_rise', 'rampage', 'stockpile', 'lock_on', 'has_item')
+    + _onehot('type', TYPE_NAMES)
+    + _onehot('vol', tuple(k.lower() for k, _ in VOL_BITS))
+    + _onehot('vol2', tuple(k.lower() for k, _ in VOL2_BITS))
 )
-TOTAL_SIZE = CONTINUOUS_SIZE + N_ABILITY_SLOTS
+POK_LEN_NN = len(POK_NAMES)
+
+SIDE_NAMES = (
+    _onehot('cond', tuple(k.lower() for k, _ in SIDE_BITS))
+    + ('reflect', 'light_screen', 'mist', 'safeguard', 'lucky_chant', 'tailwind', 'toxic_spikes',
+       'spikes', 'wish', 'future_turns', 'future_damage')
+)
+_LAST_MOVE_NAMES = ('has_last_move', 'is_physical', 'is_special', 'is_status', 'fire_water_electric')
+FIELD_NAMES = (
+    ('turn',)
+    + _onehot('weather', WEATHER_NAMES) + ('weather_turns',)
+    + _onehot('eff_weather', WEATHER_NAMES)
+    + ('trick_room', 'gravity', 'phase_death', 'phase_baton_pass', 'pending_opp_move',
+       'pending_flinched', 'my_enter_field', 'opp_enter_field', 'faster', 'speed_tie', 'speed_share')
+    + _onehot('my', SIDE_NAMES) + _onehot('opp', SIDE_NAMES)
+    + tuple(f"ai_item{i + 1}_{n}" for i in range(4) for n in POTION_NAMES)
+    + _onehot('my_last', _LAST_MOVE_NAMES)
+    + _onehot('took_dmg', TYPE_NAMES)
+    + _onehot('ai_knows', tuple(k.lower() for k, _ in _members(Enemy_AI_Knows)))
+)
+SIDE_LEN = len(SIDE_NAMES)
+FIELD_FEATS = len(FIELD_NAMES)
+
+POK_ID_NAMES = ('species', 'ability', 'item')
+N_POK_IDS = len(POK_ID_NAMES)
+
+MOVES_OFFSET = 0
+POKS_OFFSET = MOVES_OFFSET + SLOTS * N_MOVES * MOVE_LEN
+FIELD_OFFSET = POKS_OFFSET + SLOTS * POK_LEN_NN
+FEATS_LEN = FIELD_OFFSET + FIELD_FEATS
+MOVE_IDS_OFFSET = SLOTS * N_POK_IDS
+IDS_LEN = MOVE_IDS_OFFSET + SLOTS * N_MOVES
+
+# Same order as SIDE_NAMES' timers, relative to the side's SIDE_COND
+_SIDE_TIMERS = (
+    SIDE_REFLECT_TURNS, SIDE_LIGHT_SCREEN_TURNS, SIDE_MIST_TURNS, SIDE_SAFEGUARD_TURNS,
+    SIDE_LUCKY_CHANT_TURNS, SIDE_TAILWIND_TURNS, SIDE_TOXIC_SPIKES, SIDE_SPIKES, SIDE_WISH_TURNS,
+    SIDE_FUTURE_TURNS,
+)
+_SIDE_TIMER_SCALE = (8.0, 8.0, 5.0, 5.0, 5.0, 4.0, 2.0, 3.0, 2.0, 3.0)
+_AI_ITEM_IDX = (_FIELD_AI_ITEM1, _FIELD_AI_ITEM2, _FIELD_AI_ITEM3, _FIELD_AI_ITEM4)
 
 
-# ── Small in-place write helpers — all (out, offset, ...) -> new_offset ───────
+# ── Small writers ─────────────────────────────────────────────────────────────
 
 @njit
-def _write_status_onehot(out, offset, status):
-    if 0 <= status < _N_STATUS:
-        out[offset + status] = 1.0
-    return offset + _N_STATUS
-
-
-@njit
-def _write_vol_bits(out, offset, vol):
-    for i in range(_N_VOL):
-        out[offset + i] = 1.0 if (vol & _VOL_BITS[i]) else 0.0
-    return offset + _N_VOL
-
-
-@njit
-def _write_ai_knows(out, offset, knows):
-    for i in range(_N_AI_KNOWS):
-        out[offset + i] = 1.0 if (knows & _AI_KNOWS_BITS[i]) else 0.0
-    return offset + _N_AI_KNOWS
-
-
-@njit
-def _write_item_onehot(out, offset, item_id):
-    if 0 <= item_id < _N_ITEM_CATS:
-        out[offset + item_id] = 1.0
-    return offset + _N_ITEM_CATS
-
-
-@njit
-def _write_type_onehot(out, offset, type_id):
-    """One-hot for a single type value (a move's type, or the type that
-    hit me last turn) as opposed to a Pokémon's set of up to two."""
-    if 1 <= type_id <= _N_TYPES:
-        out[offset + type_id - 1] = 1.0
-    return offset + _N_TYPES
-
-
-@njit
-def _write_type_multihot(out, offset, type1, type2):
-    """Set membership for a Pokémon's typing (1 or 2 bits set)."""
-    if 1 <= type1 <= _N_TYPES:
-        out[offset + type1 - 1] = 1.0
-    if 1 <= type2 <= _N_TYPES:
-        out[offset + type2 - 1] = 1.0
-    return offset + _N_TYPES
+def _clip(x, hi=1.0):
+    return x if x < hi else hi
 
 
 @njit
-def _write_stab_effectiveness(out, offset, atk_type1, atk_type2, def_type1, def_type2):
-    """2 values: effectiveness of each of the attacker's own types
-    against the defender's typing, computed directly from the type
-    chart. 0.25=neutral, 0=immune, 1.0=4x."""
-    eff1, den1 = get_type_effectiveness(atk_type1, def_type1, def_type2)
-    out[offset] = (eff1 / den1) / 4.0
-    if atk_type2:
-        eff2, den2 = get_type_effectiveness(atk_type2, def_type1, def_type2)
-        out[offset + 1] = (eff2 / den2) / 4.0
-    return offset + 2
+def _onehot_value(out, c, value, n):
+    """Values 1..n get a bit, 0 or anything else leaves the block zero"""
+    if 1 <= value <= n:
+        out[c + value - 1] = 1.0
+    return c + n
 
 
 @njit
-def _write_matchup(out, offset, my_t1, my_t2, opp_t1, opp_t2):
-    offset = _write_stab_effectiveness(out, offset, my_t1, my_t2, opp_t1, opp_t2)
-    offset = _write_stab_effectiveness(out, offset, opp_t1, opp_t2, my_t1, my_t2)
-    return offset
+def _bitmap(out, c, value, masks):
+    for i in range(len(masks)):
+        if value & masks[i]:
+            out[c + i] = 1.0
+    return c + len(masks)
 
 
-@njit
-def _write_last_move(out, offset, move_id):
-    """5 features from my_last_move (0 = none yet, -1 = Struggle, >0 =
-    a real move ID). Only what trainer_ai actually branches on."""
-    if move_id == 0:
-        return offset + _LAST_MOVE_LEN
-    is_phys = move_id in PHYSICAL
-    is_spec = move_id in SPECIAL
-    out[offset]     = 1.0
-    out[offset + 1] = (is_phys)*1.0
-    out[offset + 2] = (is_spec)*1.0
-    out[offset + 3] = (not is_phys and not is_spec)*1.0
-    out[offset + 4] = (move_id in FIRE_WATER_ELECTRIC)*1.0
-    return offset + _LAST_MOVE_LEN
-
-
-# ── Per-Pokemon base block, shared by both templates ───────────────────────────
+# ── Moves ─────────────────────────────────────────────────────────────────────
 
 @njit
-def _write_pokemon_base(out, offset, pok):
-    max_hp = max(float(pok[_POK_MAX_HP]), 1.0)
-    c = offset
-    out[c] = 1.0; c += 1  # is_alive — caller only reaches this after the HP check
-    out[c] = float(pok[_POK_CURRENT_HP]) / max_hp; c += 1
-    out[c] = max_hp / _MAX_STAT; c += 1
-    out[c] = float(pok[_POK_ATTACK])          / _MAX_STAT; c += 1
-    out[c] = float(pok[_POK_DEFENSE])         / _MAX_STAT; c += 1
-    out[c] = float(pok[_POK_SPECIAL_ATTACK])  / _MAX_STAT; c += 1
-    out[c] = float(pok[_POK_SPECIAL_DEFENSE]) / _MAX_STAT; c += 1
-    out[c] = float(pok[_POK_SPEED])           / _MAX_STAT; c += 1
-    out[c] = float(pok[_POK_ATTACK_STAT_STAGE])          / 6.0; c += 1
-    out[c] = float(pok[_POK_DEFENSE_STAT_STAGE])         / 6.0; c += 1
-    out[c] = float(pok[_POK_SPECIAL_ATTACK_STAT_STAGE])  / 6.0; c += 1
-    out[c] = float(pok[_POK_SPECIAL_DEFENSE_STAT_STAGE]) / 6.0; c += 1
-    out[c] = float(pok[_POK_SPEED_STAT_STAGE])           / 6.0; c += 1
-    out[c] = float(pok[_POK_ACCURACY_STAT_STAGE])        / 6.0; c += 1
-    out[c] = float(pok[_POK_EVASION_STAT_STAGE])         / 6.0; c += 1
-    out[c] = float(pok[_POK_LEVEL]) / 100.0; c += 1
-    out[c] = float(pok[_POK_TURNS]) / 50.0; c += 1
-    out[c] = float(pok[_POK_SLEEP_COUNTER]) / 5.0; c += 1
-    out[c] = float(pok[_POK_BADLY_POISON])  / 16.0; c += 1
-    return c
-
-
-# ── One move slice ──────────────────────────────────────────────────────────────
-
-@njit
-def _write_move(out, offset, mv,pok):
-    if mv[_MOVE_ID] == 0:
-        return offset + _MOVE_FEAT_LEN   # buffer already zero, nothing to write
-
-    c = offset
-    out[c] = (mv[_MOVE_PP] > 0)*1.0; c += 1
-    if mv[_MOVE_ID] != _MOVENAME_FLAIL:
-        out[c] = float(mv[_MOVE_POWER]) / _MAX_MOVE_POWER; c += 1
-    else:
-        out[c] = float(flail(pok)) / _MAX_MOVE_POWER; c += 1
+def write_move_static(out, c, move_id):
+    """The part of a move that depends on its id alone, read from MOVE_TABLE"""
+    mv = MOVE_TABLE[move_id]
+    cat = mv[_MOVE_CATEGORY]
     acc = mv[_MOVE_ACCURACY]
-    ignores_accuracy = acc == -1
-    out[c] = (ignores_accuracy)*1.0; c += 1
-    out[c] = 0.0 if ignores_accuracy else float(acc) / 100.0; c += 1
-    out[c] = float(mv[_MOVE_PP])       / _MAX_PP; c += 1
-    out[c] = float(mv[_MOVE_PRIORITY]) / _MAX_PRIORITY; c += 1
-    out[c] = float(mv[_MOVE_BOOST_ATK])   / 2.0; c += 1
-    out[c] = float(mv[_MOVE_BOOST_DEF])   / 2.0; c += 1
-    out[c] = float(mv[_MOVE_BOOST_SPATK]) / 2.0; c += 1
-    out[c] = float(mv[_MOVE_BOOST_SPDEF]) / 2.0; c += 1
-    out[c] = float(mv[_MOVE_BOOST_SPEED]) / 2.0; c += 1
-    out[c] = float(mv[_MOVE_BOOST_ACC])   / 2.0; c += 1
-    out[c] = float(mv[_MOVE_BOOST_EV])    / 2.0; c += 1
-    out[c] = float(mv[_MOVE_RECOIL]) / 100.0; c += 1
-    out[c] = float(mv[_MOVE_DRAIN])  / 100.0; c += 1
-    out[c] = float(mv[_SEC_CHANCE])  / 100.0; c += 1
-    # c is now offset + _MOVE_SCALAR_LEN
+    out[c] = 1.0
+    out[c + 1] = cat == _MOVECATEGORY_PHYSICAL
+    out[c + 2] = cat == _MOVECATEGORY_SPECIAL
+    out[c + 3] = cat == _MOVECATEGORY_STATUS
+    out[c + 4] = _clip(mv[_MOVE_POWER] / _POWER, _POWER_CAP)
+    out[c + 5] = 0.0 if acc < 0 else acc / 100.0
+    out[c + 6] = acc < 0
+    out[c + 7] = mv[_MOVE_CRIT_RATIO] / 4.0
+    out[c + 8] = mv[_MOVE_WILL_CRIT] != 0
+    out[c + 9] = mv[_MOVE_OH_KO] != 0
+    out[c + 10] = mv[_MOVE_PRIORITY] / _PRIORITY
+    out[c + 11] = mv[_MOVE_IGNORE_IMMUNITY] != 0
+    out[c + 12] = mv[_MOVE_MULTI_HIT_MIN] / 5.0
+    out[c + 13] = mv[_MOVE_MULTI_HIT_MAX] / 5.0
+    out[c + 14] = mv[_MOVE_SELF_SWITCH] != 0
+    out[c + 15] = mv[_MOVE_FORCE_SWITCH] != 0
+    out[c + 16] = mv[_MOVE_DAMAGE] != 0
+    out[c + 17] = mv[_MOVE_VOL_STATUS] != 0
+    out[c + 18] = mv[_MOVE_HAS_CRASH_DAMAGE] != 0
+    out[c + 19] = mv[_MOVE_SELFDESTRUCT] != 0
+    out[c + 20] = mv[_MOVE_SLEEP_USABLE] != 0
+    out[c + 21] = mv[_MOVE_TARGET] in TARGET_SELF_SIDE
+    out[c + 22] = mv[_MOVE_SIDE_CONDITION] != 0
+    out[c + 23] = mv[_MOVE_RECOIL] / 100.0
+    out[c + 24] = mv[_MOVE_CHARGE_RECHARGE] > 0
+    out[c + 25] = mv[_MOVE_CHARGE_RECHARGE] < 0
+    out[c + 26] = mv[_MOVE_DRAIN] / 100.0
+    c += 27
+    for i in range(len(_MOVE_BOOST_IDX)):
+        out[c + i] = mv[_MOVE_BOOST_IDX[i]] / _BOOST
+    c += len(_MOVE_BOOST_IDX)
+    c = _onehot_value(out, c, mv[_MOVE_STATUS], N_STATUS)
+    for i in range(len(_FLAG_IDX)):
+        out[c + i] = mv[_FLAG_IDX[i]] != 0
+    c += len(_FLAG_IDX)
+    out[c] = mv[_SEC_CHANCE] / 100.0
+    out[c + 1] = mv[_SEC_TARGET] in TARGET_SELF_SIDE
+    out[c + 2] = mv[_SEC_VOL_STATUS] != 0
+    out[c + 3] = mv[_SEC_CHANCE2] / 100.0
+    out[c + 4] = mv[_SEC_VOL_STATUS2] != 0
+    c += 5
+    for i in range(len(_SEC_BOOST_IDX)):
+        out[c + i] = mv[_SEC_BOOST_IDX[i]] / _BOOST
+    c += len(_SEC_BOOST_IDX)
+    return _onehot_value(out, c, mv[_SEC_STATUS], N_STATUS)
 
-    category = mv[_MOVE_CATEGORY]
-    out[c]     = (category == _MOVECATEGORY_PHYSICAL)*1.0
-    out[c + 1] = (category == _MOVECATEGORY_SPECIAL)*1.0
-    out[c + 2] = (category == _MOVECATEGORY_STATUS)*1.0
-    c += 3
-
-    c = _write_type_onehot(out, c, mv[_MOVE_TYPE])
-    c = _write_status_onehot(out, c, mv[_MOVE_STATUS])
-    c = _write_status_onehot(out, c, mv[_SEC_STATUS])
-    return c
-
-
-# ── Full / coarse Pokémon blocks ────────────────────────────────────────────────
 
 @njit
-def _write_full_pokemon(out, offset, pok):
-    """My active, my whole bench, opponent's active. Ability is excluded
-    — it lives in the tail block instead. All-zero if fainted."""
-    if pok[_POK_CURRENT_HP] <= 0:
-        return offset + _FULL_POKEMON_FEATURES
-
-    c = _write_pokemon_base(out, offset, pok)
-    c = _write_type_multihot(out, c, pok[_POK_TYPE1], pok[_POK_TYPE2])
-    c = _write_status_onehot(out, c, pok[_POK_STATUS])
-    c = _write_vol_bits(out, c, pok[_POK_VOL_STATUS])
-    for i in range(4):
-        mv = pok[OFFSET_MOVE + i * MOVE_STRIDE : OFFSET_MOVE + (i + 1) * MOVE_STRIDE]
-        c = _write_move(out, c, mv, pok)
-    return c
+def _one_hit(att, dfn, m, weather, gravity, atk_side, def_side, power, first):
+    """One hit at the fixed roll, no crit, with power in place of the move's. A resist berry halves
+    the first hit only, since that hit eats it"""
+    if power != m[_MOVE_POWER]:
+        m = m.copy()
+        m[_MOVE_POWER] = power
+    dmg = calculate_damage(att, dfn, m, weather, False, FIXED_ROLL, def_side, gravity, atk_side)
+    if first and resist_berry_applies(att, dfn, m, dmg, gravity):
+        return max(1, dmg // 2)
+    return dmg
 
 
 @njit
-def _write_coarse_pokemon(out, offset, pok):
-    """Opponent's bench only — never something I act on directly.
-    Movesets collapse into one type-coverage set. All-zero if fainted."""
-    if pok[_POK_CURRENT_HP] <= 0:
-        return offset + _COARSE_POKEMON_FEATURES
+def _hits(att, m):
+    """Expected hits of a multi-hit move: 3 for 2-5 (5 with Skill Link), its count otherwise"""
+    lo = m[_MOVE_MULTI_HIT_MIN]
+    hi = m[_MOVE_MULTI_HIT_MAX]
+    if lo == 0:
+        return 1.0
+    if lo != hi:
+        return float(hi) if att[_POK_AB_ID] == _ABILITYNAMES_SKILL_LINK else MEAN_HITS
+    return float(lo)
 
-    c = _write_pokemon_base(out, offset, pok)
-    c = _write_type_multihot(out, c, pok[_POK_TYPE1], pok[_POK_TYPE2])
-    c = _write_status_onehot(out, c, pok[_POK_STATUS])
-    c = _write_vol_bits(out, c, pok[_POK_VOL_STATUS])
-
-    coverage_start = c
-    usable_start   = coverage_start + _N_TYPES
-    has_status_idx = usable_start + 4
-
-    has_status_move = 0.0
-    for i in range(4):
-        mv = pok[OFFSET_MOVE + i * MOVE_STRIDE : OFFSET_MOVE + (i + 1) * MOVE_STRIDE]
-        if mv[_MOVE_ID] == 0:
-            continue
-        mv_type = mv[_MOVE_TYPE]
-        if 1 <= mv_type <= _N_TYPES:
-            out[coverage_start + mv_type - 1] = 1.0
-        if mv[_MOVE_PP] > 0:
-            out[usable_start + i] = 1.0
-        if mv[_MOVE_CATEGORY] == _MOVECATEGORY_STATUS:
-            has_status_move = 1.0
-    out[has_status_idx] = has_status_move
-
-    return has_status_idx + 1
-
-
-# ── Field block ─────────────────────────────────────────────────────────────────
 
 @njit
-def _write_field(out, offset, battle_array):
-    c = offset
-    weather = battle_array[_FIELD_WEATHER]
-    if 0 <= weather < _N_WEATHER:
-        out[c + weather] = 1.0
-    c += _N_WEATHER
+def _fixed_damage(att, dfn, fixed):
+    """A move with a DAMAGE source: a fixed amount, or what it reads off the battle"""
+    if fixed > 0:
+        return float(fixed)
+    if fixed == _DAMAGESOURCES_LEVEL or fixed == _DAMAGESOURCES_PSYWAVE:
+        return float(att[_POK_LEVEL])  # Psywave's average is the level
+    if fixed == _DAMAGESOURCES_HALVE_HP:
+        return float(max(1, dfn[_POK_CURRENT_HP] // 2))
+    if fixed == _DAMAGESOURCES_ENDEAVOR:
+        return float(max(0, dfn[_POK_CURRENT_HP] - att[_POK_CURRENT_HP]))
+    if fixed == _DAMAGESOURCES_BIDE and att[_POK_VOL_STATUS] & _VOLSTATUS_BIDE:
+        return float(2 * att[_POK_DMG_TAKEN])  # what a Bide under way would release so far
+    # Counter, Mirror Coat, Metal Burst: whatever the foe hits it with first, 0 here
+    return 0.0
 
-    out[c]     = float(battle_array[_FIELD_TURN]) / _MAX_TURN
-    out[c + 1] = (battle_array[_FIELD_TRICKROOM] > 0)*1.0
-    out[c + 2] = (battle_array[_FIELD_PHASE] == _BATTLEPHASE_DEATH_END_OF_TURN)*1.0
-    out[c + 3] = (battle_array[_FIELD_MY_ENTER_FIELD]  > 0)*1.0
-    out[c + 4] = (battle_array[_FIELD_OPP_ENTER_FIELD] > 0)*1.0
-    c += _FIELD_SCALAR_LEN
 
+@njit
+def _calc_damage(att, dfn, m, weather, gravity, atk_side, def_side, party):
+    """A move through the damage calc, its hits added up"""
+    move_id = m[_MOVE_ID]
+    dmg = 0.0
+    if move_id == _MOVENAME_BEAT_UP:
+        # One hit per healthy party member, no berry (pokeplatinum BtlCmd_BeatUp)
+        for i in range(6):
+            member = party[i * POK_LEN:(i + 1) * POK_LEN]
+            if member[_POK_CURRENT_HP] > 0 and member[_POK_STATUS] == 0:
+                dmg += beat_up_base(member, dfn) * FIXED_ROLL // 100
+    elif move_id == _MOVENAME_PRESENT:
+        # The damaging rolls weighted by their odds, the heal counts 0
+        for i in range(len(PRESENT_POWERS)):
+            hit = _one_hit(att, dfn, m, weather, gravity, atk_side, def_side, PRESENT_POWERS[i], True)
+            dmg += hit * PRESENT_TENTHS[i] / 10.0
+    elif move_id == _MOVENAME_TRIPLE_KICK:
+        # Every kick lands, 10, 20 and 30 power
+        for i in range(3):
+            dmg += _one_hit(
+                att, dfn, m, weather, gravity, atk_side, def_side, TRIPLE_KICK_STEP * (i + 1), i == 0
+            )
+    else:
+        # One calc: a resist berry halves the first hit, the rest land in full
+        hit = calculate_damage(att, dfn, m, weather, False, FIXED_ROLL, def_side, gravity, atk_side)
+        first = max(1, hit // 2) if resist_berry_applies(att, dfn, m, hit, gravity) else hit
+        dmg = first + (_hits(att, m) - 1.0) * hit
+    return dmg
+
+
+@njit
+def _estimate_move(att, dfn, mv, weather, gravity, atk_side, def_side, party):
+    """(type, base power, effectiveness in quarters, expected damage) of att's move into dfn, at a
+    fixed roll and no crit. Draws no RNG and writes nothing. party is att's side (6 Pokemon), for
+    Beat Up"""
+    m = spit_up_move(weather_ball_move(mv, weather), att)
+    if m[_MOVE_ID] == _MOVENAME_MAGNITUDE:
+        # Earthquake's id keeps the doubling against Dig without Magnitude's power roll
+        m = m.copy()
+        m[_MOVE_ID] = _MOVENAME_EARTHQUAKE
+        m[_MOVE_POWER] = MAGNITUDE_AVG_POWER
+    m_type = normalized_type(att, m)
+    if m[_MOVE_CATEGORY] == _MOVECATEGORY_STATUS:
+        return m_type, 0, 0, 0.0
+    t1, t2 = matchup_types(m_type, dfn, gravity, is_scrappy(att))
+    eff, den = get_type_effectiveness(m_type, t1, t2)
+    quarters = eff * 4 // den
+    power = variable_power(att, dfn, m, weather, atk_side, def_side)
+    immune = (
+        (quarters == 0 and not m[_MOVE_IGNORE_IMMUNITY])
+        or (m_type == _TYPES_GROUND and (levitates(dfn, att, gravity) or magnet_risen(dfn)))
+        or ability_immune(m, att, dfn, gravity) != 0
+    )
+    if immune or m[_FLAGS_FUTURE_MOVE]:
+        return m_type, power, quarters, 0.0
+    if m[_MOVE_OH_KO]:
+        return m_type, power, quarters, 0.0 if ohko_fails(att, dfn) else float(dfn[_POK_CURRENT_HP])
+    if m[_MOVE_DAMAGE]:
+        return m_type, power, quarters, _fixed_damage(att, dfn, m[_MOVE_DAMAGE])
+    return m_type, power, quarters, _calc_damage(att, dfn, m, weather, gravity, atk_side, def_side, party)
+
+
+@njit
+def _write_move_dyn(out, c, pok, slot, foe, weather, gravity, atk_side, def_side, party):
+    """PP, whether it can be picked, its type and power now, and its matchup against the foe's
+    active (zeros when that one has fainted)"""
+    mv = pok[OFFSET_MOVE + slot * MOVE_STRIDE:OFFSET_MOVE + (slot + 1) * MOVE_STRIDE]
+    move_id = mv[_MOVE_ID]
+    pp = mv[_MOVE_PP]
+    top = max_pp(pok, slot)
+    out[c] = _clip(pp / top) if top > 0 else 0.0
+    out[c + 1] = pp <= 0
+    out[c + 2] = pp <= 0 or move_blocked(pok, slot, gravity) or imprisoned(foe, move_id)
+    out[c + 3] = move_id == pok[_POK_LAST_MOVE_ID]
+    m_type, power, quarters, dmg = _estimate_move(pok, foe, mv, weather, gravity, atk_side, def_side, party)
+    out[c + 4] = _clip(power / _POWER, _POWER_CAP)
+    c = _onehot_value(out, c + 5, m_type, N_TYPES)
+    foe_hp = foe[_POK_CURRENT_HP]
+    if foe_hp > 0 and mv[_MOVE_CATEGORY] != _MOVECATEGORY_STATUS:
+        out[c] = quarters / 16.0
+        out[c + 1] = _clip(dmg / foe_hp)
+        out[c + 2] = dmg >= foe_hp
+    return c + 3
+
+
+# ── Pokemon ───────────────────────────────────────────────────────────────────
+
+@njit
+def _write_counters(out, c, pok, max_hp):
+    """Status counters, timers, locks and item flags"""
+    out[c] = pok[_POK_SLEEP_COUNTER] / 4.0
+    out[c + 1] = _clip(pok[_POK_BADLY_POISON] / 15.0)
+    out[c + 2] = pok[_POK_CONFUSION_COUNTER] / 5.0
+    out[c + 3] = _clip(pok[_POK_DMG_TAKEN] / max_hp)
+    out[c + 4] = pok[_POK_CHARGE_RECHARGE] > 0
+    out[c + 5] = pok[_POK_CHARGE_RECHARGE] < 0
+    out[c + 6] = pok[_POK_LOCKED_MOVE] != -1
+    out[c + 7] = _clip(pok[_POK_TURNS] / 10.0)
+    out[c + 8] = _clip(pok[_POK_TURNS_ACTIVE] / 10.0)
+    out[c + 9] = pok[_POK_GENDER] == _GENDER_MALE
+    out[c + 10] = pok[_POK_GENDER] == _GENDER_FEMALE
+    out[c + 11] = _clip(pok[_POK_PROTECT_COUNT] / 3.0)
+    out[c + 12] = _clip(pok[_POK_TRAP_TURNS] / 6.0)
+    out[c + 13] = _clip(pok[_POK_TAUNT_TURNS] / 5.0)
+    out[c + 14] = _clip((pok[_POK_ENCORE_TURNS] // 4) / 8.0)
+    out[c + 15] = _clip((pok[_POK_DISABLE_TURNS] // 4) / 7.0)
+    out[c + 16] = _clip(pok[_POK_YAWN_TURNS] / 2.0)
+    out[c + 17] = _clip(pok[_POK_PERISH_TURNS] / 3.0)
+    out[c + 18] = _clip(pok[_POK_UPROAR_TURNS] / 5.0)
+    out[c + 19] = _clip(pok[_POK_CONSEC_COUNT] / 5.0)
+    out[c + 20] = pok[_POK_CONSUMED_ITEM] != 0
+    out[c + 21] = pok[_POK_ITEM_KNOCKED_OFF] != 0
+    out[c + 22] = pok[_POK_AB_KNOWN] != 0
+    out[c + 23] = pok[_POK_SEMI_INV_MOVE] != 0
+    out[c + 24] = _clip(pok[_POK_METRONOME_COUNT] / 10.0)
+    out[c + 25] = _clip(pok[_POK_SUB_HP] / max_hp)
+    out[c + 26] = pok[_POK_CHOICE_LOCK] != 0
+    out[c + 27] = _clip(pok[_POK_EMBARGO_TURNS] / 5.0)
+    out[c + 28] = _clip(pok[_POK_HEAL_BLOCK_TURNS] / 5.0)
+    out[c + 29] = _clip(pok[_POK_MAGNET_RISE_TURNS] / 5.0)
+    out[c + 30] = _clip(pok[_POK_RAMPAGE_TURNS] / 3.0)
+    out[c + 31] = _clip(pok[_POK_STOCKPILE] / 3.0)
+    out[c + 32] = _clip(pok[_POK_LOCK_ON_TURNS] / 2.0)
+    out[c + 33] = pok[_ITEM_ID] != 0
+    return c + 34
+
+
+@njit
+def _write_pokemon(out, c, pok):
+    max_hp = max(pok[_POK_MAX_HP], 1)
+    out[c] = 1.0
+    out[c + 1] = pok[_POK_CURRENT_HP] / max_hp
+    out[c + 2] = max_hp / _STAT
+    for i in range(len(_STAT_IDX)):
+        out[c + 3 + i] = pok[_STAT_IDX[i]] / _STAT
+    out[c + 8] = pok[_POK_LEVEL] / 100.0
+    c += 9
+    for i in range(len(_STAGE_IDX)):
+        out[c + i] = pok[_STAGE_IDX[i]] / _STAGE
+    c += len(_STAGE_IDX)
+    c = _onehot_value(out, c, pok[_POK_STATUS], N_STATUS)
+    c = _write_counters(out, c, pok, max_hp)
+    t1 = pok[_POK_TYPE1]
+    t2 = pok[_POK_TYPE2]
+    if 1 <= t1 <= N_TYPES:
+        out[c + t1 - 1] = 1.0
+    if 1 <= t2 <= N_TYPES:
+        out[c + t2 - 1] = 1.0
+    c += N_TYPES
+    c = _bitmap(out, c, pok[_POK_VOL_STATUS], _VOL_MASKS)
+    return _bitmap(out, c, pok[_POK_VOL_STATUS2], _VOL2_MASKS)
+
+
+# ── Field ─────────────────────────────────────────────────────────────────────
+
+@njit
+def _write_side(out, c, battle_array, side_idx, active):
+    cond = battle_array[side_idx]
+    c = _bitmap(out, c, cond, _SIDE_MASKS)
+    for i in range(len(_SIDE_TIMERS)):
+        out[c + i] = _clip(battle_array[side_idx + _SIDE_TIMERS[i]] / _SIDE_TIMER_SCALE[i])
+    c += len(_SIDE_TIMERS)
+    future = battle_array[side_idx + SIDE_FUTURE_DAMAGE]
+    out[c] = _clip(future / max(active[_POK_MAX_HP], 1))
+    return c + 1
+
+
+@njit
+def _write_last_move(out, c, move_id):
+    """my_last_move: 0 none yet, -1 Struggle, >0 a move id. What the trainer AI branches on"""
+    if move_id != 0:
+        is_phys = move_id in PHYSICAL
+        is_spec = move_id in SPECIAL
+        out[c] = 1.0
+        out[c + 1] = is_phys
+        out[c + 2] = is_spec
+        out[c + 3] = not is_phys and not is_spec
+        out[c + 4] = move_id in FIRE_WATER_ELECTRIC
+    return c + len(_LAST_MOVE_NAMES)
+
+
+@njit
+def _write_field(out, c, battle_array, my_act, opp_act, weather):
+    out[c] = _clip(battle_array[_FIELD_TURN] / _TURN)
+    c = _onehot_value(out, c + 1, battle_array[_FIELD_WEATHER], N_WEATHER)
+    out[c] = _clip(battle_array[_FIELD_WEATHER_DURATION] / 8.0)
+    c = _onehot_value(out, c + 1, weather, N_WEATHER)
+    phase = battle_array[_FIELD_PHASE]
+    pending = battle_array[_FIELD_PENDING_OPP_MOVE]
+    out[c] = _clip(battle_array[_FIELD_TRICKROOM] / 5.0)
+    out[c + 1] = _clip(battle_array[_FIELD_GRAVITY_TURNS] / 5.0)
+    out[c + 2] = phase == _BATTLEPHASE_DEATH_END_OF_TURN
+    out[c + 3] = phase == _BATTLEPHASE_BATON_PASS
+    out[c + 4] = pending != 0
+    out[c + 5] = pending >= 16
+    out[c + 6] = battle_array[_FIELD_MY_ENTER_FIELD] != 0
+    out[c + 7] = battle_array[_FIELD_OPP_ENTER_FIELD] != 0
+    if my_act[_POK_CURRENT_HP] > 0 and opp_act[_POK_CURRENT_HP] > 0:
+        my_spe, opp_spe = check_speed(
+            my_act, opp_act, weather,
+            has_tailwind(battle_array[_FIELD_MY_SIDE_COND]), has_tailwind(battle_array[_FIELD_OPP_SIDE_COND])
+        )
+        trick_room = battle_array[_FIELD_TRICKROOM] > 0
+        out[c + 8] = my_spe < opp_spe if trick_room else my_spe > opp_spe
+        out[c + 9] = my_spe == opp_spe
+        out[c + 10] = my_spe / max(my_spe + opp_spe, 1)
+    c += 11
+    c = _write_side(out, c, battle_array, _FIELD_MY_SIDE_COND, my_act)
+    c = _write_side(out, c, battle_array, _FIELD_OPP_SIDE_COND, opp_act)
+    for i in range(len(_AI_ITEM_IDX)):
+        c = _onehot_value(out, c, battle_array[_AI_ITEM_IDX[i]], N_POTIONS)
     c = _write_last_move(out, c, battle_array[_FIELD_MY_LAST_MOVE])
-    c = _write_type_onehot(out, c, battle_array[_FIELD_AI_TOOK_DMG_LAST_TURN])
-    c = _write_ai_knows(out, c, battle_array[_FIELD_AI_KNOWS])
-    c = _write_item_onehot(out, c, battle_array[_FIELD_AI_ITEM1])
-    c = _write_item_onehot(out, c, battle_array[_FIELD_AI_ITEM2])
-    c = _write_item_onehot(out, c, battle_array[_FIELD_AI_ITEM3])
-    c = _write_item_onehot(out, c, battle_array[_FIELD_AI_ITEM4])
-    return c
+    c = _onehot_value(out, c, battle_array[_FIELD_AI_TOOK_DMG_LAST_TURN], N_TYPES)
+    return _bitmap(out, c, battle_array[_FIELD_AI_KNOWS], _AI_KNOWS_MASKS)
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
 @njit
-def to_nn_input(battle_array):
-    """battle_array -> single float32 array of length TOTAL_SIZE.
-    See module docstring for layout. Use split_features() to recover
-    the continuous block and the int64 ability IDs separately."""
-    out = np.zeros(TOTAL_SIZE, dtype=np.float32)
+def fill_slot_map(battle_array, slot_map):
+    """Active first, then the bench by party slot, mine then the foe's; -1 for an empty slot"""
+    for side in range(2):
+        active = battle_array[_FIELD_MY_POK] if side == 0 else battle_array[_FIELD_OPP_POK]
+        k = side * 6
+        slot_map[k] = side * 6 + active
+        k += 1
+        for i in range(6):
+            if i != active:
+                slot_map[k] = side * 6 + i
+                k += 1
+        for j in range(side * 6, side * 6 + 6):
+            if battle_array[slot_map[j] * POK_LEN + _POK_ID] == 0:
+                slot_map[j] = -1
 
-    my_idx  = battle_array[_FIELD_MY_POK]
-    opp_idx = battle_array[_FIELD_OPP_POK]
 
-    my_active  = battle_array[my_idx * POK_LEN : (my_idx + 1) * POK_LEN]
-    opp_active = battle_array[(opp_idx + 6) * POK_LEN : (opp_idx + 7) * POK_LEN]
+@njit
+def encode(battle_array, feats, ids, slot_map):
+    """Fills feats (FEATS_LEN float32), ids (IDS_LEN int32) and slot_map (SLOTS int32).
+    Reads battle_array only and draws no RNG"""
+    feats[:] = 0.0
+    ids[:] = 0
+    fill_slot_map(battle_array, slot_map)
+    weather = effective_weather(battle_array)
+    gravity = battle_array[_FIELD_GRAVITY_TURNS] > 0
+    my_side = battle_array[_FIELD_MY_SIDE_COND]
+    opp_side = battle_array[_FIELD_OPP_SIDE_COND]
+    my_base = battle_array[_FIELD_MY_POK] * POK_LEN
+    opp_base = (battle_array[_FIELD_OPP_POK] + 6) * POK_LEN
+    my_act = battle_array[my_base:my_base + POK_LEN]
+    opp_act = battle_array[opp_base:opp_base + POK_LEN]
 
-    c = 0
-    c = _write_full_pokemon(out, c, my_active)
-    c = _write_full_pokemon(out, c, opp_active)
-
-    ability_offset = CONTINUOUS_SIZE
-    out[ability_offset]     = float(my_active[_POK_AB_ID])
-    out[ability_offset + 6] = float(opp_active[_POK_AB_ID])
-
-    bench_slot = 1
-    for i in range(6):
-        if i == my_idx:
+    for s in range(SLOTS):
+        p = slot_map[s]
+        if p < 0:
             continue
-        pok = battle_array[i * POK_LEN : (i + 1) * POK_LEN]
-        c = _write_full_pokemon(out, c, pok)
-        out[ability_offset + bench_slot] = float(pok[_POK_AB_ID])
-        bench_slot += 1
-
-    opp_bench_slot = 7
-    for i in range(6):
-        if i == opp_idx:
+        pok = battle_array[p * POK_LEN:(p + 1) * POK_LEN]
+        if pok[_POK_CURRENT_HP] <= 0:
             continue
-        pok = battle_array[(i + 6) * POK_LEN : (i + 7) * POK_LEN]
-        c = _write_coarse_pokemon(out, c, pok)
-        out[ability_offset + opp_bench_slot] = float(pok[_POK_AB_ID])
-        opp_bench_slot += 1
+        mine = s < 6
+        foe = opp_act if mine else my_act
+        atk_side = my_side if mine else opp_side
+        def_side = opp_side if mine else my_side
+        party = battle_array[0:6 * POK_LEN] if mine else battle_array[6 * POK_LEN:12 * POK_LEN]
+        _write_pokemon(feats, POKS_OFFSET + s * POK_LEN_NN, pok)
+        ids[s * N_POK_IDS] = pok[_POK_ID]
+        ids[s * N_POK_IDS + 1] = pok[_POK_AB_ID]
+        ids[s * N_POK_IDS + 2] = pok[_ITEM_ID]
+        for m in range(N_MOVES):
+            move_id = pok[OFFSET_MOVE + m * MOVE_STRIDE + _MOVE_ID]
+            if move_id == 0:
+                continue
+            ids[MOVE_IDS_OFFSET + s * N_MOVES + m] = move_id
+            c = MOVES_OFFSET + (s * N_MOVES + m) * MOVE_LEN
+            c = write_move_static(feats, c, move_id)
+            _write_move_dyn(feats, c, pok, m, foe, weather, gravity, atk_side, def_side, party)
 
-    c = _write_matchup(
-        out, c,
-        my_active[_POK_TYPE1], my_active[_POK_TYPE2],
-        opp_active[_POK_TYPE1], opp_active[_POK_TYPE2],
+    _write_field(feats, FIELD_OFFSET, battle_array, my_act, opp_act, weather)
+
+
+def new_buffers():
+    """(feats, ids, slot_map) sized for encode"""
+    return (
+        np.zeros(FEATS_LEN, dtype=np.float32), np.zeros(IDS_LEN, dtype=np.int32),
+        np.zeros(SLOTS, dtype=np.int32),
     )
-    c = _write_field(out, c, battle_array)
-    assert c == CONTINUOUS_SIZE  #Check to see if i added or removed properly
-    return out
 
 
-def split_features(combined: np.ndarray):
-    """Split the combined array into what a model actually consumes:
-    the continuous float block, and the ability IDs cast back from
-    their lossless float32 storage to int64 for an embedding lookup.
-    Plain Python — a training/inference convenience, never on a hot path."""
-    continuous  = combined[:CONTINUOUS_SIZE]
-    ability_ids = combined[CONTINUOUS_SIZE:].astype(np.int64)
-    return continuous, ability_ids
-
-
-# ── Import-time consistency check ──────────────────────────────────────────────
-# No longer needed to derive any size (those are all pre-declared above via
-# plain arithmetic) — this just confirms the incremental writes inside each
-# function actually add up to the width that function claims, catching drift
-# immediately and loudly instead of producing a silently wrong-shaped array.
-# As a side effect this also triggers compilation once at import time rather
-# than on the first real call later.
-
-_dummy_battle = np.zeros(Field.AI_KNOWS + 1, dtype=np.int32)
-for _slot in range(12):
-    _base = _slot * POK_LEN
-    _dummy_battle[_base + _POK_CURRENT_HP] = 1
-    _dummy_battle[_base + _POK_MAX_HP] = 1
-    for _m in range(4):
-        _mv = _base + OFFSET_MOVE + _m * MOVE_STRIDE
-        _dummy_battle[_mv + _MOVE_ID] = 1
-        _dummy_battle[_mv + _MOVE_PP] = 1
-_dummy_battle[_FIELD_MY_LAST_MOVE] = 1
-_result = to_nn_input(_dummy_battle)
-assert len(_result) == TOTAL_SIZE, (
-    f"to_nn_input produced {len(_result)} values, expected {TOTAL_SIZE} — "
-    "an incremental offset somewhere doesn't match its declared width constant"
-)
+@njit
+def to_nn_input(battle_array):
+    """encode with its own buffers, for benchmarks and tests: returns feats only"""
+    feats = np.zeros(FEATS_LEN, dtype=np.float32)
+    ids = np.zeros(IDS_LEN, dtype=np.int32)
+    slot_map = np.zeros(SLOTS, dtype=np.int32)
+    encode(battle_array, feats, ids, slot_map)
+    return feats

@@ -1166,20 +1166,20 @@ def custap(pok):
 
 
 @njit
-def resist_berry(attacker, defender, move, damage, gravity=False):
+def resist_berry_applies(attacker, defender, move, damage, gravity=False):
     """
-    A resist berry halves a super effective hit of its type and Chilan any Normal hit, then it's
-    eaten. Showdown onSourceModifyDamage, a final modifier that leaves at least 1
+    The defender's resist berry would halve this hit: a super effective hit of its type, or any
+    Normal hit for Chilan. Reads only, resist_berry eats it
     """
     effect = defender[_ITEM_HOLD_EFFECT]
     if damage <= 0 or (effect != _HOLDEFFECT_WEAKEN_SE and effect != _HOLDEFFECT_WEAKEN_NORMAL):
-        return damage
+        return False
     # Not on a hit its Substitute takes (Showdown gen4 resist berries)
     if has_substitute(defender):
-        return damage
+        return False
     m_type = normalized_type(attacker, move)
     if m_type != defender[_ITEM_EFFECT_TYPE]:
-        return damage
+        return False
     if effect == _HOLDEFFECT_WEAKEN_SE:
         def_type1, def_type2 = matchup_types(m_type, defender, gravity, is_scrappy(attacker))
         effectiveness, _ = get_type_effectiveness(m_type, def_type1, 0)
@@ -1187,7 +1187,18 @@ def resist_berry(attacker, defender, move, damage, gravity=False):
         if def_type2:
             effectiveness2, _ = get_type_effectiveness(m_type, def_type2, 0)
         if effectiveness * effectiveness2 <= 4:
-            return damage
+            return False
+    return True
+
+
+@njit
+def resist_berry(attacker, defender, move, damage, gravity=False):
+    """
+    A resist berry halves a super effective hit of its type and Chilan any Normal hit, then it's
+    eaten. Showdown onSourceModifyDamage, a final modifier that leaves at least 1
+    """
+    if not resist_berry_applies(attacker, defender, move, damage, gravity):
+        return damage
     defender[_POK_CONSUMED_ITEM] = defender[_ITEM_ID]
     clear_item(defender)
     return max(1, damage // 2)

@@ -1,0 +1,40 @@
+{
+ "stamp": "2026-11-15_1540",
+ "budget": "default",
+ "sections": [
+  "network"
+ ],
+ "machine": {
+  "cpu": "AMD Ryzen 7 7800X3D 8-Core Processor",
+  "cores / threads": "8 / 16",
+  "llvm target": "znver4",
+  "ram": "31.2 GB, 16.5 GB free",
+  "gpu": "NVIDIA GeForce RTX 5070 Ti, 610.88, 16303 MiB, 2574 MiB",
+  "disk free": "955 GB",
+  "python": "3.15.2",
+  "packages": "numba 0.68.1, llvmlite 0.50.0, numpy 2.5.4, torch 2.15.0+cu132",
+  "power plan": "Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)",
+  "commit": "3bb04d8 with uncommitted changes",
+  "background load at start": "11%"
+ },
+ "metrics": {
+  "network/dense_plain_us": 6.648024999958579,
+  "network/dense_fastmath_us": 0.5740059999970981,
+  "network/dense_offset_us": 11.986785999979475,
+  "network/flat_mlp_us": 109.84871499995279,
+  "network/shell_encode_us": 12.710601999988285,
+  "network/twenty_calcs_us": 1.8551130000014382,
+  "network/call_array_us": 0.09373550000418618,
+  "network/call_tuple12_us": 0.8183569999982865,
+  "network/size 32/64/128/full_us": 22.045969999999215,
+  "network/size 32/64/128/cached_us": 10.259080000105314,
+  "network/size 48/96/192/full_us": 35.467330000028596,
+  "network/size 48/96/192/cached_us": 17.747919999965234,
+  "network/size 64/128/256/full_us": 49.2820199999187,
+  "network/size 64/128/256/cached_us": 26.227450000078534,
+  "network/size 96/192/384/full_us": 83.7328999999348,
+  "network/size 96/192/384/cached_us": 48.66310000033991,
+  "network/size 128/256/512/full_us": 122.71449999995336,
+  "network/size 128/256/512/cached_us": 76.92643333333157
+ }
+}

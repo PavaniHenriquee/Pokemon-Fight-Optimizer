@@ -1,4 +1,4 @@
-"""What the training data costs: shard size and speed on real states, encoding with the shell, and
+"""What the training data costs: shard size and speed on real states, encoding with Step 3's encoder, and
 Step 5's bring-up rate (rollout-play states labelled by 16 of today's rollouts each)."""
 import multiprocessing as mp
 import os
@@ -91,7 +91,7 @@ def _encode(report, states):
         to_nn_input(states[i])
     per_state = (pc() - start) / count
     report.metric("data/shell_encode_us", per_state * 1e6)
-    report.text(f"Shell encode on real states, from Python: {per_state * 1e6:.2f} µs "
+    report.text(f"Encode on real states, from Python: {per_state * 1e6:.2f} µs "
                 f"({1 / per_state:,.0f} states/s per core).")
 
 

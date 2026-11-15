@@ -21,7 +21,7 @@ Plan approved 2026-11-05. Revised 2026-11-14: the engine now runs the whole game
 | 1a   | Values for `best_action`                          | [x]    |
 | 1b   | Move `_select_expand`'s hot parts into njit       | [x]    |
 | 2    | Scenario sampler, arena, whole-game baseline      | [x]    |
-| 3    | State encoder (replaces the shell), coverage test | [ ]    |
+| 3    | State encoder (replaces the shell), coverage test | [x]    |
 | 4    | njit inference and weights file                   | [ ]    |
 | 5    | Data generation                                   | [ ]    |
 | 6    | Training, offline check (Gate 1)                  | [ ]    |
@@ -65,7 +65,7 @@ Steps 2 to 4 are built for the whole game from the start. Only the data, the tra
 - **State:** 4788 `int32` (12 Pokemon of 395, then 48 field slots). A Pokemon is 88 base slots, 3 ability slots, 4 moves of 73 and 12 item slots. Levels and exp change mid-battle (`Engine/experience.py`), and there are three phases, Baton Pass included.
 - **Search:** `c` 0.3, `ROOT_C` 1.2, no risk term (Step 1a). The app has no iteration budget: it runs until 30,000 visits on a finished path, Stop or the memory reserve (`docs/ENGINE_NOTES.md`, Search details).
 - **Speed:** the four early test fights run 19-34% fewer iterations/s than in the 2026-11-05 tables, and a rollout there now costs 31-95 µs (2.5 µs in Dallas). Step 2 timed every split: 31-44 µs per iteration and 6-15 searched decisions per battle throughout (`docs/NN_MEASUREMENTS.md`).
-- **Shell:** `NeuralNetwork/models.py` still imports and compiles, and `benchmarks/` uses it. It reads a small part of today's state.
+- **Encoder:** `NeuralNetwork/models.py` encodes the whole state (Step 3): 6,264 floats and 84 ids, 5.6-9.0 µs per state.
 - **Data the plan used to fetch from the sheet is in the repo:** `EncounterDB.json` (83 locations in story order, evolution lines and methods), `ItemLocationDB.json` (218 item and 100 TM pickups by location), and `UserData/box.json` filled from a save import.
 - **Added in Step 2:** `NeuralNetwork/data/availability.json` (which locations, methods and items each split reaches) and PkDB's `tms` (RP TM/HM compatibilities from the DEX tab).
 
@@ -81,7 +81,7 @@ The current list. The reasoning and numbers behind the 2026-11-05/06 ones are in
 - **(your call, 2026-11-14) The 2026-11-05/06 tables are kept as the early-game baseline.** Step 2 measures the whole-game one. Don't re-run the long benchmark on the four old fights to refresh them.
 - **The value head outputs 7 classes:** loss, or win with 0-5 more deaths. `value`, `win` and `dead` are computed at run time from the classes with `evaluate_terminal`'s formula, so changing its numbers needs no retraining. Classes that can't happen given who is alive are masked. `_backprop` takes that value, with `wins` and `dead` as fractions. Look at this again at Step 6: a value per Pokemon (`KNOWN_GAPS.md`) would change what the classes have to say.
 - **Inference is hand-written njit, no torch or ONNX at run time.** Weights are one flat `float32` array passed as an argument, never a module global (Numba freezes globals and its cache doesn't see them). Kernels need `@njit(fastmath=True)` and must slice before the inner loop (`row = w[a:b]`, then `row[j]`): an index with an unknown offset is 17x slower.
-- **Shared encoders (DeepSets style).** Move features go through a move encoder and are pooled per Pokemon. Pokemon features plus that pool go through a Pokemon encoder. My active, foe active, both bench means and the field go through 2 hidden layers to the 7 classes. Bench order means nothing. The 64k candidate (move 56→32, Pokemon 104→64, 296→128→128→7) was sized on the early game: Step 3 derives the input widths again and Step 6 picks the width.
+- **Shared encoders (DeepSets style).** Move features go through a move encoder and are pooled per Pokemon. Pokemon features plus that pool go through a Pokemon encoder. My active, foe active, both bench means and the field go through 2 hidden layers to the 7 classes. Bench order means nothing. The 64k candidate (move 56→32, Pokemon 104→64, 296→128→128→7) was sized on the early game: Step 3 derived the input widths again (move 95, Pokemon 131, field 132) and Step 6 picks the width.
 - **The encoder gets engine-computed matchups:** damage as % of HP both ways, with the helpers `rollout_pref` uses and a fixed roll, so encoding draws no RNG.
 - **Move, ability and item ids become embeddings through a name vocabulary stored in the weights file,** remapped at load, so alphabetical id shifts don't break a model.
 - **A coverage table stops the rot.** Every `Pok`, `Move`, `Flags`, `Sec`, `Item` and `Field` name and every `VolStatus`, `VolStatus2` and `SideCondition` bit is listed as encoded or deliberately ignored, and a test fails on an unlisted name.
@@ -113,18 +113,16 @@ What later steps must know:
 - **(your call, 2026-11-15) Nearly decided means 32 rollouts win 90% or more** (`arena.nearly_decided`): search won all 93 of those. They're dropped from the bench set (redrawn by `python -m NeuralNetwork.make_bench_set`) and Step 5 drops them too. A 0 stays, search still wins 13-21% there.
 - Open: the Stage B bench set's size and boss weighting. Cost doesn't limit it (3,900-8,200 battles an hour at 0.5 s, before the filter).
 
-### Step 3: state encoder
+### Step 3: done (2026-11-15)
 
-Rewrites the contents of `NeuralNetwork/models.py` against today's layout. Only `benchmarks/` imports it. Keeps its `_write_*(out, offset, ...)` pattern and widths derived from name tuples (CLAUDE.md rule). `split_features` and the import-time dummy compile go away, and that check moves to a test.
+`NeuralNetwork/models.py`: `encode(battle_array, feats, ids, slot_map)` fills caller buffers (`new_buffers()`), no allocation, no RNG, array untouched. `feats` is `MOVES [12][4][95]` (68 static + 27 dynamic), `POKS [12][131]`, `FIELD [132]`, 6,264 floats; `ids` holds species, ability, item per slot and the 48 move ids. `NeuralNetwork/coverage.py` lists every slot and bit, `tests/test_nn_features.py` holds it to that. 5.6-9.0 µs per encode under JIT (`docs/NN_MEASUREMENTS.md`).
 
-- Per move: static part (type, category, power, accuracy, priority, crit, multi-hit, effects, flags that change outcomes) and dynamic part (PP, `move_blocked`, matchup damage, KO flag, effectiveness).
-- Per Pokemon: HP, stats, level, stages, status, both volatile bitmaps, timers and locks, types, ability and item ids, the item block (consumed, knocked off, Embargo), what the AI knows.
-- Field: weather and turns, effective weather, Gravity, Trick Room, both sides' conditions with their timers and layers, terrain, phase including Baton Pass, pending opp move, AI items, the AI's last-turn facts.
-- Order: actives first, then bench by party slot, zeros for empty or fainted. Keep the slot map for the policy head later.
+What later steps must know:
 
-Tests in `tests/test_nn_features.py`: coverage table complete, widths match, array not mutated, no RNG consumed. Add a line to the move checklist in `docs/ENGINE_NOTES.md`. Budget: 10 µs or less per encode under JIT. That was set on a smaller state, so if it can't be met, write the measured number and what it costs against a rollout.
-
-Done when: `pytest` and `pytest -m jit` pass, with `test_jit_smoke.py`'s `SOURCE_DIRS` extended.
+- The static move block is read from `MOVE_TABLE` by id (`write_move_static`), so Step 4 can compute it once per id. Hidden Power's type and every variable power are in the dynamic block.
+- Offsets: `MOVES_OFFSET`, `POKS_OFFSET`, `FIELD_OFFSET`, `MOVE_IDS_OFFSET`. Slots are my active, my bench by party slot, foe active, foe bench; `slot_map` gives the battle_array Pokemon (0-11) per slot.
+- Matchup damage is an expected value: resist berries on the first hit, multi-hit by expected hits, Triple Kick, Present, Beat Up and Bide included. Counter, Mirror Coat and Metal Burst count 0 (`KNOWN_GAPS.md`).
+- At these widths the 32/64/128 candidate is 81k parameters and 22 µs full, 10.3 µs with the move part cached (`docs/NN_MEASUREMENTS.md`). Step 4's 30 µs per leaf needs the cached move part.
 
 ### Step 4: inference and weights file
 

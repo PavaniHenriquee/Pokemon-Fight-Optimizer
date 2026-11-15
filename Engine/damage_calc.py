@@ -466,14 +466,21 @@ def crit_multiplier(attacker):
 
 
 @njit
+def beat_up_base(member, defender):
+    """One Beat Up hit before the crit and the roll: the member's base Attack and level against the
+    target's base Defense, power 10"""
+    return (
+        POKEMON_BASE_ATK[member[_POK_ID]] * BEAT_UP_POWER * (member[_POK_LEVEL] * 2 // 5 + 2)
+        // POKEMON_BASE_DEF[defender[_POK_ID]] // 50 + 2
+    )
+
+
+@njit
 def beat_up_damage(attacker, member, defender, crit):
     """One Beat Up hit from a party member: its base Attack and level against the target's base
     Defense, power 10, then the crit and the roll. Typeless, no stage, item, ability, weather or
     screen (pokeplatinum BtlCmd_BeatUp)"""
-    damage = (
-        POKEMON_BASE_ATK[member[_POK_ID]] * BEAT_UP_POWER * (member[_POK_LEVEL] * 2 // 5 + 2)
-        // POKEMON_BASE_DEF[defender[_POK_ID]] // 50 + 2
-    )
+    damage = beat_up_base(member, defender)
     if crit:
         damage *= crit_multiplier(attacker)
     return damage * MULTIPLIERS[random.getrandbits(4)] // 100

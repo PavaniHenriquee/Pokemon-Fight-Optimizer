@@ -156,6 +156,37 @@ Data on disk: a state is 4282 `int32`, 16.7 KB raw. `np.savez_compressed` gives 
 
 **The shell's drift.** It reads 23 of 54 Pokemon slots, 19 of 72 move slots, 0 of 12 item slots, 15 of 34 field slots and 9 of 31 `VolStatus` bits. It has no `VolStatus2`, side conditions, Gravity, locks or timers, and no Baton Pass phase. It still imports and compiles.
 
+## Step 3, encoder cost (2026-11-15)
+
+One `encode` into preallocated buffers, called in an njit loop, best of 5 passes. 7800X3D.
+
+| States                                   | First version | With the expected-damage matchup |
+| ---------------------------------------- | ------------- | -------------------------------- |
+| 2,000 states from the four test fights   | 6.11          | 6.92                             |
+| Roark start states (30 scenarios)        | 4.94          | 5.63                             |
+| Gardenia                                 | 5.82          | 6.83                             |
+| Fantina                                  | 5.70          | 6.56                             |
+| Maylene                                  | 5.53          | 6.20                             |
+| Wake                                     | 6.10          | 7.12                             |
+| Byron                                    | 5.97          | 6.67                             |
+| Candice                                  | 6.21          | 6.35                             |
+| Volkner                                  | 7.08          | 9.03                             |
+| Champion                                 | 7.69          | 8.55                             |
+
+Inside the 10 µs budget everywhere, with the matchup for every live Pokemon against the opposing active (up to 48 damage calcs). The second column adds resist berries, multi-hit, Triple Kick, Present and Beat Up; two runs of it moved Volkner and Champion by about 0.5 µs each way. Bigger teams cost more. Against a rollout (31-95 µs in the early fights) it's a small part of a leaf. `to_nn_input` from Python, which allocates its buffers, takes 12.7 µs in `benchmarks/results/2026-11-15_1540.md`; the search will call `encode` with its own buffers.
+
+**The network kernels at the real widths** (`python -m benchmarks.run network`, `2026-11-15_1540.md`, one run). `benchmarks/network.py` now takes its input widths from the encoder (move 95, Pokemon 131, field 132) instead of the shell's 56 / 72 / 40:
+
+| Move / Pokemon / hidden | Parameters | Full forward | Move part cached |
+| ----------------------- | ---------- | ------------ | ---------------- |
+| 32/64/128               | 80,775     | 22.0 µs      | 10.3 µs          |
+| 48/96/192               | 159,559    | 35.5 µs      | 17.7 µs          |
+| 64/128/256              | 263,943    | 49.3 µs      | 26.2 µs          |
+| 96/192/384              | 549,511    | 83.7 µs      | 48.7 µs          |
+| 128/256/512             | 937,479    | 122.7 µs     | 76.9 µs          |
+
+The candidate went from 64k to 81k parameters and from 10.5 to 22 µs. With a 7-9 µs encode, Step 4's 30 µs per leaf holds for it only with the move part cached (about 18 µs), and a full forward is right at the limit. The flat MLP row is now on 6,264 inputs (1.67M parameters, 110 µs).
+
 ## Step 2, whole-game baseline (2026-11-15)
 
 `python -m benchmarks.run baseline --long`, `benchmarks/results/2026-11-15_1404.md` (per-battle results in `results/arena/`), 20 minutes on 8 pinned workers of the 7800X3D. Today's rollouts, wall clock per decision, the backend's stop rule, the most visited root action played. Bench set: `NeuralNetwork/data/bench_set.json`.

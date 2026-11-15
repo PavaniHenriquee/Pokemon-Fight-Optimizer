@@ -2560,6 +2560,15 @@ def test_resist_berry(make_pokemon, item, move, defender, halved):
         assert got == 41 and dfn[Item.ID] == item_id
 
 
+def test_resist_berry_applies_reads_only(make_pokemon):
+    """The check resist_berry uses leaves the berry where it is"""
+    atk = make_pokemon("Bulbasaur", 20, "Overgrow", ["Vine Whip"]).to_np()
+    dfn = make_pokemon("Geodude", 20, "Sturdy", ["Tackle"], item="Rindo Berry").to_np()
+    before = dfn.copy()
+    assert engine_helper.resist_berry_applies(atk, dfn, move_slice(atk, 0), 41)
+    assert (dfn == before).all()
+
+
 def test_resist_berry_leaves_at_least_one_and_skips_immune(make_pokemon):
     """Halving 1 still does 1; a hit that does nothing (Normal into Ghost) keeps the berry"""
     atk = make_pokemon("Rattata", 20, "Run Away", ["Tackle"]).to_np()

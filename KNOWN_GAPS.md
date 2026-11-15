@@ -250,6 +250,13 @@
 
 ## Neural network scenarios
 
+- Encoder matchup (`NeuralNetwork/models.py`, `_estimate_move`): Counter, Mirror Coat and Metal Burst count 0
+  (they return the foe's hit of the turn, which isn't known at the decision). Expected values elsewhere: a 2-5
+  move counts 3 hits, Triple Kick all three kicks, Present its damaging rolls by their odds (the heal as 0),
+  Psywave the level.
+- The metric keys `network/shell_encode_us` and `data/shell_encode_us` keep the shell's name so the reports stay
+  comparable; they now time Step 3's encoder.
+
 - Data: `EncounterDB.json`'s evolution text spells "Use Thunderstone" and "Use Electrizer", where ItemDB and
   `ItemLocationDB.json` have Thunder Stone and Electirizer. `NeuralNetwork/data/availability.json`'s
   `item_spelling` maps them for the sampler.

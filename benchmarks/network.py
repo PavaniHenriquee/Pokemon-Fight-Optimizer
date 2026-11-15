@@ -6,10 +6,11 @@ from Engine.damage_calc import calculate_damage
 from Models.constants import _FIELD_MY_POK, _FIELD_OPP_POK
 from Models.idx_const import MOVE_STRIDE, OFFSET_MOVE, POK_LEN
 from Utils.jit import njit
+from NeuralNetwork.models import MOVE_LEN, POK_LEN_NN, FIELD_FEATS, FEATS_LEN
 from benchmarks.fights import fight, seed_all
 
 pc = time.perf_counter
-M_IN, P_FEAT, FIELD, CLASSES = 56, 72, 40, 7
+M_IN, P_FEAT, FIELD, CLASSES = MOVE_LEN, POK_LEN_NN, FIELD_FEATS, 7
 _SIZES = ((32, 64, 128), (48, 96, 192), (64, 128, 256), (96, 192, 384), (128, 256, 512))
 
 
@@ -207,7 +208,7 @@ def _loop_network(w, move_x, pok_x, field_x, buf, pools, tmp, probs, sizes, cach
 
 @njit(fastmath=True)
 def _loop_flat(w, x, buf, probs, reps):
-    """The shell's 2315 inputs through 256, 256, then the output"""
+    """The encoder's FEATS_LEN inputs through 256, 256, then the output"""
     a = buf[:256]
     b = buf[256:512]
     total = 0.0
@@ -324,7 +325,7 @@ def _engine_pieces(report, budget):
     report.metric("network/call_array_us", call_one)
     report.metric("network/call_tuple12_us", call_twelve)
     return [
-        ("Shell `to_nn_input`", f"{shell:.2f} µs"),
+        ("Encoder `to_nn_input`", f"{shell:.2f} µs"),
         ("20 damage calcs", f"{calcs:.2f} µs ({calcs / 20 * 1000:.0f} ns each)"),
         ("Numba call overhead, 1 array / tuple of 12", f"{call_one:.2f} / {call_twelve:.2f} µs"),
         ("State size", f"{arr.size} int32, {arr.nbytes / 1024:.1f} KB"),
@@ -358,13 +359,15 @@ def _sizes(report, budget, rng):
 
 
 def _flat(report, budget, rng):
-    w = rng.normal(0, 0.05, 2315 * 256 + 256 + 256 * 256 + 256 + 256 * 7 + 7).astype(np.float32)
-    x = _sparse(rng, 2315, 0.15)
+    n_weights = FEATS_LEN * 256 + 256 + 256 * 256 + 256 + 256 * 7 + 7
+    w = rng.normal(0, 0.05, n_weights).astype(np.float32)
+    x = _sparse(rng, FEATS_LEN, 0.15)
     buf = np.zeros(512, dtype=np.float32)
     probs = np.zeros(CLASSES, dtype=np.float32)
     value = _best_us(budget, _loop_flat, w, x, buf, probs, reps=20_000)
     report.metric("network/flat_mlp_us", value)
-    return ("Flat MLP on the shell's 2315 inputs (660k parameters)", f"{value:.1f} µs")
+    return (f"Flat MLP on the encoder's {FEATS_LEN} inputs ({n_weights / 1000:.0f}k parameters)",
+            f"{value:.1f} µs")
 
 
 def run(report, budget):
