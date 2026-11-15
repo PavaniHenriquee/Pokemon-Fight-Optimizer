@@ -19,7 +19,7 @@ Plan approved 2026-11-05. Revised 2026-11-14: the engine now runs the whole game
 | 0    | This file and pointers                            | [x]    |
 | 1    | Renegade Platinum learnsets in PkDB               | [x]    |
 | 1a   | Values for `best_action`                          | [x]    |
-| 1b   | Move `_select_expand`'s hot parts into njit       | [ ]    |
+| 1b   | Move `_select_expand`'s hot parts into njit       | [x]    |
 | 2    | Scenario sampler, arena, whole-game baseline      | [ ]    |
 | 3    | State encoder (replaces the shell), coverage test | [ ]    |
 | 4    | njit inference and weights file                   | [ ]    |
@@ -98,15 +98,9 @@ The current list. The reasoning and numbers behind the 2026-11-05/06 ones are in
 - **Step 1:** every species in `PkDB.json` has its Renegade Platinum level-up `learnset`, and six species' stats were corrected to their COM lines. The importer is gone (commit ecd4903), so learnsets are edited by hand now.
 - **Step 1a: values for `best_action`.** Decided 2026-11-06: `c` 0.3, `ROOT_C` 1.2, and CVaR removed from the code. The full tables and reasoning are in `docs/NN_LOG.md`. One result later steps need: at about 200 iterations per decision `ROOT_C` 1.2 loses to 0.3 (Roark weak 2.1% against 8.7%), and by 1000 the difference is gone.
 
-### Step 1b: move `_select_expand`'s hot parts into njit
+### Step 1b: done (2026-11-15)
 
-Approved 2026-11-05, not started. It comes before Step 2 so the baseline and every later wall-clock number are measured on the faster search. It also raises the data rate in Step 5. No training involved, and it's worth doing whatever the gates say.
-
-- Profile inside `_select_expand` first. It's 38-83% of an iteration in the four test fights and isn't broken down yet. Candidates: `GameState` creation in `clone`, `NodeSnapshot.from_state`'s Python bench loops, `Node` creation, and the Python overhead around `best_slot`, `valid_action_mask`, `node_key` and `step_arr` at each tree level.
-- Write a short note with the profile and the proposed change, and wait for your OK, because this is an architecture decision. There are two sizes: keep `Node` objects and move per-node work into njit, or keep the tree in flat arrays with selection as one njit call. The second is the bigger gain, but it also touches `backend/serializer.py`, `SearchEngine/helper.py` and everything else that reads nodes (Continue, Auto-continue, `reconstruct_battle_array`).
-- MCTS stays single-threaded. `c` and `ROOT_C` don't change.
-
-Done when: `pytest` and `pytest -m jit` pass, and iterations/s before and after on the test fights are in `docs/NN_MEASUREMENTS.md` (`python -m benchmarks.run search`).
+`Node` objects stay. The snapshot's arrays are filled in njit (`_fill_snapshot`), and each tree level is one njit call (`_select_step`, `_expand_step`), which builds exactly the same seeded tree as before. +11% to +29% iterations/s on the test fights. What's left of select/expand (45-72 µs) is mostly the trainer AI pick and `step_arr`, engine work, so a later speed-up has to come from there or from fewer levels, not from the tree code.
 
 ### Step 2: scenario sampler, arena, whole-game baseline
 

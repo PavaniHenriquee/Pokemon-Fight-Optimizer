@@ -7,7 +7,7 @@ from SearchEngine.models import (
     valid_action_mask, valid_actions_array, is_terminal_arr, step_arr, node_key, _hp_bracket,
     best_slot, GameState, Node, NodeSnapshot, reconstruct_battle_array, random_untried_slot,
     opp_turns, foe_pp_along_path, real_position, ACTION_ORDER, ACTION_SLOT, N_SLOTS, ROOT_C,
-    STATS_COLS, VOL2_KEY_BITS, VOL2_UNKEYED, AB_KEY_BITS, AB_KEY_SHIFT, TURN_AB_KEY_BIT, OPP_DIDNT_MOVE,
+    TREE_C, STATS_COLS, VOL2_KEY_BITS, VOL2_UNKEYED, AB_KEY_BITS, AB_KEY_SHIFT, TURN_AB_KEY_BIT, OPP_DIDNT_MOVE,
     OPP_STRUGGLED, OPP_SWITCHED, OPP_USED_ITEM, OPP_TURN_BITS, SIDE_KEY_SHIFT, CHOICE_KEY_SHIFT,
     STOCKPILE_KEY_SHIFT, LAST_RESORT_KEY_BIT, ENCORE_KEY_SHIFT, DISABLE_KEY_SHIFT, SIDE_COND_K1_BITS,
     SIDE_COND_HI_BITS, SPIKES_KEY_SHIFT, ITEM_KEY_SHIFT, ITEM_KEY_BITS, TYPE_KEY_SHIFT, TYPE_KEY_BITS,
@@ -543,16 +543,17 @@ def test_only_the_root_uses_root_c(monkeypatch):
     root_state = GameState(build_scenario("starters"))
     root = Node(root_state)
     calls = {True: set(), False: set()}
-    real = Node.best_action
+    real = search_models._select_step
 
-    def spy(node, *args):
-        calls[node is root].add(args)
-        return real(node, *args)
+    def spy(battle_array, stats, parent_visits, c):
+        calls[stats is root.stats].add(c)
+        return real(battle_array, stats, parent_visits, c)
 
-    monkeypatch.setattr(Node, "best_action", spy)
+    monkeypatch.setattr("SearchEngine.my_mcts._select_step", spy)
     mcts_loop(root, root_state, max_iterations=300, terminal_iterations=10**9)
-    assert calls[True] == {(ROOT_C,)}
-    assert calls[False] == {()}
+    assert calls[True] == {ROOT_C}
+    assert calls[False] == {TREE_C}
+    assert Node.best_action.__defaults__ == (TREE_C,)
 
 
 def test_backprop_counts(one_v_one):

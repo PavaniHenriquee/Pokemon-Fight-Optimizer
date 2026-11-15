@@ -13,8 +13,8 @@ import numpy as np
 from SearchEngine.mcts_eval import rollout_arr
 from SearchEngine.helper import multiple_nodes, find_best_terminal_node, prune_dominated
 from SearchEngine.models import (
-    GameState, Node, ActionType, ROOT_C, ACTION_SLOT, ACTION_ORDER, N_SLOTS, STATS_COLS,
-    node_key, valid_action_mask, random_untried_slot
+    GameState, Node, ActionType, ROOT_C, TREE_C, ACTION_SLOT, ACTION_ORDER, N_SLOTS, STATS_COLS,
+    valid_action_mask, _select_step, _expand_step
 )
 from Models.helper import StatustoName, BattlePhase
 from Models.idx_const import Pok, POK_LEN, MOVE_STRIDE, Move, Field
@@ -204,30 +204,35 @@ def _select_expand(state: GameState, node: Node):
     path = [node]
     actions = []
     untried = 0
-    while not state.is_terminal():
-        untried = valid_action_mask(state.battle_array) & ~node.expanded
+    terminal = state.is_terminal()
+    mask = 0 if terminal else valid_action_mask(state.battle_array)
+    while not terminal:
+        untried = mask & ~node.expanded
         if untried:
             break
         if node.stats is None:
             raise ValueError("MCTS Selection")
-        action_key, child = node.best_action(ROOT_C) if len(path) == 1 else node.best_action()
-        new_state = state.step(action_key)
-        key = node_key(new_state.battle_array)
+        slot, did, key, terminal, mask = _select_step(
+            state.battle_array, node.stats, node.visits, ROOT_C if len(path) == 1 else TREE_C
+        )
+        action_key = ACTION_ORDER[slot]
+        child = node.children[action_key]
+        state.after_step(did)
         new_node = multiple_nodes(child, key)
         if new_node is None:
-            new_node = Node(new_state, key)
+            new_node = Node(state, key)
             child.append(new_node)
-        new_node.count_opp_move(new_state.opp_move_last)
+        new_node.count_opp_move(state.opp_move_last)
         node = new_node
-        state = new_state
         path.append(node)
         actions.append(action_key)
 
     # 2) Expansion (if not terminal)
     if untried:
-        action = ACTION_ORDER[random_untried_slot(untried)]
-        state = state.step(action)
-        child = Node(state)
+        slot, did, key, _, _ = _expand_step(state.battle_array, untried)
+        action = ACTION_ORDER[slot]
+        state.after_step(did)
+        child = Node(state, key)
         child.count_opp_move(state.opp_move_last)
         node.children[action] = [child]
         node.expanded |= 1 << ACTION_SLOT[action]

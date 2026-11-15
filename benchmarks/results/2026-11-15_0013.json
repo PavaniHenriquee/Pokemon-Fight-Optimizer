@@ -1,0 +1,43 @@
+{
+ "stamp": "2026-11-15_0013",
+ "budget": "default",
+ "sections": [
+  "search"
+ ],
+ "machine": {
+  "cpu": "AMD Ryzen 7 7800X3D 8-Core Processor",
+  "cores / threads": "8 / 16",
+  "llvm target": "znver4",
+  "ram": "31.2 GB, 15.9 GB free",
+  "gpu": "NVIDIA GeForce RTX 5070 Ti, 610.88, 16303 MiB, 2767 MiB",
+  "disk free": "957 GB",
+  "python": "3.15.2",
+  "packages": "numba 0.68.1, llvmlite 0.50.0, numpy 2.5.4, torch 2.15.0+cu132",
+  "power plan": "Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)",
+  "commit": "3e12350 with uncommitted changes",
+  "background load at start": "16%"
+ },
+ "metrics": {
+  "search/Roark good/iter_s": 7509.343729696682,
+  "search/Roark good/select_us": 76.30122580775921,
+  "search/Roark good/rollout_us": 45.93928168846358,
+  "search/Roark good/backprop_us": 8.365588242516298,
+  "search/Roark good/tree_kb_per_it": 4.550194091366097,
+  "search/Roark weak/iter_s": 6171.368433450329,
+  "search/Roark weak/select_us": 46.737421816819314,
+  "search/Roark weak/rollout_us": 106.77135982442064,
+  "search/Roark weak/backprop_us": 6.510074693697988,
+  "search/Roark weak/tree_kb_per_it": 1.9409534303399554,
+  "search/Barry 2-P/iter_s": 11113.317493549477,
+  "search/Barry 2-P/select_us": 46.373320372537734,
+  "search/Barry 2-P/rollout_us": 34.35943078276579,
+  "search/Barry 2-P/backprop_us": 7.700052632085501,
+  "search/Barry 2-P/tree_kb_per_it": 4.472224846693392,
+  "search/Dallas/iter_s": 28383.84252286278,
+  "search/Dallas/select_us": 27.93080253249561,
+  "search/Dallas/rollout_us": 2.9338787600264737,
+  "search/Dallas/backprop_us": 3.252918066664659,
+  "search/Dallas/tree_kb_per_it": 0.0,
+  "search/Dallas/converged_s": 0.9688958999977331
+ }
+}

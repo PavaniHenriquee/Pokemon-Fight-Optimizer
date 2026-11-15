@@ -3,7 +3,7 @@
 Moved out of `NN_PLAN.md` on 2026-11-14 to keep it short. The text of each section is unchanged. Read this when you need to know why something was decided or how it was measured.
 
 - **Design decisions, original text**: the reasoning and numbers behind each decision. The current list is the short one in `NN_PLAN.md`; when the two differ, that one wins.
-- **Step 1** and **Step 1a**: what landed and what was measured.
+- **Step 1**, **Step 1a** and **Step 1b**: what landed and what was measured.
 - **Discoveries**: the sheet's errors. Its last five entries are tracked in `KNOWN_GAPS.md`, which has the current wording.
 
 Read with this in mind:
@@ -286,6 +286,33 @@ The backend's stop rule, 8 searches each, on busy workers. Iterations, searches 
 Without the penalty and with no larger root `c`, the old 8% holds. A larger root `c` spreads 200 iterations thinly over the first moves, and by 1000 the difference is gone (44% vs 47%, not significant). The app isn't affected: its stop rule needs 5000 visits on one node, so it runs at least 5000 iterations unless stopped by hand or given a lower cap. It does matter for this plan: Step 2's baseline runs at 0.02 s, about 200 iterations. See Step 7.
 
 **Speed.** Iterations/s rose 2% in Roark weak and Barry 2-P, 10% in Roark good and 18% in Dallas, all inside the usual 5-30% timing noise. Rollout times moved too with no rollout change, so this doesn't show a speedup from removing CVaR. Backprop did drop in all four fights (3.2 to 2.6 µs in Dallas), the step that lost its histogram update.
+
+### Step 1b: `_select_expand`'s hot parts in njit (2026-11-15)
+
+**Profile first** (scratch script with timers in a copy of `_select_expand`, 15 s per fight, the timers add about 1 µs per tree level). µs per iteration:
+
+| Part                                     | Roark good | Roark weak | Barry 2-P | Dallas |
+| ---------------------------------------- | ---------- | ---------- | --------- | ------ |
+| select/expand                            | 104        | 73         | 81        | 35     |
+| `NodeSnapshot.from_state`                | 27.3       | 30.2       | 30.9      | 0.6    |
+| trainer AI pick (`return_idx`)           | 25.3       | 13.8       | 14.5      | 12.6   |
+| `step_arr`                               | 21.3       | 9.4        | 11.6      | 8.8    |
+| Python calls and glue, every tree level  | ~20        | ~12        | ~14       | ~10    |
+| mean depth, new nodes per iteration      | 7.0, 1.13  | 3.5, 1.14  | 4.6, 1.22 | 4.1, 0.03 |
+
+The snapshot cost about 25 µs per new node, all of it Python loops over 12 slots x 13 columns. The AI pick and `step_arr` (about 5.7 µs per level together) are engine work that neither design changes. The rest was about six separate Python-to-njit calls per level at 0.3-0.6 µs each.
+
+**Chosen: the smaller design** (your OK, 2026-11-14). `Node` objects stay. The flat-array tree would remove maybe 1-2 µs more per level, against rewriting the serializer, `helper.py`, Continue, Auto-continue and `reconstruct_battle_array`.
+
+- `_fill_snapshot` (njit) fills the snapshot's arrays. `from_state` allocates them with numpy first: arrays Numba allocates and returns cost about 590 B more per node (5,263 against 4,677 B measured on 200,000 snapshots), and filling arrays numpy made was also the fastest variant (1.48 µs against 1.88).
+- `_select_step` (njit) is one selection level in one call: `best_slot`, the AI pick at `TURN_START`, `step_arr`, `node_key`, then the new state's terminal flag and `valid_action_mask`. `_expand_step` is the same after `random_untried_slot`. Both share `_advance`. `GameState.after_step` does `step`'s bookkeeping for them; `GameState.step` itself is unchanged.
+- `TREE_C = 0.3` names `best_action`'s default so `_select_expand` can pass it. Same value.
+
+**Same tree.** The RNG calls happen in the same order, so a seeded search builds exactly the same tree: 20,000 iterations per test fight, seed 37, prune every 2500. A hash over every node's key, visits, wins, deaths, expanded mask, foe moves, stats rows and snapshot arrays (bytes, dtype, shape) matched before and after on all four fights, death-phase nodes included.
+
+**Speed** is in `docs/NN_MEASUREMENTS.md`: +11% to +29% iterations/s, select/expand down 16-36%. About 45-72 µs of select/expand is left, mostly the AI pick and `step_arr`.
+
+`test_only_the_root_uses_root_c` spied on `Node.best_action`, which selection no longer calls. It spies on `_select_step` now and checks the same thing.
 
 ## Discoveries (noticed, not changed)
 

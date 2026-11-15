@@ -50,6 +50,10 @@ BENCH_KNOCKED_OFF = 10
 BENCH_LEVEL = 11  # a level gained mid-battle, the stats follow from it
 BENCH_EXP = 12
 BENCH_COLS = BENCH_EXP + 1
+# The Pok slot each bench_delta column copies, in column order
+_BENCH_IDXS = (Pok.CURRENT_HP, Pok.STATUS, Pok.SLEEP_COUNTER, Pok.TURNS) + _PP_IDXS + (
+    Pok.ITEM_ID, Pok.CONSUMED_ITEM, Pok.ITEM_KNOCKED_OFF, Pok.LEVEL, Pok.EXP,
+)
 ACTION_ORDER = (
     tuple((ActionType.MOVE, i) for i in (0, 1, 2, 3, 10))
     + tuple((ActionType.SWITCH, i) for i in range(6))
@@ -60,6 +64,8 @@ STATS_COLS = 2
 # c at the root only. Above best_action's c, so a first move that needs follow-ups gets enough
 # visits, with less exploration noise in the means below it (NN_PLAN.md Step 1a)
 ROOT_C = 1.2
+# c below the root, best_action's default (NN_PLAN.md Step 1a)
+TREE_C = 0.3
 _SLOT_TYPE = tuple(a[0] for a in ACTION_ORDER)
 _SLOT_IDX = tuple(a[1] for a in ACTION_ORDER)
 
@@ -522,6 +528,36 @@ class GameState():
             self.my_active = int(battle[Field.MY_POK])
         return self
 
+    def after_step(self, did):
+        """GameState.step's bookkeeping, for a step already run on the array (_select_step,
+        _expand_step). did is step_arr's answer"""
+        self.opp_move_last = int(did) or None
+        self.opp_move_cache = None
+        battle = self.battle_array
+        self.phase = int(battle[Field.PHASE])
+        self.opp_active = int(battle[Field.OPP_POK])
+        if self.phase == BattlePhase.DEATH_END_OF_TURN:
+            self.my_active = -1
+        else:
+            self.my_active = int(battle[Field.MY_POK])
+
+
+@njit
+def _fill_snapshot(battle_array, my_active, opp_active, bench, my_block, opp_block, field):
+    """Fills NodeSnapshot.from_state's arrays (bench_delta, both actives' blocks, the field block),
+    returns whether the battle is over. The arrays come from numpy: ones Numba allocates cost about
+    600 B more per node. my_active -1 (the death phase) leaves the empty my block empty"""
+    for i in range(12):
+        base = i * POK_LEN
+        for col in range(BENCH_COLS):
+            bench[i, col] = battle_array[base + _BENCH_IDXS[col]]
+    if my_active >= 0:
+        my_block[:] = battle_array[my_active * POK_LEN:(my_active + 1) * POK_LEN]
+    opp_block[:] = battle_array[(6 + opp_active) * POK_LEN:(7 + opp_active) * POK_LEN]
+    field_start = POK_LEN * 12
+    field[:] = battle_array[field_start:field_start + FIELD_LEN]
+    return is_terminal_arr(battle_array)
+
 
 @dataclass(slots=True)
 class NodeSnapshot:
@@ -545,45 +581,26 @@ class NodeSnapshot:
         """
         Returns the values
         """
-        bench = np.zeros((12, BENCH_COLS), dtype=np.int32)
-        for i in range(6):
-            pok = state.battle_array[i * POK_LEN : (i + 1) * POK_LEN]
-            bench[i, 0] = pok[Pok.CURRENT_HP]
-            bench[i, 1] = pok[Pok.STATUS]
-            bench[i, 2] = pok[Pok.SLEEP_COUNTER]
-            bench[i, 3] = pok[Pok.TURNS]
-            for m, pp_idx in enumerate(_PP_IDXS):
-                bench[i, 4 + m] = pok[pp_idx]
-            bench[i, BENCH_ITEM] = pok[Pok.ITEM_ID]
-            bench[i, BENCH_CONSUMED_ITEM] = pok[Pok.CONSUMED_ITEM]
-            bench[i, BENCH_KNOCKED_OFF] = pok[Pok.ITEM_KNOCKED_OFF]
-            bench[i, BENCH_LEVEL] = pok[Pok.LEVEL]
-            bench[i, BENCH_EXP] = pok[Pok.EXP]
-        for i in range(6):
-            pok = state.battle_array[(i + 6) * POK_LEN : (i + 7) * POK_LEN]
-            bench[i + 6, 0] = pok[Pok.CURRENT_HP]
-            bench[i + 6, 1] = pok[Pok.STATUS]
-            bench[i + 6, 2] = pok[Pok.SLEEP_COUNTER]
-            bench[i + 6, 3] = pok[Pok.TURNS]
-            for m, pp_idx in enumerate(_PP_IDXS):
-                bench[i + 6, 4 + m] = pok[pp_idx]
-            bench[i + 6, BENCH_ITEM] = pok[Pok.ITEM_ID]
-            bench[i + 6, BENCH_CONSUMED_ITEM] = pok[Pok.CONSUMED_ITEM]
-            bench[i + 6, BENCH_KNOCKED_OFF] = pok[Pok.ITEM_KNOCKED_OFF]
-            bench[i + 6, BENCH_LEVEL] = pok[Pok.LEVEL]
-            bench[i + 6, BENCH_EXP] = pok[Pok.EXP]
-
-        field_start = POK_LEN * 12
+        my_active = int(state.my_active)
+        opp_active = int(state.opp_active)
+        bench = np.empty((12, BENCH_COLS), dtype=np.int32)
+        # The death phase's -1 sliced to an empty block
+        my_slice = np.empty(POK_LEN if my_active >= 0 else 0, dtype=np.int32)
+        opp_slice = np.empty(POK_LEN, dtype=np.int32)
+        field = np.empty(FIELD_LEN, dtype=np.int32)
+        terminal = _fill_snapshot(
+            state.battle_array, my_active, opp_active, bench, my_slice, opp_slice, field
+        )
         return NodeSnapshot(
             phase        = int(state.phase),
-            opp_active   = int(state.opp_active),
-            my_active    = int(state.my_active),
-            my_slice     = state.get_my_active().copy(),
-            opp_slice    = state.get_opp_active().copy(),
-            terminal     = state.is_terminal(),
+            opp_active   = opp_active,
+            my_active    = my_active,
+            my_slice     = my_slice,
+            opp_slice    = opp_slice,
+            terminal     = bool(terminal),
             opp_move_idx = -1 if state.opp_move_last is None else int(state.opp_move_last),
             bench_delta  = bench,
-            field_block  = state.battle_array[field_start : field_start + FIELD_LEN].copy(),
+            field_block  = field,
         )
 
 
@@ -755,6 +772,39 @@ def best_slot(stats, parent_visits, c):
     return best
 
 
+@njit
+def _advance(battle_array, slot):
+    """GameState.step for an ACTION_ORDER slot, on the array: the trainer AI's pick (TURN_START
+    only), step_arr, then what _select_expand needs of the new state: step_arr's answer, node_key,
+    whether it's over and its valid_action_mask (0 when over)"""
+    if battle_array[_FIELD_PHASE] == _BATTLEPHASE_TURN_START:
+        opp_move = return_idx(battle_array)
+    else:
+        opp_move = -50
+    did = step_arr(battle_array, _SLOT_TYPE[slot], _SLOT_IDX[slot], opp_move)
+    terminal = is_terminal_arr(battle_array)
+    mask = 0 if terminal else valid_action_mask(battle_array)
+    return did, node_key(battle_array), terminal, mask
+
+
+@njit
+def _select_step(battle_array, stats, parent_visits, c):
+    """One selection level in one call: best_slot by UCB, then _advance. Returns the slot first"""
+    slot = best_slot(stats, parent_visits, c)
+    if slot < 0:
+        raise ValueError("best_action called on a node with no explored actions")
+    did, key, terminal, mask = _advance(battle_array, slot)
+    return slot, did, key, terminal, mask
+
+
+@njit
+def _expand_step(battle_array, untried):
+    """The expansion in one call: a random untried slot, then _advance. Returns the slot first"""
+    slot = random_untried_slot(untried)
+    did, key, terminal, mask = _advance(battle_array, slot)
+    return slot, did, key, terminal, mask
+
+
 class Node():
     """Tree node, stats holds one row per action: visits, total value"""
     __slots__ = (
@@ -781,7 +831,7 @@ class Node():
         if move is not None:
             self.opp_moves[move] = self.opp_moves.get(move, 0) + 1
 
-    def best_action(self, c=0.3):
+    def best_action(self, c=TREE_C):
         """
         Best action by UCB, returns (action key, outcome list) \n
         the higher the c the more it favours explorations

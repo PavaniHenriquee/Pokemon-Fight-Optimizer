@@ -23,6 +23,21 @@ From `benchmarks/results/2026-11-13_1011.md` (`quick`, 20 s per fight, one run),
 - The state is 4788 `int32` in today's working tree (12 x 395 + 48), 18.7 KB raw. That report measured 4667, before the exp slots, and the tables below say 4282.
 - That report's "Converged?" column still times the old stop rule of 5,000 visits. The app's is 30,000 (`KNOWN_GAPS.md`).
 
+## Step 1b, select/expand in njit (2026-11-15)
+
+`python -m benchmarks.run search`, 20 s per fight. Before: one run, `benchmarks/results/2026-11-14_2347.md`. After: mean of two runs, `2026-11-15_0013.md` and `2026-11-15_0017.md` (8,284 and 7,509 iterations/s in Roark good show the spread). Background load 5-10% throughout.
+
+| Fight       | Iter/s           | select/expand  | rollout        |
+| ----------- | ---------------- | -------------- | -------------- |
+| Roark, good | 6,631 → 7,897 (+19%)   | 97.8 → 72.2 µs | 43.5 → 44.2 µs |
+| Roark, weak | 5,688 → 6,288 (+11%)   | 69.2 → 44.8 µs | 99.4 → 106.3 µs |
+| Barry 2-P   | 8,968 → 11,534 (+29%)  | 71.6 → 45.9 µs | 33.1 → 32.8 µs |
+| Dallas      | 25,520 → 29,004 (+14%) | 32.6 → 27.5 µs | 2.7 → 2.9 µs   |
+
+- Roark weak gains least because its rollouts are 70% of an iteration.
+- Tree KB/it isn't comparable between runs: the same code gave 1.94 and 6.04 in Roark weak. The snapshot's memory was measured directly instead (`docs/NN_LOG.md`, Step 1b) and is unchanged.
+- The profile behind the change is in `docs/NN_LOG.md`, Step 1b.
+
 ## What the measurements say (2026-11-05)
 
 Every number here is from the home PC, which does the training and will run the finished network. The i5-8400's numbers are in git (commit 294a567).

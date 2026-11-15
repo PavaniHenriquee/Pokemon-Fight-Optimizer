@@ -234,6 +234,10 @@
   character path limit and the compile fails. `PBO_CACHE_ROOT` set to a short folder gets around it.
 - Benchmarks: `benchmarks/fights.py` keeps its own copy of the trainer item table; `TRAINER_ITEMS` in
   `DataBase/support.py` is the one the backend reads.
+- Benchmarks: `search`'s Tree KB/it column is an RSS difference over one run and swings 3x with no code
+  change (Roark weak 1.94 and 6.04 on the same code, 2026-11-15). It can't show a memory change per node.
+- Benchmarks: the runner says "about 90 s after a source change" but took 181-215 s on the 7800X3D after a
+  `SearchEngine/` change (2026-11-14/15).
 
 ## Trainers
 
