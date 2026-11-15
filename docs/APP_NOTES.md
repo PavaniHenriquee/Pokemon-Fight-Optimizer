@@ -6,8 +6,10 @@ Read before frontend, backend, Tracker, box, installer or database-import work. 
 
 - `DataBase/`: JSON databases (`PkDB`, `MoveDB`, `AbilitiesDB`, `ItemDB`, `TrainerDB`) plus the
   `*.py` name-to-int enums. `TrainerDB.json` is the source of truth for trainer teams and items.
-  `PkDB.json`'s `learnset` and `tutor` (what the Move Tutor and Special Tutors lists teach it, kept for the
-  frontend) come from the sheet's DEX tab. `support.py`: what a trainer's team needs that the engine can't
+  `PkDB.json`'s `learnset`, `tutor` (what the Move Tutor and Special Tutors lists teach it, kept for the
+  frontend) and `tms` (its TM and HM moves in TM order, RP's compatibilities) come from the sheet's DEX tab.
+  `Utils/build.py` builds a battle array from team dicts, for the backend's `/start`, `benchmarks/` and
+  `NeuralNetwork/scenarios.py`. `support.py`: what a trainer's team needs that the engine can't
   run yet (`NOT_IMPLEMENTED`, `TRAINER_ITEMS`).
   `EncounterDB.json`: what can be met per location, for the Tracker tab, plus the evolution lines for
   its species clause. A location is the summary's met location ([pp] `header.json`'s `locationName`),

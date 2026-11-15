@@ -7,8 +7,9 @@
     python -m benchmarks.run all compile quality25k --long    the plan's tables, about 1.5 hours
 
 Sections: search, network, workers, rates, data, training (needs torch, see
-requirements-train.txt) and quality. Extras, only when named: compile, quality25k and tuning (values
-for the search's c, docs/NN_LOG.md Step 1a, about 2 hours). quality uses
+requirements-train.txt) and quality. Extras, only when named: compile, quality25k, tuning (values
+for the search's c, docs/NN_LOG.md Step 1a, about 2 hours) and baseline (the arena on the bench set,
+NN_PLAN Step 2: a few minutes, the full baseline with --long, about 20 minutes). quality uses
 fixed seeds, so with no code change it repeats exactly. Reports go to benchmarks/results/ and only
 compare with runs of the same length. Keep the machine quiet for the timing sections.
 """
@@ -35,6 +36,7 @@ _SECTIONS = {
     "compile": ("compile_cost", "run"),
     "quality25k": ("quality", "run_25k"),
     "tuning": ("tuning", "run"),
+    "baseline": ("baseline", "run"),
 }
 _PRESETS = {
     "quick": ("search", "network"),

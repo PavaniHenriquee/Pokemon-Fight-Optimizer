@@ -6,7 +6,7 @@ import psutil
 from SearchEngine.helper import prune_dominated
 from SearchEngine.models import GameState, Node
 from SearchEngine.my_mcts import _backprop, _rollout, _select_expand, find_best_terminal_node
-from benchmarks.fights import FIGHTS, fight, seed_all
+from benchmarks.fights import FIGHTS, LATER_FIGHTS, fight, seed_all
 
 pc = time.perf_counter
 _MAX_ITERATIONS = 350_000  # BattleConfig's default
@@ -84,10 +84,14 @@ def run(report, budget):
     """One row per fight, the mean of the passes"""
     report.heading("Where the time goes")
     report.text(f"Backend loop and stop rule, {budget.search_seconds:.0f} s limit, one process, "
-                f"mean of {budget.search_passes} runs.")
+                f"mean of {budget.search_passes} runs. The fights past Roark (fights.LATER_FIGHTS): "
+                f"{budget.later_seconds:.0f} s, one run.")
     rows = []
-    for name in FIGHTS:
-        passes = [_pass(name, budget.search_seconds) for _ in range(budget.search_passes)]
+    later = list(LATER_FIGHTS)[:2] if budget.smoke else list(LATER_FIGHTS)
+    plan = [(n, budget.search_seconds, budget.search_passes) for n in FIGHTS]
+    plan += [(n, budget.later_seconds, 1) for n in later]
+    for name, seconds, n_passes in plan:
+        passes = [_pass(name, seconds) for _ in range(n_passes)]
         row = {k: sum(p[k] for p in passes) / len(passes) for k in passes[0]}
         converged = all(p["converged_s"] for p in passes)
         for key in _COMPARED + (("converged_s",) if converged else ()):

@@ -1,0 +1,2334 @@
+{
+ "_doc": "Later fights for benchmarks/search.py, drawn once with NeuralNetwork/scenarios.py and frozen here, so sampler changes don't move the timings. Bosses with 6 of mine, then one other trainer per split.",
+ "fights": {
+  "Gardenia": {
+   "trainer": "Gym Leader Gardenia 1",
+   "split": "Gardenia",
+   "starter": "Chimchar",
+   "player": "Female",
+   "my_team": [
+    {
+     "name": "Lucario",
+     "gender": "Female",
+     "level": 24,
+     "ability": "Inner Focus",
+     "nature": "Bashful",
+     "moves": [
+      "Feint",
+      "Swords Dance",
+      "Rock Tomb",
+      "Bone Rush"
+     ],
+     "ivs": {
+      "HP": 10,
+      "Attack": 3,
+      "Defense": 5,
+      "Special Attack": 29,
+      "Special Defense": 29,
+      "Speed": 14
+     },
+     "item": null,
+     "exp": 11216
+    },
+    {
+     "name": "Flareon",
+     "gender": "Female",
+     "level": 23,
+     "ability": "Flash Fire",
+     "nature": "Lax",
+     "moves": [
+      "Smog",
+      "Fire Fang",
+      "Fire Blast",
+      "Flame Wheel"
+     ],
+     "ivs": {
+      "HP": 28,
+      "Attack": 7,
+      "Defense": 14,
+      "Special Attack": 23,
+      "Special Defense": 5,
+      "Speed": 19
+     },
+     "item": "Magnet",
+     "exp": 12599
+    },
+    {
+     "name": "Sealeo",
+     "gender": "Female",
+     "level": 26,
+     "ability": "Ice Body",
+     "nature": "Modest",
+     "moves": [
+      "Body Slam",
+      "Swagger",
+      "Rest",
+      "Snore"
+     ],
+     "ivs": {
+      "HP": 22,
+      "Attack": 18,
+      "Defense": 2,
+      "Special Attack": 22,
+      "Special Defense": 13,
+      "Speed": 22
+     },
+     "item": "Quick Claw",
+     "exp": 15175
+    },
+    {
+     "name": "Budew",
+     "gender": "Male",
+     "level": 25,
+     "ability": "Natural Cure",
+     "nature": "Impish",
+     "moves": [
+      "Water Sport",
+      "Sleep Powder",
+      "Worry Seed",
+      "Extrasensory"
+     ],
+     "ivs": {
+      "HP": 30,
+      "Attack": 9,
+      "Defense": 11,
+      "Special Attack": 15,
+      "Special Defense": 1,
+      "Speed": 22
+     },
+     "item": null,
+     "exp": 12797
+    },
+    {
+     "name": "Togetic",
+     "gender": "Male",
+     "level": 24,
+     "ability": "Serene Grace",
+     "nature": "Lax",
+     "moves": [
+      "Wish",
+      "Draining Kiss",
+      "Return",
+      "Ancient Power"
+     ],
+     "ivs": {
+      "HP": 12,
+      "Attack": 25,
+      "Defense": 30,
+      "Special Attack": 12,
+      "Special Defense": 23,
+      "Speed": 3
+     },
+     "item": null,
+     "exp": 11750
+    },
+    {
+     "name": "Surskit",
+     "gender": "Male",
+     "level": 23,
+     "ability": "Swift Swim",
+     "nature": "Jolly",
+     "moves": [
+      "Sweet Scent",
+      "Bubble Beam",
+      "Agility",
+      "Signal Beam"
+     ],
+     "ivs": {
+      "HP": 0,
+      "Attack": 23,
+      "Defense": 17,
+      "Special Attack": 18,
+      "Special Defense": 16,
+      "Speed": 16
+     },
+     "item": "Mental Herb",
+     "exp": 13278
+    }
+   ]
+  },
+  "Fantina": {
+   "trainer": "Gym Leader Fantina 1",
+   "split": "Fantina",
+   "starter": "Turtwig",
+   "player": "Female",
+   "my_team": [
+    {
+     "name": "Torterra",
+     "gender": "Female",
+     "level": 32,
+     "ability": "Shell Armor",
+     "nature": "Gentle",
+     "moves": [
+      "Double Team",
+      "Rock Tomb",
+      "Stone Edge",
+      "Earthquake"
+     ],
+     "ivs": {
+      "HP": 17,
+      "Attack": 11,
+      "Defense": 19,
+      "Special Attack": 31,
+      "Special Defense": 7,
+      "Speed": 25
+     },
+     "item": null,
+     "exp": 29914
+    },
+    {
+     "name": "Vigoroth",
+     "gender": "Male",
+     "level": 34,
+     "ability": "Vital Spirit",
+     "nature": "Modest",
+     "moves": [
+      "Fury Swipes",
+      "Slash",
+      "Crush Claw",
+      "Endure"
+     ],
+     "ivs": {
+      "HP": 15,
+      "Attack": 23,
+      "Defense": 18,
+      "Special Attack": 18,
+      "Special Defense": 23,
+      "Speed": 0
+     },
+     "item": null,
+     "exp": 52349
+    },
+    {
+     "name": "Metang",
+     "gender": null,
+     "level": 34,
+     "ability": "Clear Body",
+     "nature": "Brave",
+     "moves": [
+      "Pursuit",
+      "Confusion",
+      "Miracle Eye",
+      "Iron Defense"
+     ],
+     "ivs": {
+      "HP": 5,
+      "Attack": 8,
+      "Defense": 22,
+      "Special Attack": 20,
+      "Special Defense": 24,
+      "Speed": 14
+     },
+     "item": "Quick Powder",
+     "exp": 53115
+    },
+    {
+     "name": "Gligar",
+     "gender": "Male",
+     "level": 32,
+     "ability": "Hyper Cutter",
+     "nature": "Naive",
+     "moves": [
+      "Slash",
+      "Harden",
+      "Cross Poison",
+      "Screech"
+     ],
+     "ivs": {
+      "HP": 8,
+      "Attack": 12,
+      "Defense": 10,
+      "Special Attack": 14,
+      "Special Defense": 0,
+      "Speed": 16
+     },
+     "item": "Scope Lens",
+     "exp": 28426
+    },
+    {
+     "name": "Rhyhorn",
+     "gender": "Male",
+     "level": 32,
+     "ability": "Rock Head",
+     "nature": "Relaxed",
+     "moves": [
+      "Take Down",
+      "Drill Run",
+      "Crunch",
+      "Rock Slide"
+     ],
+     "ivs": {
+      "HP": 30,
+      "Attack": 21,
+      "Defense": 14,
+      "Special Attack": 20,
+      "Special Defense": 15,
+      "Speed": 29
+     },
+     "item": "Deep Sea Scale",
+     "exp": 43774
+    },
+    {
+     "name": "Zangoose",
+     "gender": "Male",
+     "level": 33,
+     "ability": "Immunity",
+     "nature": "Lonely",
+     "moves": [
+      "Crush Claw",
+      "Swords Dance",
+      "Knock Off",
+      "Attract"
+     ],
+     "ivs": {
+      "HP": 15,
+      "Attack": 13,
+      "Defense": 6,
+      "Special Attack": 15,
+      "Special Defense": 27,
+      "Speed": 16
+     },
+     "item": null,
+     "exp": 50085
+    }
+   ]
+  },
+  "Maylene": {
+   "trainer": "Gym Leader Maylene 1",
+   "split": "Maylene",
+   "starter": "Chimchar",
+   "player": "Female",
+   "my_team": [
+    {
+     "name": "Infernape",
+     "gender": "Male",
+     "level": 39,
+     "ability": "Blaze",
+     "nature": "Docile",
+     "moves": [
+      "Hidden Power",
+      "Feint",
+      "Leer",
+      "Shadow Claw"
+     ],
+     "ivs": {
+      "HP": 29,
+      "Attack": 9,
+      "Defense": 0,
+      "Special Attack": 19,
+      "Special Defense": 30,
+      "Speed": 3
+     },
+     "item": null,
+     "exp": 54203
+    },
+    {
+     "name": "Donphan",
+     "gender": "Male",
+     "level": 41,
+     "ability": "Sand Veil",
+     "nature": "Serious",
+     "moves": [
+      "Magnitude",
+      "Knock Off",
+      "Stealth Rock",
+      "Earthquake"
+     ],
+     "ivs": {
+      "HP": 0,
+      "Attack": 2,
+      "Defense": 2,
+      "Special Attack": 28,
+      "Special Defense": 3,
+      "Speed": 30
+     },
+     "item": "Leftovers",
+     "exp": 71237
+    },
+    {
+     "name": "Electrode",
+     "gender": null,
+     "level": 36,
+     "ability": "Soundproof",
+     "nature": "Adamant",
+     "moves": [
+      "Selfdestruct",
+      "Discharge",
+      "Light Screen",
+      "Magnet Rise"
+     ],
+     "ivs": {
+      "HP": 7,
+      "Attack": 21,
+      "Defense": 30,
+      "Special Attack": 23,
+      "Special Defense": 28,
+      "Speed": 23
+     },
+     "item": null,
+     "exp": 49971
+    },
+    {
+     "name": "Magikarp",
+     "gender": "Female",
+     "level": 41,
+     "ability": "Swift Swim",
+     "nature": "Impish",
+     "moves": [
+      "Splash",
+      "Tackle",
+      "Flail",
+      "Bounce"
+     ],
+     "ivs": {
+      "HP": 6,
+      "Attack": 8,
+      "Defense": 2,
+      "Special Attack": 17,
+      "Special Defense": 18,
+      "Speed": 17
+     },
+     "item": "Full Incense",
+     "exp": 86711
+    },
+    {
+     "name": "Aron",
+     "gender": "Female",
+     "level": 37,
+     "ability": "Sturdy",
+     "nature": "Quiet",
+     "moves": [
+      "Take Down",
+      "Shadow Claw",
+      "Earth Power",
+      "Harden"
+     ],
+     "ivs": {
+      "HP": 2,
+      "Attack": 18,
+      "Defense": 20,
+      "Special Attack": 24,
+      "Special Defense": 5,
+      "Speed": 16
+     },
+     "item": "Toxic Orb",
+     "exp": 66620
+    },
+    {
+     "name": "Delcatty",
+     "gender": "Male",
+     "level": 39,
+     "ability": "Cute Charm",
+     "nature": "Impish",
+     "moves": [
+      "Play Rough",
+      "Sing",
+      "Attract",
+      "Double Slap"
+     ],
+     "ivs": {
+      "HP": 0,
+      "Attack": 9,
+      "Defense": 9,
+      "Special Attack": 6,
+      "Special Defense": 15,
+      "Speed": 0
+     },
+     "item": "Black Glasses",
+     "exp": 49483
+    }
+   ]
+  },
+  "Wake": {
+   "trainer": "Gym Leader Wake 1",
+   "split": "Wake",
+   "starter": "Piplup",
+   "player": "Male",
+   "my_team": [
+    {
+     "name": "Empoleon",
+     "gender": "Female",
+     "level": 42,
+     "ability": "Torrent",
+     "nature": "Rash",
+     "moves": [
+      "Sleep Talk",
+      "Swords Dance",
+      "Flash Cannon",
+      "Whirlpool"
+     ],
+     "ivs": {
+      "HP": 12,
+      "Attack": 17,
+      "Defense": 11,
+      "Special Attack": 6,
+      "Special Defense": 12,
+      "Speed": 10
+     },
+     "item": "Metal Coat",
+     "exp": 68341
+    },
+    {
+     "name": "Beedrill",
+     "gender": "Male",
+     "level": 45,
+     "ability": "Adaptability",
+     "nature": "Docile",
+     "moves": [
+      "Drill Peck",
+      "Endeavor",
+      "Outrage",
+      "Megahorn"
+     ],
+     "ivs": {
+      "HP": 5,
+      "Attack": 8,
+      "Defense": 15,
+      "Special Attack": 2,
+      "Special Defense": 6,
+      "Speed": 15
+     },
+     "item": "Light Ball",
+     "exp": 94609
+    },
+    {
+     "name": "Pidgeot",
+     "gender": "Male",
+     "level": 41,
+     "ability": "Tangled Feet",
+     "nature": "Bashful",
+     "moves": [
+      "Feather Dance",
+      "Agility",
+      "Roost",
+      "Air Cutter"
+     ],
+     "ivs": {
+      "HP": 4,
+      "Attack": 6,
+      "Defense": 29,
+      "Special Attack": 7,
+      "Special Defense": 24,
+      "Speed": 19
+     },
+     "item": null,
+     "exp": 63228
+    },
+    {
+     "name": "Mightyena",
+     "gender": "Female",
+     "level": 44,
+     "ability": "Intimidate",
+     "nature": "Careful",
+     "moves": [
+      "Spite",
+      "Roar",
+      "Yawn",
+      "Sand Attack"
+     ],
+     "ivs": {
+      "HP": 10,
+      "Attack": 29,
+      "Defense": 8,
+      "Special Attack": 15,
+      "Special Defense": 2,
+      "Speed": 23
+     },
+     "item": null,
+     "exp": 89131
+    },
+    {
+     "name": "Skarmory",
+     "gender": "Male",
+     "level": 41,
+     "ability": "Sturdy",
+     "nature": "Mild",
+     "moves": [
+      "Payback",
+      "Night Slash",
+      "Leer",
+      "Secret Power"
+     ],
+     "ivs": {
+      "HP": 12,
+      "Attack": 15,
+      "Defense": 16,
+      "Special Attack": 23,
+      "Special Defense": 7,
+      "Speed": 0
+     },
+     "item": null,
+     "exp": 86322
+    },
+    {
+     "name": "Shelgon",
+     "gender": "Female",
+     "level": 46,
+     "ability": "Rock Head",
+     "nature": "Impish",
+     "moves": [
+      "Scary Face",
+      "Dragon Dance",
+      "Flamethrower",
+      "Dragon Rush"
+     ],
+     "ivs": {
+      "HP": 13,
+      "Attack": 12,
+      "Defense": 18,
+      "Special Attack": 22,
+      "Special Defense": 0,
+      "Speed": 5
+     },
+     "item": "Lucky Punch",
+     "exp": 127243
+    }
+   ]
+  },
+  "Byron": {
+   "trainer": "Gym Leader Byron 1",
+   "split": "Byron",
+   "starter": "Chimchar",
+   "player": "Female",
+   "my_team": [
+    {
+     "name": "Meganium",
+     "gender": "Male",
+     "level": 52,
+     "ability": "Overgrow",
+     "nature": "Quirky",
+     "moves": [
+      "Snore",
+      "Moonblast",
+      "Safeguard",
+      "Outrage"
+     ],
+     "ivs": {
+      "HP": 22,
+      "Attack": 16,
+      "Defense": 16,
+      "Special Attack": 17,
+      "Special Defense": 16,
+      "Speed": 8
+     },
+     "item": "Wide Lens",
+     "exp": 139083
+    },
+    {
+     "name": "Beldum",
+     "gender": null,
+     "level": 50,
+     "ability": "Clear Body",
+     "nature": "Sassy",
+     "moves": [
+      "Take Down",
+      "Zen Headbutt",
+      "Iron Head",
+      "Iron Defense"
+     ],
+     "ivs": {
+      "HP": 25,
+      "Attack": 14,
+      "Defense": 1,
+      "Special Attack": 16,
+      "Special Defense": 2,
+      "Speed": 22
+     },
+     "item": null,
+     "exp": 165613
+    },
+    {
+     "name": "Banette",
+     "gender": "Male",
+     "level": 51,
+     "ability": "Frisk",
+     "nature": "Naughty",
+     "moves": [
+      "Feint Attack",
+      "Embargo",
+      "Gunk Shot",
+      "Psychic"
+     ],
+     "ivs": {
+      "HP": 30,
+      "Attack": 18,
+      "Defense": 24,
+      "Special Attack": 29,
+      "Special Defense": 5,
+      "Speed": 28
+     },
+     "item": null,
+     "exp": 107830
+    },
+    {
+     "name": "Happiny",
+     "gender": "Female",
+     "level": 54,
+     "ability": "Natural Cure",
+     "nature": "Gentle",
+     "moves": [
+      "Uproar",
+      "Light Screen",
+      "Sunny Day",
+      "Sweet Kiss"
+     ],
+     "ivs": {
+      "HP": 4,
+      "Attack": 30,
+      "Defense": 22,
+      "Special Attack": 6,
+      "Special Defense": 16,
+      "Speed": 23
+     },
+     "item": "Silver Powder",
+     "exp": 129267
+    },
+    {
+     "name": "Gardevoir",
+     "gender": "Male",
+     "level": 51,
+     "ability": "Trace",
+     "nature": "Brave",
+     "moves": [
+      "Calm Mind",
+      "Moonblast",
+      "Hypnosis",
+      "Captivate"
+     ],
+     "ivs": {
+      "HP": 25,
+      "Attack": 5,
+      "Defense": 18,
+      "Special Attack": 9,
+      "Special Defense": 5,
+      "Speed": 13
+     },
+     "item": null,
+     "exp": 173902
+    },
+    {
+     "name": "Abomasnow",
+     "gender": "Male",
+     "level": 50,
+     "ability": "Soundproof",
+     "nature": "Hardy",
+     "moves": [
+      "Earthquake",
+      "Razor Leaf",
+      "Blizzard",
+      "Sheer Cold"
+     ],
+     "ivs": {
+      "HP": 22,
+      "Attack": 22,
+      "Defense": 24,
+      "Special Attack": 8,
+      "Special Defense": 21,
+      "Speed": 23
+     },
+     "item": "Lucky Punch",
+     "exp": 161898
+    }
+   ]
+  },
+  "Candice": {
+   "trainer": "Gym Leader Candice 1",
+   "split": "Candice",
+   "starter": "Chimchar",
+   "player": "Female",
+   "my_team": [
+    {
+     "name": "Infernape",
+     "gender": "Female",
+     "level": 53,
+     "ability": "Blaze",
+     "nature": "Quirky",
+     "moves": [
+      "Vacuum Wave",
+      "Torment",
+      "Leer",
+      "Rock Tomb"
+     ],
+     "ivs": {
+      "HP": 23,
+      "Attack": 22,
+      "Defense": 14,
+      "Special Attack": 23,
+      "Special Defense": 11,
+      "Speed": 13
+     },
+     "item": null,
+     "exp": 149885
+    },
+    {
+     "name": "Kangaskhan",
+     "gender": "Female",
+     "level": 57,
+     "ability": "Scrappy",
+     "nature": "Modest",
+     "moves": [
+      "Aerial Ace",
+      "Rage",
+      "Comet Punch",
+      "Reversal"
+     ],
+     "ivs": {
+      "HP": 5,
+      "Attack": 5,
+      "Defense": 28,
+      "Special Attack": 7,
+      "Special Defense": 26,
+      "Speed": 16
+     },
+     "item": null,
+     "exp": 189978
+    },
+    {
+     "name": "Cacturne",
+     "gender": "Female",
+     "level": 58,
+     "ability": "Water Absorb",
+     "nature": "Calm",
+     "moves": [
+      "Nasty Plot",
+      "Giga Drain",
+      "Rest",
+      "Leer"
+     ],
+     "ivs": {
+      "HP": 13,
+      "Attack": 26,
+      "Defense": 8,
+      "Special Attack": 19,
+      "Special Defense": 11,
+      "Speed": 19
+     },
+     "item": "Quick Claw",
+     "exp": 191945
+    },
+    {
+     "name": "Machamp",
+     "gender": "Female",
+     "level": 56,
+     "ability": "Guts",
+     "nature": "Modest",
+     "moves": [
+      "Karate Chop",
+      "Scary Face",
+      "Protect",
+      "Leer"
+     ],
+     "ivs": {
+      "HP": 31,
+      "Attack": 15,
+      "Defense": 22,
+      "Special Attack": 8,
+      "Special Defense": 13,
+      "Speed": 18
+     },
+     "item": "Sticky Barb",
+     "exp": 172103
+    },
+    {
+     "name": "Mr_mime",
+     "gender": "Female",
+     "level": 53,
+     "ability": "Technician",
+     "nature": "Bold",
+     "moves": [
+      "Nasty Plot",
+      "Confusion",
+      "Endure",
+      "Safeguard"
+     ],
+     "ivs": {
+      "HP": 27,
+      "Attack": 2,
+      "Defense": 22,
+      "Special Attack": 29,
+      "Special Defense": 14,
+      "Speed": 17
+     },
+     "item": null,
+     "exp": 154390
+    },
+    {
+     "name": "Crobat",
+     "gender": "Male",
+     "level": 57,
+     "ability": "Inner Focus",
+     "nature": "Mild",
+     "moves": [
+      "Air Slash",
+      "Zen Headbutt",
+      "Nasty Plot",
+      "Aerial Ace"
+     ],
+     "ivs": {
+      "HP": 21,
+      "Attack": 24,
+      "Defense": 27,
+      "Special Attack": 22,
+      "Special Defense": 13,
+      "Speed": 29
+     },
+     "item": null,
+     "exp": 191671
+    }
+   ]
+  },
+  "Volkner": {
+   "trainer": "Gym Leader Volkner 1",
+   "split": "Volkner",
+   "starter": "Turtwig",
+   "player": "Female",
+   "my_team": [
+    {
+     "name": "Turtwig",
+     "gender": "Male",
+     "level": 64,
+     "ability": "Shell Armor",
+     "nature": "Naughty",
+     "moves": [
+      "Body Slam",
+      "Mega Drain",
+      "Giga Drain",
+      "Leaf Storm"
+     ],
+     "ivs": {
+      "HP": 29,
+      "Attack": 25,
+      "Defense": 27,
+      "Special Attack": 17,
+      "Special Defense": 10,
+      "Speed": 31
+     },
+     "item": "Adamant Orb",
+     "exp": 271049
+    },
+    {
+     "name": "Chatot",
+     "gender": "Female",
+     "level": 63,
+     "ability": "Soundproof",
+     "nature": "Naughty",
+     "moves": [
+      "Ominous Wind",
+      "Feather Dance",
+      "Agility",
+      "Hurricane"
+     ],
+     "ivs": {
+      "HP": 16,
+      "Attack": 6,
+      "Defense": 3,
+      "Special Attack": 3,
+      "Special Defense": 11,
+      "Speed": 0
+     },
+     "item": null,
+     "exp": 257439
+    },
+    {
+     "name": "Slaking",
+     "gender": "Male",
+     "level": 63,
+     "ability": "Truant",
+     "nature": "Relaxed",
+     "moves": [
+      "Flail",
+      "Hidden Power",
+      "Punishment",
+      "Captivate"
+     ],
+     "ivs": {
+      "HP": 11,
+      "Attack": 10,
+      "Defense": 17,
+      "Special Attack": 11,
+      "Special Defense": 12,
+      "Speed": 30
+     },
+     "item": "Grip Claw",
+     "exp": 325067
+    },
+    {
+     "name": "Gastrodon",
+     "gender": "Female",
+     "level": 62,
+     "ability": "Storm Drain",
+     "nature": "Jolly",
+     "moves": [
+      "Mirror Coat",
+      "Acid Armor",
+      "Amnesia",
+      "Recover"
+     ],
+     "ivs": {
+      "HP": 17,
+      "Attack": 1,
+      "Defense": 5,
+      "Special Attack": 31,
+      "Special Defense": 3,
+      "Speed": 8
+     },
+     "item": "Metal Coat",
+     "exp": 242779
+    },
+    {
+     "name": "Flareon",
+     "gender": "Female",
+     "level": 59,
+     "ability": "Flash Fire",
+     "nature": "Brave",
+     "moves": [
+      "Flamethrower",
+      "Close Combat",
+      "Last Resort",
+      "Flare Blitz"
+     ],
+     "ivs": {
+      "HP": 22,
+      "Attack": 1,
+      "Defense": 28,
+      "Special Attack": 4,
+      "Special Defense": 17,
+      "Speed": 7
+     },
+     "item": null,
+     "exp": 209998
+    },
+    {
+     "name": "Gengar",
+     "gender": "Male",
+     "level": 64,
+     "ability": "Levitate",
+     "nature": "Serious",
+     "moves": [
+      "Lick",
+      "Nightmare",
+      "Spite",
+      "Sucker Punch"
+     ],
+     "ivs": {
+      "HP": 25,
+      "Attack": 21,
+      "Defense": 29,
+      "Special Attack": 29,
+      "Special Defense": 14,
+      "Speed": 27
+     },
+     "item": null,
+     "exp": 270454
+    }
+   ]
+  },
+  "Cyrus 3": {
+   "trainer": "Galactic Boss Cyrus 3",
+   "split": "Volkner",
+   "starter": "Chimchar",
+   "player": "Male",
+   "my_team": [
+    {
+     "name": "Mismagius",
+     "gender": "Male",
+     "level": 59,
+     "ability": "Levitate",
+     "nature": "Rash",
+     "moves": [
+      "Psywave",
+      "Nasty Plot",
+      "Astonish",
+      "Moonblast"
+     ],
+     "ivs": {
+      "HP": 23,
+      "Attack": 28,
+      "Defense": 4,
+      "Special Attack": 15,
+      "Special Defense": 10,
+      "Speed": 10
+     },
+     "item": "Wise Glasses",
+     "exp": 169691
+    },
+    {
+     "name": "Hoothoot",
+     "gender": "Female",
+     "level": 62,
+     "ability": "Insomnia",
+     "nature": "Quiet",
+     "moves": [
+      "Air Slash",
+      "Roost",
+      "Uproar",
+      "Hurricane"
+     ],
+     "ivs": {
+      "HP": 2,
+      "Attack": 4,
+      "Defense": 0,
+      "Special Attack": 9,
+      "Special Defense": 23,
+      "Speed": 8
+     },
+     "item": "Wave Incense",
+     "exp": 246709
+    },
+    {
+     "name": "Gorebyss",
+     "gender": "Female",
+     "level": 60,
+     "ability": "Hydration",
+     "nature": "Docile",
+     "moves": [
+      "Baton Pass",
+      "Confuse Ray",
+      "Endure",
+      "Hydro Pump"
+     ],
+     "ivs": {
+      "HP": 24,
+      "Attack": 0,
+      "Defense": 6,
+      "Special Attack": 7,
+      "Special Defense": 21,
+      "Speed": 29
+     },
+     "item": null,
+     "exp": 195836
+    },
+    {
+     "name": "Wobbuffet",
+     "gender": "Female",
+     "level": 59,
+     "ability": "Shadow Tag",
+     "nature": "Brave",
+     "moves": [
+      "Counter",
+      "Mirror Coat",
+      "Safeguard",
+      "Destiny Bond"
+     ],
+     "ivs": {
+      "HP": 30,
+      "Attack": 29,
+      "Defense": 14,
+      "Special Attack": 7,
+      "Special Defense": 29,
+      "Speed": 22
+     },
+     "item": null,
+     "exp": 207643
+    },
+    {
+     "name": "Wailord",
+     "gender": "Female",
+     "level": 61,
+     "ability": "Oblivious",
+     "nature": "Bold",
+     "moves": [
+      "Protect",
+      "Amnesia",
+      "Hydro Pump",
+      "Fissure"
+     ],
+     "ivs": {
+      "HP": 29,
+      "Attack": 3,
+      "Defense": 15,
+      "Special Attack": 0,
+      "Special Defense": 20,
+      "Speed": 7
+     },
+     "item": null,
+     "exp": 294411
+    },
+    {
+     "name": "Manaphy",
+     "gender": null,
+     "level": 59,
+     "ability": "Hydration",
+     "nature": "Timid",
+     "moves": [
+      "Aqua Ring",
+      "Swift",
+      "Heart Swap",
+      "Bubble"
+     ],
+     "ivs": {
+      "HP": 24,
+      "Attack": 14,
+      "Defense": 27,
+      "Special Attack": 26,
+      "Special Defense": 21,
+      "Speed": 16
+     },
+     "item": null,
+     "exp": 263029
+    }
+   ]
+  },
+  "Barry 6-P": {
+   "trainer": "Barry 6-P",
+   "split": "Volkner",
+   "starter": "Piplup",
+   "player": "Female",
+   "my_team": [
+    {
+     "name": "Empoleon",
+     "gender": "Female",
+     "level": 60,
+     "ability": "Vital Spirit",
+     "nature": "Docile",
+     "moves": [
+      "Whirlpool",
+      "Yawn",
+      "Drill Peck",
+      "Hydro Pump"
+     ],
+     "ivs": {
+      "HP": 15,
+      "Attack": 31,
+      "Defense": 0,
+      "Special Attack": 7,
+      "Special Defense": 5,
+      "Speed": 24
+     },
+     "item": "Choice Band",
+     "exp": 215218
+    },
+    {
+     "name": "Alakazam",
+     "gender": "Female",
+     "level": 57,
+     "ability": "Magic Guard",
+     "nature": "Sassy",
+     "moves": [
+      "Drain Punch",
+      "Substitute",
+      "Thunder Wave",
+      "Ice Punch"
+     ],
+     "ivs": {
+      "HP": 1,
+      "Attack": 17,
+      "Defense": 27,
+      "Special Attack": 4,
+      "Special Defense": 23,
+      "Speed": 28
+     },
+     "item": "Black Sludge",
+     "exp": 181830
+    },
+    {
+     "name": "Omastar",
+     "gender": "Female",
+     "level": 57,
+     "ability": "Swift Swim",
+     "nature": "Careful",
+     "moves": [
+      "Power Gem",
+      "Gyro Ball",
+      "Scald",
+      "Wring Out"
+     ],
+     "ivs": {
+      "HP": 15,
+      "Attack": 26,
+      "Defense": 9,
+      "Special Attack": 26,
+      "Special Defense": 17,
+      "Speed": 25
+     },
+     "item": null,
+     "exp": 192564
+    },
+    {
+     "name": "Articuno",
+     "gender": null,
+     "level": 61,
+     "ability": "Snow Cloak",
+     "nature": "Bashful",
+     "moves": [
+      "Air Cutter",
+      "Roost",
+      "Hail",
+      "Sheer Cold"
+     ],
+     "ivs": {
+      "HP": 24,
+      "Attack": 13,
+      "Defense": 21,
+      "Special Attack": 2,
+      "Special Defense": 9,
+      "Speed": 2
+     },
+     "item": "Razor Claw",
+     "exp": 284306
+    },
+    {
+     "name": "Typhlosion",
+     "gender": "Male",
+     "level": 58,
+     "ability": "Adaptability",
+     "nature": "Bold",
+     "moves": [
+      "Flamethrower",
+      "Rollout",
+      "Double-Edge",
+      "Captivate"
+     ],
+     "ivs": {
+      "HP": 11,
+      "Attack": 27,
+      "Defense": 7,
+      "Special Attack": 24,
+      "Special Defense": 26,
+      "Speed": 18
+     },
+     "item": "Icy Rock",
+     "exp": 196092
+    },
+    {
+     "name": "Tentacruel",
+     "gender": "Female",
+     "level": 61,
+     "ability": "Clear Body",
+     "nature": "Bold",
+     "moves": [
+      "Secret Power",
+      "Giga Drain",
+      "Hydro Pump",
+      "Wring Out"
+     ],
+     "ivs": {
+      "HP": 19,
+      "Attack": 19,
+      "Defense": 19,
+      "Special Attack": 22,
+      "Special Defense": 15,
+      "Speed": 18
+     },
+     "item": null,
+     "exp": 293449
+    }
+   ]
+  },
+  "Cynthia": {
+   "trainer": "Champion Cynthia 1-1",
+   "split": "Champion",
+   "starter": "Chimchar",
+   "player": "Male",
+   "my_team": [
+    {
+     "name": "Infernape",
+     "gender": "Male",
+     "level": 79,
+     "ability": "Blaze",
+     "nature": "Mild",
+     "moves": [
+      "Torment",
+      "Fire Spin",
+      "Vacuum Wave",
+      "Fake Out"
+     ],
+     "ivs": {
+      "HP": 10,
+      "Attack": 26,
+      "Defense": 30,
+      "Special Attack": 4,
+      "Special Defense": 27,
+      "Speed": 20
+     },
+     "item": null,
+     "exp": 507876
+    },
+    {
+     "name": "Quagsire",
+     "gender": "Female",
+     "level": 79,
+     "ability": "Unaware",
+     "nature": "Timid",
+     "moves": [
+      "Muddy Water",
+      "Mist",
+      "Endure",
+      "Recover"
+     ],
+     "ivs": {
+      "HP": 14,
+      "Attack": 11,
+      "Defense": 13,
+      "Special Attack": 11,
+      "Special Defense": 7,
+      "Speed": 7
+     },
+     "item": null,
+     "exp": 511740
+    },
+    {
+     "name": "Gallade",
+     "gender": "Male",
+     "level": 75,
+     "ability": "Steadfast",
+     "nature": "Jolly",
+     "moves": [
+      "Night Slash",
+      "False Swipe",
+      "Feint",
+      "Fury Cutter"
+     ],
+     "ivs": {
+      "HP": 17,
+      "Attack": 9,
+      "Defense": 19,
+      "Special Attack": 22,
+      "Special Defense": 26,
+      "Speed": 20
+     },
+     "item": "White Herb",
+     "exp": 541657
+    },
+    {
+     "name": "Unown",
+     "gender": null,
+     "level": 77,
+     "ability": "Levitate",
+     "nature": "Bold",
+     "moves": [
+      "Hidden Power",
+      "Cosmic Power",
+      "Earth Power",
+      "Ancient Power"
+     ],
+     "ivs": {
+      "HP": 23,
+      "Attack": 13,
+      "Defense": 7,
+      "Special Attack": 8,
+      "Special Defense": 3,
+      "Speed": 8
+     },
+     "item": null,
+     "exp": 463522
+    },
+    {
+     "name": "Shiftry",
+     "gender": "Female",
+     "level": 80,
+     "ability": "Chlorophyll",
+     "nature": "Lonely",
+     "moves": [
+      "Whirlwind",
+      "Nasty Plot",
+      "Hurricane",
+      "Leaf Storm"
+     ],
+     "ivs": {
+      "HP": 2,
+      "Attack": 0,
+      "Defense": 25,
+      "Special Attack": 3,
+      "Special Defense": 21,
+      "Speed": 12
+     },
+     "item": "Griseous Orb",
+     "exp": 542624
+    },
+    {
+     "name": "Stunky",
+     "gender": "Male",
+     "level": 80,
+     "ability": "Aftermath",
+     "nature": "Lonely",
+     "moves": [
+      "Fire Blast",
+      "Sucker Punch",
+      "Gunk Shot",
+      "Explosion"
+     ],
+     "ivs": {
+      "HP": 6,
+      "Attack": 7,
+      "Defense": 20,
+      "Special Attack": 29,
+      "Special Defense": 28,
+      "Speed": 0
+     },
+     "item": null,
+     "exp": 521872
+    }
+   ]
+  },
+  "Gardenia split: Ace Trainer Laura 1": {
+   "trainer": "Ace Trainer Laura 1",
+   "split": "Gardenia",
+   "starter": "Chimchar",
+   "player": "Female",
+   "my_team": [
+    {
+     "name": "Monferno",
+     "gender": "Female",
+     "level": 24,
+     "ability": "Iron Fist",
+     "nature": "Lonely",
+     "moves": [
+      "Mach Punch",
+      "Flame Wheel",
+      "Low Kick",
+      "Fake Out"
+     ],
+     "ivs": {
+      "HP": 18,
+      "Attack": 27,
+      "Defense": 11,
+      "Special Attack": 14,
+      "Special Defense": 6,
+      "Speed": 4
+     },
+     "item": "Sharp Beak",
+     "exp": 10299
+    },
+    {
+     "name": "Heracross",
+     "gender": "Female",
+     "level": 23,
+     "ability": "Guts",
+     "nature": "Serious",
+     "moves": [
+      "Aerial Ace",
+      "Bug Bite",
+      "Rock Slide",
+      "Fury Attack"
+     ],
+     "ivs": {
+      "HP": 7,
+      "Attack": 9,
+      "Defense": 29,
+      "Special Attack": 10,
+      "Special Defense": 14,
+      "Speed": 17
+     },
+     "item": null,
+     "exp": 15645
+    },
+    {
+     "name": "Chinchou",
+     "gender": "Female",
+     "level": 21,
+     "ability": "Water Absorb",
+     "nature": "Docile",
+     "moves": [
+      "Spark",
+      "Supersonic",
+      "Thunder Wave",
+      "Thunderbolt"
+     ],
+     "ivs": {
+      "HP": 12,
+      "Attack": 18,
+      "Defense": 30,
+      "Special Attack": 15,
+      "Special Defense": 24,
+      "Speed": 22
+     },
+     "item": "Sea Incense",
+     "exp": 12760
+    },
+    {
+     "name": "Lunatone",
+     "gender": null,
+     "level": 20,
+     "ability": "Levitate",
+     "nature": "Rash",
+     "moves": [
+      "Hypnosis",
+      "Tackle",
+      "Psywave",
+      "Ice Beam"
+     ],
+     "ivs": {
+      "HP": 29,
+      "Attack": 20,
+      "Defense": 21,
+      "Special Attack": 13,
+      "Special Defense": 13,
+      "Speed": 4
+     },
+     "item": null,
+     "exp": 7034
+    },
+    {
+     "name": "Poochyena",
+     "gender": "Female",
+     "level": 22,
+     "ability": "Quick Feet",
+     "nature": "Lonely",
+     "moves": [
+      "Assurance",
+      "Roar",
+      "Tackle",
+      "Rock Smash"
+     ],
+     "ivs": {
+      "HP": 4,
+      "Attack": 21,
+      "Defense": 7,
+      "Special Attack": 23,
+      "Special Defense": 4,
+      "Speed": 10
+     },
+     "item": null,
+     "exp": 10744
+    },
+    {
+     "name": "Mamoswine",
+     "gender": "Male",
+     "level": 25,
+     "ability": "Snow Cloak",
+     "nature": "Impish",
+     "moves": [
+      "Bulldoze",
+      "Endure",
+      "Mud Bomb",
+      "Avalanche"
+     ],
+     "ivs": {
+      "HP": 5,
+      "Attack": 16,
+      "Defense": 3,
+      "Special Attack": 14,
+      "Special Defense": 23,
+      "Speed": 5
+     },
+     "item": null,
+     "exp": 20838
+    }
+   ]
+  },
+  "Fantina split: School Kid Mackenzie 1": {
+   "trainer": "School Kid Mackenzie 1",
+   "split": "Fantina",
+   "starter": "Turtwig",
+   "player": "Female",
+   "my_team": [
+    {
+     "name": "Krabby",
+     "gender": "Male",
+     "level": 23,
+     "ability": "Shell Armor",
+     "nature": "Gentle",
+     "moves": [
+      "Bubble",
+      "Vice Grip",
+      "Stomp",
+      "Attract"
+     ],
+     "ivs": {
+      "HP": 19,
+      "Attack": 2,
+      "Defense": 14,
+      "Special Attack": 12,
+      "Special Defense": 2,
+      "Speed": 29
+     },
+     "item": "Adamant Orb",
+     "exp": 12848
+    }
+   ]
+  },
+  "Maylene split: Galactic Grunt 15": {
+   "trainer": "Galactic Grunt 15",
+   "split": "Maylene",
+   "starter": "Turtwig",
+   "player": "Female",
+   "my_team": [
+    {
+     "name": "Pinsir",
+     "gender": "Male",
+     "level": 31,
+     "ability": "Hyper Cutter",
+     "nature": "Quirky",
+     "moves": [
+      "Double Hit",
+      "Brick Break",
+      "Toxic",
+      "Sleep Talk"
+     ],
+     "ivs": {
+      "HP": 8,
+      "Attack": 18,
+      "Defense": 13,
+      "Special Attack": 4,
+      "Special Defense": 15,
+      "Speed": 30
+     },
+     "item": "Deep Sea Tooth",
+     "exp": 40732
+    },
+    {
+     "name": "Combusken",
+     "gender": "Male",
+     "level": 28,
+     "ability": "Blaze",
+     "nature": "Lax",
+     "moves": [
+      "Double Kick",
+      "Rock Smash",
+      "Growl",
+      "Focus Energy"
+     ],
+     "ivs": {
+      "HP": 28,
+      "Attack": 23,
+      "Defense": 9,
+      "Special Attack": 8,
+      "Special Defense": 20,
+      "Speed": 19
+     },
+     "item": null,
+     "exp": 19024
+    },
+    {
+     "name": "Kingdra",
+     "gender": "Female",
+     "level": 32,
+     "ability": "Sniper",
+     "nature": "Bashful",
+     "moves": [
+      "Dragon Rage",
+      "Octazooka",
+      "Double Team",
+      "Muddy Water"
+     ],
+     "ivs": {
+      "HP": 8,
+      "Attack": 8,
+      "Defense": 12,
+      "Special Attack": 1,
+      "Special Defense": 19,
+      "Speed": 9
+     },
+     "item": null,
+     "exp": 33328
+    },
+    {
+     "name": "Finneon",
+     "gender": "Female",
+     "level": 27,
+     "ability": "Swift Swim",
+     "nature": "Impish",
+     "moves": [
+      "Flash",
+      "Sleep Talk",
+      "Captivate",
+      "Safeguard"
+     ],
+     "ivs": {
+      "HP": 30,
+      "Attack": 29,
+      "Defense": 22,
+      "Special Attack": 30,
+      "Special Defense": 24,
+      "Speed": 30
+     },
+     "item": "Expert Belt",
+     "exp": 30173
+    }
+   ]
+  },
+  "Wake split: Fisherman Erick 1": {
+   "trainer": "Fisherman Erick 1",
+   "split": "Wake",
+   "starter": "Turtwig",
+   "player": "Female",
+   "my_team": [
+    {
+     "name": "Grotle",
+     "gender": "Female",
+     "level": 36,
+     "ability": "Overgrow",
+     "nature": "Adamant",
+     "moves": [
+      "Mega Drain",
+      "Withdraw",
+      "Bulldoze",
+      "Tackle"
+     ],
+     "ivs": {
+      "HP": 31,
+      "Attack": 13,
+      "Defense": 9,
+      "Special Attack": 20,
+      "Special Defense": 8,
+      "Speed": 20
+     },
+     "item": "Razor Claw",
+     "exp": 43136
+    },
+    {
+     "name": "Sableye",
+     "gender": "Female",
+     "level": 38,
+     "ability": "Magic Guard",
+     "nature": "Jolly",
+     "moves": [
+      "Night Shade",
+      "Leer",
+      "Power Gem",
+      "Scratch"
+     ],
+     "ivs": {
+      "HP": 14,
+      "Attack": 3,
+      "Defense": 6,
+      "Special Attack": 28,
+      "Special Defense": 21,
+      "Speed": 24
+     },
+     "item": null,
+     "exp": 51723
+    },
+    {
+     "name": "Hypno",
+     "gender": "Female",
+     "level": 41,
+     "ability": "Insomnia",
+     "nature": "Naive",
+     "moves": [
+      "Psych Up",
+      "Zen Headbutt",
+      "Wake-Up Slap",
+      "Taunt"
+     ],
+     "ivs": {
+      "HP": 5,
+      "Attack": 21,
+      "Defense": 10,
+      "Special Attack": 15,
+      "Special Defense": 31,
+      "Speed": 21
+     },
+     "item": null,
+     "exp": 73895
+    },
+    {
+     "name": "Victreebel",
+     "gender": "Female",
+     "level": 40,
+     "ability": "Chlorophyll",
+     "nature": "Naive",
+     "moves": [
+      "Spit Up",
+      "Sweet Scent",
+      "Grass Knot",
+      "Synthesis"
+     ],
+     "ivs": {
+      "HP": 20,
+      "Attack": 0,
+      "Defense": 13,
+      "Special Attack": 13,
+      "Special Defense": 5,
+      "Speed": 6
+     },
+     "item": null,
+     "exp": 56969
+    },
+    {
+     "name": "Natu",
+     "gender": "Male",
+     "level": 41,
+     "ability": "Synchronize",
+     "nature": "Mild",
+     "moves": [
+      "Psycho Shift",
+      "Lucky Chant",
+      "Power Swap",
+      "Leer"
+     ],
+     "ivs": {
+      "HP": 23,
+      "Attack": 29,
+      "Defense": 12,
+      "Special Attack": 6,
+      "Special Defense": 9,
+      "Speed": 11
+     },
+     "item": null,
+     "exp": 73172
+    }
+   ]
+  },
+  "Byron split: Picnicker Summer 1": {
+   "trainer": "Picnicker Summer 1",
+   "split": "Byron",
+   "starter": "Chimchar",
+   "player": "Male",
+   "my_team": [
+    {
+     "name": "Infernape",
+     "gender": "Male",
+     "level": 45,
+     "ability": "Blaze",
+     "nature": "Calm",
+     "moves": [
+      "Feint",
+      "Close Combat",
+      "Dig",
+      "Endure"
+     ],
+     "ivs": {
+      "HP": 26,
+      "Attack": 20,
+      "Defense": 7,
+      "Special Attack": 7,
+      "Special Defense": 7,
+      "Speed": 10
+     },
+     "item": "Big Root",
+     "exp": 83344
+    },
+    {
+     "name": "Medicham",
+     "gender": "Male",
+     "level": 43,
+     "ability": "Pure Power",
+     "nature": "Brave",
+     "moves": [
+      "Ice Punch",
+      "Shadow Ball",
+      "Zen Headbutt",
+      "Mind Reader"
+     ],
+     "ivs": {
+      "HP": 6,
+      "Attack": 29,
+      "Defense": 19,
+      "Special Attack": 18,
+      "Special Defense": 27,
+      "Speed": 17
+     },
+     "item": "Magnet",
+     "exp": 81558
+    },
+    {
+     "name": "Lickilicky",
+     "gender": "Female",
+     "level": 44,
+     "ability": "Oblivious",
+     "nature": "Docile",
+     "moves": [
+      "Zen Headbutt",
+      "Rollout",
+      "Refresh",
+      "Thrash"
+     ],
+     "ivs": {
+      "HP": 16,
+      "Attack": 0,
+      "Defense": 27,
+      "Special Attack": 3,
+      "Special Defense": 6,
+      "Speed": 7
+     },
+     "item": null,
+     "exp": 85770
+    }
+   ]
+  },
+  "Candice split: Galactic Grunt 30": {
+   "trainer": "Galactic Grunt 30",
+   "split": "Candice",
+   "starter": "Piplup",
+   "player": "Female",
+   "my_team": [
+    {
+     "name": "Empoleon",
+     "gender": "Male",
+     "level": 49,
+     "ability": "Vital Spirit",
+     "nature": "Bashful",
+     "moves": [
+      "Flash Cannon",
+      "Roar",
+      "Protect",
+      "Drill Peck"
+     ],
+     "ivs": {
+      "HP": 9,
+      "Attack": 22,
+      "Defense": 22,
+      "Special Attack": 5,
+      "Special Defense": 1,
+      "Speed": 12
+     },
+     "item": "Mystic Water",
+     "exp": 109966
+    },
+    {
+     "name": "Pikachu",
+     "gender": "Female",
+     "level": 49,
+     "ability": "Lightning Rod",
+     "nature": "Quirky",
+     "moves": [
+      "Discharge",
+      "Facade",
+      "Thunderbolt",
+      "Tail Whip"
+     ],
+     "ivs": {
+      "HP": 20,
+      "Attack": 9,
+      "Defense": 4,
+      "Special Attack": 29,
+      "Special Defense": 31,
+      "Speed": 12
+     },
+     "item": "Light Ball",
+     "exp": 123190
+    },
+    {
+     "name": "Dragonair",
+     "gender": "Female",
+     "level": 51,
+     "ability": "Marvel Scale",
+     "nature": "Careful",
+     "moves": [
+      "Dragon Rush",
+      "Attract",
+      "Extreme Speed",
+      "Dragon Pulse"
+     ],
+     "ivs": {
+      "HP": 31,
+      "Attack": 28,
+      "Defense": 22,
+      "Special Attack": 11,
+      "Special Defense": 22,
+      "Speed": 1
+     },
+     "item": "Choice Specs",
+     "exp": 166690
+    },
+    {
+     "name": "Electrike",
+     "gender": "Female",
+     "level": 50,
+     "ability": "Lightning Rod",
+     "nature": "Timid",
+     "moves": [
+      "Crunch",
+      "Wild Charge",
+      "Shock Wave",
+      "Thunder"
+     ],
+     "ivs": {
+      "HP": 12,
+      "Attack": 0,
+      "Defense": 12,
+      "Special Attack": 14,
+      "Special Defense": 0,
+      "Speed": 4
+     },
+     "item": null,
+     "exp": 165539
+    },
+    {
+     "name": "Staraptor",
+     "gender": "Female",
+     "level": 48,
+     "ability": "Reckless",
+     "nature": "Gentle",
+     "moves": [
+      "Close Combat",
+      "Take Down",
+      "Roost",
+      "Whirlwind"
+     ],
+     "ivs": {
+      "HP": 28,
+      "Attack": 29,
+      "Defense": 17,
+      "Special Attack": 1,
+      "Special Defense": 7,
+      "Speed": 28
+     },
+     "item": "Smooth Rock",
+     "exp": 108240
+    }
+   ]
+  },
+  "Volkner split: Fisherman Cole 1": {
+   "trainer": "Fisherman Cole 1",
+   "split": "Volkner",
+   "starter": "Chimchar",
+   "player": "Male",
+   "my_team": [
+    {
+     "name": "Infernape",
+     "gender": "Male",
+     "level": 58,
+     "ability": "Iron Fist",
+     "nature": "Jolly",
+     "moves": [
+      "Substitute",
+      "Fire Spin",
+      "Aerial Ace",
+      "Rock Tomb"
+     ],
+     "ivs": {
+      "HP": 25,
+      "Attack": 15,
+      "Defense": 19,
+      "Special Attack": 22,
+      "Special Defense": 10,
+      "Speed": 11
+     },
+     "item": null,
+     "exp": 194688
+    },
+    {
+     "name": "Mantine",
+     "gender": "Female",
+     "level": 57,
+     "ability": "Swift Swim",
+     "nature": "Impish",
+     "moves": [
+      "Mirror Coat",
+      "Bubble Beam",
+      "Aqua Ring",
+      "Hydro Pump"
+     ],
+     "ivs": {
+      "HP": 23,
+      "Attack": 16,
+      "Defense": 23,
+      "Special Attack": 23,
+      "Special Defense": 6,
+      "Speed": 8
+     },
+     "item": "Never-Melt Ice",
+     "exp": 233705
+    },
+    {
+     "name": "Weezing",
+     "gender": "Female",
+     "level": 58,
+     "ability": "Levitate",
+     "nature": "Jolly",
+     "moves": [
+      "Dark Pulse",
+      "Gunk Shot",
+      "Explosion",
+      "Rollout"
+     ],
+     "ivs": {
+      "HP": 2,
+      "Attack": 8,
+      "Defense": 28,
+      "Special Attack": 17,
+      "Special Defense": 20,
+      "Speed": 0
+     },
+     "item": null,
+     "exp": 203346
+    },
+    {
+     "name": "Clefable",
+     "gender": "Female",
+     "level": 57,
+     "ability": "Magic Guard",
+     "nature": "Modest",
+     "moves": [
+      "Double Slap",
+      "Minimize",
+      "Metronome",
+      "Moonblast"
+     ],
+     "ivs": {
+      "HP": 2,
+      "Attack": 19,
+      "Defense": 10,
+      "Special Attack": 11,
+      "Special Defense": 8,
+      "Speed": 31
+     },
+     "item": "Power Belt",
+     "exp": 148720
+    },
+    {
+     "name": "Azumarill",
+     "gender": "Female",
+     "level": 59,
+     "ability": "Thick Fat",
+     "nature": "Brave",
+     "moves": [
+      "Belly Drum",
+      "Endure",
+      "Bubble",
+      "Scald"
+     ],
+     "ivs": {
+      "HP": 1,
+      "Attack": 24,
+      "Defense": 1,
+      "Special Attack": 5,
+      "Special Defense": 16,
+      "Speed": 11
+     },
+     "item": null,
+     "exp": 170629
+    },
+    {
+     "name": "Victreebel",
+     "gender": "Female",
+     "level": 54,
+     "ability": "Chlorophyll",
+     "nature": "Jolly",
+     "moves": [
+      "Swallow",
+      "Stockpile",
+      "Power Whip",
+      "Leaf Storm"
+     ],
+     "ivs": {
+      "HP": 3,
+      "Attack": 30,
+      "Defense": 15,
+      "Special Attack": 15,
+      "Special Defense": 2,
+      "Speed": 10
+     },
+     "item": null,
+     "exp": 155945
+    }
+   ]
+  },
+  "Champion split: Veteran Terrell 1": {
+   "trainer": "Veteran Terrell 1",
+   "split": "Champion",
+   "starter": "Chimchar",
+   "player": "Male",
+   "my_team": [
+    {
+     "name": "Infernape",
+     "gender": "Female",
+     "level": 65,
+     "ability": "Iron Fist",
+     "nature": "Bashful",
+     "moves": [
+      "Torment",
+      "Fire Spin",
+      "Slack Off",
+      "Taunt"
+     ],
+     "ivs": {
+      "HP": 2,
+      "Attack": 9,
+      "Defense": 3,
+      "Special Attack": 17,
+      "Special Defense": 28,
+      "Speed": 2
+     },
+     "item": null,
+     "exp": 276806
+    },
+    {
+     "name": "Whiscash",
+     "gender": "Male",
+     "level": 68,
+     "ability": "Anticipation",
+     "nature": "Hardy",
+     "moves": [
+      "Earthquake",
+      "Dragon Dance",
+      "Hydro Pump",
+      "Bounce"
+     ],
+     "ivs": {
+      "HP": 23,
+      "Attack": 4,
+      "Defense": 18,
+      "Special Attack": 6,
+      "Special Defense": 7,
+      "Speed": 20
+     },
+     "item": null,
+     "exp": 327822
+    },
+    {
+     "name": "Dewgong",
+     "gender": "Male",
+     "level": 68,
+     "ability": "Thick Fat",
+     "nature": "Impish",
+     "moves": [
+      "Safeguard",
+      "Dive",
+      "Hail",
+      "Toxic"
+     ],
+     "ivs": {
+      "HP": 15,
+      "Attack": 23,
+      "Defense": 6,
+      "Special Attack": 27,
+      "Special Defense": 17,
+      "Speed": 2
+     },
+     "item": "King's Rock",
+     "exp": 327308
+    },
+    {
+     "name": "Donphan",
+     "gender": "Female",
+     "level": 64,
+     "ability": "Sand Veil",
+     "nature": "Relaxed",
+     "moves": [
+      "Ice Shard",
+      "Giga Impact",
+      "Fury Attack",
+      "Rock Smash"
+     ],
+     "ivs": {
+      "HP": 30,
+      "Attack": 14,
+      "Defense": 0,
+      "Special Attack": 7,
+      "Special Defense": 13,
+      "Speed": 21
+     },
+     "item": "Full Incense",
+     "exp": 271381
+    },
+    {
+     "name": "Jynx",
+     "gender": "Female",
+     "level": 63,
+     "ability": "Forewarn",
+     "nature": "Relaxed",
+     "moves": [
+      "Hidden Power",
+      "Blizzard",
+      "Ice Beam",
+      "Focus Punch"
+     ],
+     "ivs": {
+      "HP": 22,
+      "Attack": 14,
+      "Defense": 11,
+      "Special Attack": 3,
+      "Special Defense": 3,
+      "Speed": 20
+     },
+     "item": null,
+     "exp": 255528
+    }
+   ]
+  }
+ }
+}

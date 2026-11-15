@@ -1,0 +1,79 @@
+"""NeuralNetwork/arena.py and the bench set: the statistics, a tiny battle in this process, the stored set.
+The compiled run on pinned workers is `python -m benchmarks.run baseline --smoke`."""
+import math
+from Models.idx_const import FIELD_LEN, POK_LEN
+from NeuralNetwork import arena
+from NeuralNetwork.scenarios import SPLITS, is_boss, load_bench_set, scenario_battle
+from SearchEngine import my_mcts
+from SearchEngine.models import ROOT_C, TREE_C
+
+BENCH = load_bench_set()
+SMALL = "Roark-004"  # one of mine against Barry 1-C's one
+
+
+def test_wilson_and_mean_ci():
+    low, high = arena.wilson(50, 100)
+    assert 0.40 < low < 0.41 and 0.59 < high < 0.60
+    assert arena.wilson(0, 0) == (0.0, 0.0)
+    assert arena.wilson(10, 10)[1] == 1.0
+    mean, half = arena.mean_ci([1.0, 3.0])
+    assert mean == 2.0 and math.isclose(half, 1.96 * math.sqrt(2 / 2))
+    assert arena.mean_ci([5.0]) == (5.0, 0.0)
+
+
+def _battle(value, win, dead, searched=2, iterations=200, stops=0):
+    return {"value": value, "win": win, "dead": dead, "decisions": 3, "searched": searched,
+            "iterations": iterations, "stops": stops, "search_s": 0.01 * searched, "wall_s": 0.1,
+            "capped": 0}
+
+
+def test_summarize_and_paired():
+    battles = [_battle(1.0, 1, 0), _battle(0.5, 1, 2, stops=1), _battle(0.0, 0, 0)]
+    s = arena.summarize(battles)
+    assert s["n"] == 3 and math.isclose(s["win"], 2 / 3)
+    assert s["deaths_per_win"] == 1.0  # deaths count only in wins
+    assert math.isclose(s["value"], 0.5)
+    assert s["it_per_decision"] == 100 and math.isclose(s["us_per_it"], 100.0)
+    assert math.isclose(s["stop_share"], 1 / 6)
+    results = {("a", "x"): _battle(1.0, 1, 0), ("a", "y"): _battle(0.5, 1, 0),
+               ("b", "x"): _battle(0.0, 0, 0), ("b", "y"): _battle(0.0, 0, 0)}
+    mean, _ = arena.paired(results, ["a", "b"], "x", "y")
+    assert mean == 0.25
+
+
+def test_a_battle_plays_to_the_end_in_this_process():
+    scn = BENCH["roark"][SMALL]
+    out = arena.play_all({SMALL: scn}, [arena.Agent("tiny", 0.001), arena.Agent("tiny c", 0.001, c=0.5)],
+                         workers=0)
+    for agent in ("tiny", "tiny c"):
+        b = out[(SMALL, agent)]
+        assert 1 <= b["decisions"] < arena.MAX_DECISIONS and b["iterations"] >= b["searched"]
+        assert b["win"] in (0, 1) and 0.0 <= b["value"] <= 1.0
+    win, value = arena.rollout_estimate(scn, 1, n=2)
+    assert 0.0 <= win <= 1.0 and 0.0 <= value <= 1.0
+
+
+def test_an_agent_sets_and_restores_c():
+    default = (TREE_C, ROOT_C)
+    assert (my_mcts.TREE_C, my_mcts.ROOT_C) == default  # the battle test put them back
+    arena._apply(arena.Agent("x", 0.1, c=0.5, root_c=0.7))  # pylint: disable=protected-access
+    assert (my_mcts.TREE_C, my_mcts.ROOT_C) == (0.5, 0.7)
+    arena._apply(arena.Agent("x", 0.1))  # pylint: disable=protected-access
+    assert (my_mcts.TREE_C, my_mcts.ROOT_C) == default
+
+
+def test_bench_set_is_stored_and_builds():
+    """The stored set, not a fresh draw: 300 Roark scenarios, 12 per split in the cost sample"""
+    roark, cost = BENCH["roark"], BENCH["cost_sample"]
+    assert len(roark) == 300 and all(s["split"] == "Roark" for s in roark.values())
+    assert 0.3 < sum(is_boss(s["trainer"]) for s in roark.values()) / len(roark) < 0.5
+    assert sum(s["trainer"] == "Gym Leader Roark 1" for s in roark.values()) >= 30
+    assert [sum(s["split"] == split for s in cost.values()) for split in SPLITS] == [12] * len(SPLITS)
+    for scn in (*roark.values(), *cost.values()):
+        assert scenario_battle(scn).size == 12 * POK_LEN + FIELD_LEN
+
+
+def test_nearly_decided_is_a_rollout_win_share_of_90_percent_or_more(monkeypatch):
+    for share, decided in ((0.9, True), (1.0, True), (0.875, False), (0.0, False)):
+        monkeypatch.setattr(arena, "rollout_estimate", lambda scn, seed, s=share: (s, s))
+        assert arena.nearly_decided({}, 0) is decided

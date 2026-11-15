@@ -275,6 +275,20 @@ def test_species_learnsets():
     assert not _failures(sorted(pkDB.items()), check)
 
 
+def test_species_tms():
+    """Every species has a TM/HM list (RP sheet DEX tab) of MoveDB moves that ItemLocationDB places
+    as a TM or HM, with no repeats. Mew learns all 100"""
+    with open(os.path.join(ROOT, "DataBase", "ItemLocationDB.json"), encoding="utf-8") as f:
+        places = json.load(f)["locations"].values()
+    taught = {e["move"] for entries in places for e in entries if e["kind"] in ("tm", "hm")}
+    def check(entry):
+        tms = entry["tms"]
+        assert len(tms) == len(set(tms)) and set(tms) <= taught and set(tms) <= set(moveDB), tms
+    assert not _failures(sorted(pkDB.items()), check)
+    assert set(pkDB["Mew"]["tms"]) == taught and len(taught) == 100
+    assert pkDB["Magikarp"]["tms"] == [] and "Earthquake" in pkDB["Garchomp"]["tms"]
+
+
 def test_genderless_species():
     """[SD] pokedex gender "N" and [pp] GENDER_RATIO_NO_GENDER agree on every species, forms included"""
     assert {name for name, entry in pkDB.items() if entry.get("genderless") is True} == {

@@ -7,7 +7,7 @@ from Engine.speed import check_speed
 from Models.idx_const import FIELD_LEN, MOVE_STRIDE, OFFSET_MOVE, POK_LEN, Pok
 from SearchEngine import my_mcts
 from SearchEngine.models import ACTION_SLOT, Node, valid_action_mask
-from benchmarks.fights import FIGHTS, fight, seed_all
+from benchmarks.fights import FIGHTS, LATER_FIGHTS, fight, seed_all
 from benchmarks.play import MAX_DECISIONS, play
 from benchmarks.report import Report
 from benchmarks.tuning import _SETS, BASELINE, POSITIONS, _rank_key, _set_values, position
@@ -15,8 +15,9 @@ from benchmarks.tuning import _SETS, BASELINE, POSITIONS, _rank_key, _set_values
 
 def test_every_fight_builds():
     """TrainerDB edits can remove what a fight is made of"""
-    for name in FIGHTS:
+    for name in (*FIGHTS, *LATER_FIGHTS):
         assert fight(name).size == 12 * POK_LEN + FIELD_LEN, name
+    assert len(LATER_FIGHTS) >= 10 and not set(FIGHTS) & set(LATER_FIGHTS)
 
 
 def test_tuning_positions_build():

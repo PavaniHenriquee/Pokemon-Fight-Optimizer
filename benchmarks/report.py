@@ -23,6 +23,7 @@ class Budget:
     full_tables: bool = False  # Every row of docs/NN_MEASUREMENTS.md's tables, not only the telling ones
     search_seconds: float = 20
     search_passes: int = 1
+    later_seconds: float = 4  # each of fights.LATER_FIGHTS, one pass
     worker_seconds: float = 10
     rate_seconds: float = 8
     bringup_seconds: float = 10
@@ -37,13 +38,14 @@ class Budget:
 
 # The plan's full tables and battle counts, about 1.5 hours
 LONG = Budget(
-    name="long", full_tables=True, search_seconds=30, search_passes=2, worker_seconds=30,
+    name="long", full_tables=True, search_seconds=30, search_passes=2, later_seconds=15,
+    worker_seconds=30,
     rate_seconds=20, bringup_seconds=20, battle_fraction=1.0, states=40_000, train_seconds=6,
     vram_states=400_000, rounds=7,
 )
 # Checks that every section still works. Its numbers mean nothing and aren't saved
 SMOKE = Budget(
-    name="smoke", smoke=True, search_seconds=2, worker_seconds=2, rate_seconds=2,
+    name="smoke", smoke=True, search_seconds=2, later_seconds=1, worker_seconds=2, rate_seconds=2,
     bringup_seconds=2, rollouts=200, battle_fraction=0.01, max_iters=200, states=2000,
     train_seconds=0.5, vram_states=4000, rounds=1,
 )

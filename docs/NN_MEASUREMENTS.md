@@ -155,3 +155,68 @@ Those are at batch 4096 or more. One state through torch takes 109 µs on the CP
 Data on disk: a state is 4282 `int32`, 16.7 KB raw. `np.savez_compressed` gives 224 bytes per state in battle order and 460 shuffled, on the test fights only, so sampled teams will compress somewhat less. Shards write at 18-25k states/s and read at 125-170k. 100k raw states take 1.6 GB of RAM.
 
 **The shell's drift.** It reads 23 of 54 Pokemon slots, 19 of 72 move slots, 0 of 12 item slots, 15 of 34 field slots and 9 of 31 `VolStatus` bits. It has no `VolStatus2`, side conditions, Gravity, locks or timers, and no Baton Pass phase. It still imports and compiles.
+
+## Step 2, whole-game baseline (2026-11-15)
+
+`python -m benchmarks.run baseline --long`, `benchmarks/results/2026-11-15_1404.md` (per-battle results in `results/arena/`), 20 minutes on 8 pinned workers of the 7800X3D. Today's rollouts, wall clock per decision, the backend's stop rule, the most visited root action played. Bench set: `NeuralNetwork/data/bench_set.json`.
+
+**Roark-split set before the filter**, 300 scenarios (40% against bosses, 60 of them Gym Leader Roark), same seeds for every budget. The stored set is now the filtered one below:
+
+| Per decision | Win (95% CI) | Deaths/win | Value ± CI    | Paired vs 2 s  | Searched decisions | It/decision | µs/it | Stop rule fired | s/battle |
+| ------------ | ------------ | ---------- | ------------- | -------------- | ------------------ | ----------- | ----- | --------------- | -------- |
+| 0.02 s       | 67.0% (61-72) | 0.41      | 0.591 ± 0.051 | -0.058 ± 0.028 | 10.6               | 494         | 41    | 0%              | 0.2      |
+| 0.1 s        | 70.0% (65-75) | 0.32      | 0.630 ± 0.051 | -0.018 ± 0.032 | 9.1                | 2,581       | 39    | 0%              | 0.9      |
+| 0.5 s        | 71.0% (66-76) | 0.28      | 0.648 ± 0.050 | -0.001 ± 0.033 | 8.7                | 14,289      | 36    | 0.6%            | 4.4      |
+| 2 s          | 72.3% (67-77) | 0.32      | 0.649 ± 0.049 | -              | 8.7                | 51,298      | 38    | 11.8%           | 16.9     |
+
+- Past 0.5 s more time buys nothing measurable on this set. Only 0.02 s is clearly worse than 2 s.
+- CVaR15 of value was 0.000 for every budget: more than 15% of the battles are losses, and a loss is worth 0. CVaR is no longer reported (your call, Step 1a already showed it didn't help).
+- By fight at 2 s: Gym Leader Roark 33% won (13% at 0.02 s), Barry 2 40%, Barry 1, Dawn 1 and Lucas 1 90-95%, the other trainers 83%. Sampled teams are weaker than a prepared run's, most of all against Roark.
+
+**Cost sample**, 12 scenarios per split (half bosses), 0.5 s and 2 s:
+
+| Split    | Win 0.5 / 2 s | Searched decisions (2 s) | µs/it (2 s) | Stop rule (2 s) | s/battle 0.5 / 2 s | Battles/hour, 8 workers, 0.5 / 2 s |
+| -------- | ------------- | ------------------------ | ----------- | --------------- | ------------------ | ---------------------------------- |
+| Roark    | 83% / 67%     | 8.9                      | 40          | 11%             | 4.4 / 17.3         | 6,502 / 1,667                      |
+| Gardenia | 33% / 33%     | 11.3                     | 39          | 11%             | 5.9 / 22.2         | 4,850 / 1,296                      |
+| Fantina  | 50% / 50%     | 8.6                      | 31          | 14%             | 4.0 / 16.5         | 7,125 / 1,743                      |
+| Maylene  | 50% / 50%     | 6.2                      | 33          | 18%             | 3.5 / 11.4         | 8,227 / 2,517                      |
+| Wake     | 17% / 17%     | 14.5                     | 44          | 6%              | 7.4 / 28.9         | 3,886 / 996                        |
+| Byron    | 33% / 42%     | 9.0                      | 35          | 8%              | 5.4 / 17.7         | 5,311 / 1,628                      |
+| Candice  | 33% / 50%     | 11.8                     | 37          | 7%              | 5.0 / 23.5         | 5,767 / 1,226                      |
+| Volkner  | 67% / 67%     | 10.1                     | 36          | 12%             | 5.5 / 19.2         | 5,221 / 1,501                      |
+| Champion | 33% / 33%     | 11.2                     | 41          | 12%             | 5.6 / 21.7         | 5,174 / 1,324                      |
+
+- **A late fight costs about what an early one does.** 31-44 µs per iteration in every split, 6-15 searched decisions per battle, no battle near the 300-decision cap. The Risks section's "several times slower" didn't happen: data and arena rates in Stage B are within 2x of Roark's.
+- The stop rule (30,000 visits on a finished path) fires in 6-18% of 2 s decisions and almost never below that.
+- 12 per split is too few for win rates (CIs of ±25 points). It was only for cost.
+
+**The "nearly decided" check**: search at 2 s by the 32-rollout win share from the start.
+
+| Rollout win share | Roark set: n | Search win | Search value | Cost sample: n | Search win | Search value |
+| ----------------- | ------------ | ---------- | ------------ | -------------- | ---------- | ------------ |
+| 0                 | 90           | 21.1%      | 0.147        | 62             | 12.9%      | 0.062        |
+| over 0, to 0.1    | 29           | 75.9%      | 0.500        | 6              | 50.0%      | 0.354        |
+| 0.1-0.5           | 49           | 91.8%      | 0.792        | 18             | 88.9%      | 0.664        |
+| 0.5-0.9           | 51           | 98.0%      | 0.937        | 10             | 100.0%     | 0.953        |
+| 0.9 to under 1    | 26           | 100.0%     | 0.980        | 4              | 100.0%     | 0.997        |
+| 1                 | 55           | 100.0%     | 0.998        | 8              | 100.0%     | 0.944        |
+
+- Rollouts read low, as expected: at 5% for rollouts the search wins 76%.
+- The top is decided: from 0.9 up, search won all 93. 0.5-0.9 is 98-100% won.
+- The bottom isn't: at 0 rollout wins the search still wins 13-21%, so a 0 doesn't mean lost. A third of the Roark set and over half of the cost sample start there.
+
+**The filtered set (the stored one).** `benchmarks/results/2026-11-15_1438.md`, 25 minutes. `python -m NeuralNetwork.make_bench_set` redrew the set without the scenarios 32 rollouts win 90% or more of: 158 dropped, 150 of them from the 450 Roark draws. Still 40% bosses, 72 Gym Leader Roark.
+
+| Per decision | Win (95% CI)  | Deaths/win | Value ± CI    | Paired vs 2 s  | Searched decisions | It/decision | µs/it | Stop rule fired | s/battle |
+| ------------ | ------------- | ---------- | ------------- | -------------- | ------------------ | ----------- | ----- | --------------- | -------- |
+| 0.02 s       | 50.0% (44-56) | 0.63       | 0.401 ± 0.050 | -0.109 ± 0.041 | 11.9               | 480         | 42    | 0%              | 0.2      |
+| 0.1 s        | 58.0% (52-63) | 0.55       | 0.476 ± 0.050 | -0.034 ± 0.036 | 10.6               | 2,619       | 39    | 0%              | 1.1      |
+| 0.5 s        | 58.0% (52-63) | 0.40       | 0.496 ± 0.051 | -0.014 ± 0.034 | 9.9                | 14,098      | 36    | 0.8%            | 5.0      |
+| 2 s          | 59.0% (53-64) | 0.42       | 0.510 ± 0.052 | -              | 9.5                | 49,821      | 39    | 11.6%           | 18.5     |
+
+- The filter does what it's for: the gap between budgets doubles (0.02 s against 2 s: -0.058 before, -0.109 now), so arms are easier to tell apart. Past 0.1 s the differences are still inside their CIs.
+- Deaths per win fall from 0.63 to 0.42 with time, the clearest effect of a bigger budget.
+- By fight at 2 s: Gym Leader Roark 39% won, Barry 2 33%, Barry 1 67%, Dawn 1 86%, Lucas 1 83%, the other trainers 68%.
+- 13 Roark scenarios land at 0.9-1 in the report's own estimate: it reruns the 32 rollouts with other seeds, so scenarios near the line move across it.
+- Cost sample, battles per hour on 8 workers: 3,000-6,400 at 0.5 s and 960-1,700 at 2 s per split.

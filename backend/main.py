@@ -20,13 +20,8 @@ import numpy as np
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from Models.idx_const import Pok, POK_LEN, Move, MOVE_STRIDE
-from Models.constants import (
-    _FIELD_TURN,
-    _FIELD_AI_ITEM1, _FIELD_AI_ITEM2, _FIELD_AI_ITEM3, _FIELD_AI_ITEM4, _FIELD_TERRAIN,
-)
-from Models.helper import Terrain, ActionType
-from Models.pokemon import Pokemon
-from Engine.engine_helper import start_of_battle, SPITE_PP
+from Models.helper import ActionType
+from Engine.engine_helper import SPITE_PP
 from SearchEngine.models import (
     GameState, Node, reconstruct_battle_array, real_position, foe_pp_along_path, opp_turns,
     OPP_SWITCHED, bench_max_hp,
@@ -35,13 +30,13 @@ from SearchEngine.my_mcts import _select_expand, _rollout, _backprop, find_best_
 from SearchEngine.helper import prune_dominated, _truncate_subtree
 from Utils.jit import njit
 from Utils.memory import physical_memory
-from Utils.helper import to_battle_array
+from Utils.build import build_battle, MY_FRIENDSHIP
 from Utils.loader import natures
 from Utils.exp_tables import EXP_TABLE
 from DataBase.loader import pkDB, moveDB, abDB, itemDB
 from DataBase.PkDB import PokemonName, PokIdToName, sprite_id
 from DataBase.MoveDB import MoveName
-from DataBase.support import TRAINER_ITEMS, trainer_lacks
+from DataBase.support import trainer_lacks
 from .serializer import (   # relative import within the backend package
     serialize_node, opp_move_label, battle_sprite, _extract_moves,
 )
@@ -84,10 +79,6 @@ _LOG_DIR = _log_dir()
 # backend start moves the last one to PREV_SEARCH, like Electron's backend.log to backend.prev.log
 LAST_SEARCH = "last_search.npz"
 PREV_SEARCH = "prev_search.npz"
-
-_TRAINER_ITEM_FIELDS = (
-    _FIELD_AI_ITEM1, _FIELD_AI_ITEM2, _FIELD_AI_ITEM3, _FIELD_AI_ITEM4,
-)
 
 @njit
 def _seed_numba(seed: int) -> None:
@@ -182,9 +173,6 @@ _session: Session | None = None
 _warmup_running = False  # True while the startup warm-up compiles / loads the engine
 
 # ─── battle builder ──────────────────────────────────────────────────────────
-# My Pokemon's friendship when the box doesn't say, the most Return gets
-MY_FRIENDSHIP = 255
-
 
 class BoxEntry(BaseModel):
     """Persisted Pokémon in the player's box."""
@@ -515,45 +503,12 @@ async def _launch(root_state: GameState, battle: np.ndarray, max_iterations: int
 
 # ─── REST endpoints ───────────────────────────────────────────────────────────
 
-def _giratina_form(name: str, item: str | None, ability: str) -> tuple[str, str]:
-    """Giratina's form follows its held item ([pp] BoxPokemon_SetGiratinaForm): Origin with a
-    Griseous Orb, Altered without, with that form's ability when the form changes"""
-    if name not in ("Giratina", "Giratina_origin"):
-        return name, ability
-    form = "Giratina_origin" if item == "Griseous Orb" else "Giratina"
-    if form != name:
-        ability = pkDB[form]["abilities"][0]
-    return form, ability
-
-
 def _build_battle(config: BattleConfig) -> np.ndarray:
-    """Battle array for a config: both parties, start of battle, trainer items, terrain"""
-    def make_pokemon(p: PokemonConfig, friendship: int | None = None) -> Pokemon:
-        moves = [m for m in p.moves if m]
-        name, ability = _giratina_form(p.name, p.item, p.ability)
-        # A box saved before PkDB knew it can still say Male
-        gender = None if pkDB[name].get("genderless") else p.gender
-        return Pokemon(
-            name, gender, p.level, ability, p.nature, moves,
-            ivs=p.ivs,
-            item=p.item if p.item else None,
-            friendship=p.friendship if p.friendship is not None else friendship,
-            exp=p.exp,
-        )
-
-    my_party  = [make_pokemon(p, MY_FRIENDSHIP) for p in config.my_team]
-    opp_party = [make_pokemon(p) for p in config.opp_team]
-    battle    = to_battle_array(my_party, opp_party)
-
-    if battle[_FIELD_TURN] == 0:
-        start_of_battle(battle)
-
-    for i, item_name in enumerate(config.trainer_items[:4]):
-        val = TRAINER_ITEMS.get(item_name, 0)
-        if val:
-            battle[_TRAINER_ITEM_FIELDS[i]] = val
-    battle[_FIELD_TERRAIN] = getattr(Terrain, config.terrain.upper())
-    return battle
+    """Battle array for a config: both parties, start of battle, trainer items, terrain (Utils/build.py)"""
+    return build_battle(
+        [p.model_dump() for p in config.my_team], [p.model_dump() for p in config.opp_team],
+        config.trainer_items, config.terrain,
+    )
 
 
 _WARMUP_CONFIG = BattleConfig(

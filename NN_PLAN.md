@@ -20,7 +20,7 @@ Plan approved 2026-11-05. Revised 2026-11-14: the engine now runs the whole game
 | 1    | Renegade Platinum learnsets in PkDB               | [x]    |
 | 1a   | Values for `best_action`                          | [x]    |
 | 1b   | Move `_select_expand`'s hot parts into njit       | [x]    |
-| 2    | Scenario sampler, arena, whole-game baseline      | [ ]    |
+| 2    | Scenario sampler, arena, whole-game baseline      | [x]    |
 | 3    | State encoder (replaces the shell), coverage test | [ ]    |
 | 4    | njit inference and weights file                   | [ ]    |
 | 5    | Data generation                                   | [ ]    |
@@ -64,10 +64,10 @@ Steps 2 to 4 are built for the whole game from the start. Only the data, the tra
 
 - **State:** 4788 `int32` (12 Pokemon of 395, then 48 field slots). A Pokemon is 88 base slots, 3 ability slots, 4 moves of 73 and 12 item slots. Levels and exp change mid-battle (`Engine/experience.py`), and there are three phases, Baton Pass included.
 - **Search:** `c` 0.3, `ROOT_C` 1.2, no risk term (Step 1a). The app has no iteration budget: it runs until 30,000 visits on a finished path, Stop or the memory reserve (`docs/ENGINE_NOTES.md`, Search details).
-- **Speed:** the four early test fights run 19-34% fewer iterations/s than in the 2026-11-05 tables, and a rollout there now costs 31-95 µs (2.5 µs in Dallas). Nothing past Roark has been measured.
+- **Speed:** the four early test fights run 19-34% fewer iterations/s than in the 2026-11-05 tables, and a rollout there now costs 31-95 µs (2.5 µs in Dallas). Step 2 timed every split: 31-44 µs per iteration and 6-15 searched decisions per battle throughout (`docs/NN_MEASUREMENTS.md`).
 - **Shell:** `NeuralNetwork/models.py` still imports and compiles, and `benchmarks/` uses it. It reads a small part of today's state.
 - **Data the plan used to fetch from the sheet is in the repo:** `EncounterDB.json` (83 locations in story order, evolution lines and methods), `ItemLocationDB.json` (218 item and 100 TM pickups by location), and `UserData/box.json` filled from a save import.
-- **Not in the repo:** a table saying which locations come before which split, and which species can learn which TM. Step 2 needs both.
+- **Added in Step 2:** `NeuralNetwork/data/availability.json` (which locations, methods and items each split reaches) and PkDB's `tms` (RP TM/HM compatibilities from the DEX tab).
 
 ## Design decisions
 
@@ -102,27 +102,16 @@ The current list. The reasoning and numbers behind the 2026-11-05/06 ones are in
 
 `Node` objects stay. The snapshot's arrays are filled in njit (`_fill_snapshot`), and each tree level is one njit call (`_select_step`, `_expand_step`), which builds exactly the same seeded tree as before. +11% to +29% iterations/s on the test fights. What's left of select/expand (45-72 µs) is mostly the trainer AI pick and `step_arr`, engine work, so a later speed-up has to come from there or from fewer levels, not from the tree code.
 
-### Step 2: scenario sampler, arena, whole-game baseline
+### Step 2: done (2026-11-15)
 
-No network yet. This defines how everything later gets judged, and it measures the baseline that replaces the early-game tables.
+`NeuralNetwork/scenarios.py` draws seeded scenarios for any split (`scenario(seed, split, trainer)`, plain JSON with names), `Utils/build.py` is the one battle builder, `NeuralNetwork/arena.py` plays agents on pinned workers, and `python -m benchmarks.run baseline [--long]` runs the baseline. `NeuralNetwork/data/bench_set.json` is frozen: 300 Roark-split scenarios and a cost sample of 12 per split. `benchmarks/fights.py` has `LATER_FIGHTS` (10 bosses and one other trainer per split) for `search`. Baseline in `docs/NN_MEASUREMENTS.md`, notes in `docs/NN_LOG.md`.
 
-- `NeuralNetwork/scenarios.py`, seeded, for one split or all of them:
-  - Foe: a TrainerDB entry with its held items, bag items and terrain. A rival variant is only drawn with a matching starter (`if_starter`, `if_player`).
-  - My team: size 1-6, level from the trainer's top level -3 to +2.
-  - Species pool: what `EncounterDB.json` offers up to that trainer's split, evolved by its `evolutions`. "Lv. N" can be applied directly; stones and the other methods need a rule. **The table of which locations come before which split doesn't exist yet.** It goes in a small data file for your review. Some slots (10-20%) come from all of PkDB for robustness.
-  - Moves: the latest 4 learned at or below the level, with some older picks and some of PkDB's `tutor` moves mixed in. **TM moves can't be drawn today:** `ItemLocationDB.json` says where each TM is, but nothing says which species learn it. Your call in this step: add that data, or leave TM moves to real teams.
-  - Ability from PkDB, random nature, IVs and gender, a known exp so level-ups happen mid-battle, and sometimes a held item that `ItemLocationDB.json` offers by that split.
-  - Fights that 32 of today's rollouts call nearly decided are mostly dropped, since they teach little. Rollouts read low, so check the thresholds against search results first.
-- `_build_battle` lives in `backend/main.py`, and importing `backend` turns on the backend cache and deletes old cache folders. So extract its body into `Utils/helper.py` and have the backend call it. `benchmarks/fights.py` has its own copy today.
-- `NeuralNetwork/arena.py`: full battles for an agent, where an agent is a search budget, a leaf evaluator and optional `c` / `ROOT_C`. Single-action decisions skip the search. It reports win %, deaths per win, mean value, CVaR15 of value, confidence intervals and decisions/s, overall and per split. Arms play the same scenarios so differences are paired. Budgets are wall clock per decision, with at most 8 pinned workers and nothing else heavy running.
-- `NeuralNetwork/data/bench_set.json`: fixed scenarios stored by name, so id shifts don't change them. About 300 from the Roark split for Stage A. For Stage B, every split, weighted toward bosses (Gym Leaders, rivals, Galactic commanders, the Elite Four, the Champion), with its size set from the measured cost per battle. Real teams from the box can be added as a read-only copy; nothing here writes `UserData/`.
-- Baseline, today's rollouts at 0.02 s, 0.1 s, 0.5 s and 2 s per decision:
-  - First the Roark-split set.
-  - Then a small sample from each split to learn what a late fight costs: decisions per battle, µs per iteration, how often the stop rule fires. A 6-against-6 fight at level 50+ has never been timed, so size Stage B from this.
-  - Results go in `docs/NN_MEASUREMENTS.md`.
-- Add a few later fights to `benchmarks/fights.py` (which ones is your call), so `quick` stops timing the early game only.
+What later steps must know:
 
-Tests: every sampled scenario builds in every split, the same seed gives the same scenario, and an arena smoke run works at tiny budgets.
+- A late fight costs about what an early one does, so Stage B needs no special sizing for cost. Past 0.5 s per decision the Roark set shows no gain.
+- **(your call, 2026-11-15) No CVaR** in the arena or the gates: Step 1a showed it didn't help, and on this set it was 0 for every arm.
+- **(your call, 2026-11-15) Nearly decided means 32 rollouts win 90% or more** (`arena.nearly_decided`): search won all 93 of those. They're dropped from the bench set (redrawn by `python -m NeuralNetwork.make_bench_set`) and Step 5 drops them too. A 0 stays, search still wins 13-21% there.
+- Open: the Stage B bench set's size and boss weighting. Cost doesn't limit it (3,900-8,200 battles an hour at 0.5 s, before the filter).
 
 ### Step 3: state encoder
 
@@ -151,7 +140,7 @@ Tests in `tests/test_nn_inference.py`: output matches a stored fixture, probabil
 - Pipeline bring-up: states from rollout play, labelled by 16 of today's rollouts each. These labels only prove the pipeline works.
 - Real data: battles played by search at a fixed budget per decision (1000 or 5000 iterations, chosen when this step starts). Each decision records the state, the root's outcome-class distribution for the chosen action, root visit shares (stored now, used by Step 10), the valid-action mask, and later the battle's real outcome class.
 - **Stage A:** Roark-split scenarios. The old estimate was 2.5-3.5M states per 8-hour night at 1000 iterations from the early hard fights; measure it again.
-- **Stage B:** all 9 splits, the same number of battles from each to start. The rate comes from Step 2's cost sample. Later fights have more decisions and cost more per iteration, so expect fewer battles per night.
+- **Stage B:** all 9 splits, the same number of battles from each to start. The rate comes from Step 2's cost sample: later fights cost about what Roark's do (within 2x per battle).
 
 Add `.nn_data/` to `.gitignore`. Tests: a shard round-trips, and a wrong layout hash is refused.
 
@@ -181,7 +170,6 @@ Tests in `tests/test_search.py`: per-action rows add up with fractional wins and
 **Gate 2**, on the bench set at 0.02 s, 0.1 s and 0.5 s per decision, Stage A on the Roark split and Stage B on every split:
 
 - Mean battle value above today's rollouts, with the 95% CI of the paired difference above 0.
-- CVaR15 no worse.
 - In Stage B, no split clearly worse than rollouts (its paired CI entirely below 0).
 - Record how much more time rollouts need to match it. That is the speed multiple, and the target is 5x.
 
@@ -212,7 +200,7 @@ If it fails, try in this order: mix the network with today's rollouts at the lea
 ## Risks
 
 - **One network from level 5 to 78.** The plan's sizes and data estimates came from four fights at level 12-18. The whole game has 505 species, 467 moves, weather, hazards, set-up and held items, so it may need a wider network and far more data than Stage A suggests. Stage B's gates per split are there to show it.
-- **What a late fight costs is unknown.** No fight past Roark has been timed. Data generation, the arena and the baseline itself could be several times slower there, which Step 2's cost sample measures before anything is sized.
+- **What a late fight costs** was measured in Step 2: about the same as an early one per iteration and per battle. This risk is closed.
 - **Sampler versus your real teams.** TM moves can't be drawn and the availability table is a judgement call. Report the bench set by trainer, and add real teams from the box.
 - **Engine changes make a model stale.** The engine is complete, so this now means bug fixes rather than new moves. Retraining must stay one command. Layout mismatches refuse to load and engine changes warn.
 - **It may simply not win.** In the early fights rollouts plus search already win 93-99% of both Roark fights at about 2 s per decision. The gates exist so that gets found out early.

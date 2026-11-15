@@ -1,35 +1,21 @@
 """The test fights behind the numbers in docs/NN_MEASUREMENTS.md, and the helpers to build and seed them.
 
 TrainerDB entries are used whole with only the level changed, and foes keep their TrainerDB items.
-build_battle does what backend/main.py _build_battle does. backend isn't imported here because
-importing it turns on its own Numba cache and deletes old cache folders.
+fight builds with Utils/build.py, like backend/main.py _build_battle. backend isn't imported here
+because importing it turns on its own Numba cache and deletes old cache folders.
 """
 import json
 import os
 import random
 import numpy as np
-from Engine.engine_helper import start_of_battle
-from Models.constants import (
-    _FIELD_AI_ITEM1, _FIELD_AI_ITEM2, _FIELD_AI_ITEM3, _FIELD_AI_ITEM4, _FIELD_TERRAIN, _FIELD_TURN,
-    _POTIONS_FULL_HEAL, _POTIONS_FULL_RESTORE, _POTIONS_HYPER_POTION, _POTIONS_POTION,
-    _POTIONS_SUPER_POTION, _POTIONS_X_DEFEND, _POTIONS_X_SPECIAL, _POTIONS_X_SPEED,
-)
-from Models.helper import Terrain
 from Models.pokemon import Pokemon
-from Utils.helper import to_battle_array
+from Utils.build import build_battle
 from Utils.jit import njit
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 with open(os.path.join(ROOT, "DataBase", "TrainerDB.json"), encoding="utf-8") as _f:
     TRAINERS = json.load(_f)
 
-_ITEM_FIELDS = (_FIELD_AI_ITEM1, _FIELD_AI_ITEM2, _FIELD_AI_ITEM3, _FIELD_AI_ITEM4)
-_ITEMS = {
-    "Potion": _POTIONS_POTION, "Super Potion": _POTIONS_SUPER_POTION,
-    "Hyper Potion": _POTIONS_HYPER_POTION, "Full Restore": _POTIONS_FULL_RESTORE,
-    "Full Heal": _POTIONS_FULL_HEAL, "X Special": _POTIONS_X_SPECIAL,
-    "X Defend": _POTIONS_X_DEFEND, "X Speed": _POTIONS_X_SPEED,
-}
 _IVS_30 = {
     "HP": 30, "Attack": 30, "Defense": 30, "Special Attack": 30, "Special Defense": 30, "Speed": 30,
 }
@@ -94,6 +80,10 @@ FIGHTS = {
     "Barry 2-P": (lambda: _weak_team(3, 14), "Barry 2-P"),
     "Dallas": (lambda: _weak_team(2, 12), "Youngster Dallas 1"),
 }
+# Fights past Roark for benchmarks/search.py only, so quick doesn't time the early game alone. The other
+# sections keep FIGHTS, the early-game baseline. {name: {"trainer": ..., "my_team": [...]}}
+with open(os.path.join(ROOT, "benchmarks", "later_fights.json"), encoding="utf-8") as _f:
+    LATER_FIGHTS = json.load(_f)["fights"]
 
 
 def _pokemon(p):
@@ -105,21 +95,13 @@ def _pokemon(p):
 
 
 def fight(name):
-    """A fresh battle array for a named fight"""
-    team, trainer = FIGHTS[name]
+    """A fresh battle array for a named fight, from FIGHTS or LATER_FIGHTS"""
+    if name in LATER_FIGHTS:
+        team, trainer = LATER_FIGHTS[name]["my_team"], LATER_FIGHTS[name]["trainer"]
+    else:
+        make_team, trainer = FIGHTS[name]
+        team = make_team()
     entry = TRAINERS[trainer]
-    foes = [
-        _pokemon(_mon(
-            p["name"], p["level"], p["ability"], p["moves"], p["nature"], p.get("ivs"),
-            p.get("item"), p.get("gender", "Male"),
-        )) for p in entry["team"]
-    ]
-    battle = to_battle_array([_pokemon(p) for p in team()], foes)
-    if battle[_FIELD_TURN] == 0:
-        start_of_battle(battle)
-    for i, item in enumerate(entry.get("trainer_items", [])[:4]):
-        value = _ITEMS.get(item, 0)
-        if value:
-            battle[_ITEM_FIELDS[i]] = value
-    battle[_FIELD_TERRAIN] = getattr(Terrain, entry.get("terrain", "plain").upper())
-    return battle
+    return build_battle(
+        team, entry["team"], entry.get("trainer_items", []), entry.get("terrain", "plain"),
+    )

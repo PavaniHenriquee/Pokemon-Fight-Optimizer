@@ -232,8 +232,9 @@
   isn't an independent check of values `tuning` chose. `tuning`'s fresh-seed stage is.
 - Benchmarks on the i5: at this repo's folder depth, `.numba_cache/benchmarks/...` reaches the 260
   character path limit and the compile fails. `PBO_CACHE_ROOT` set to a short folder gets around it.
-- Benchmarks: `benchmarks/fights.py` keeps its own copy of the trainer item table; `TRAINER_ITEMS` in
-  `DataBase/support.py` is the one the backend reads.
+- Benchmarks: `tuning.py`'s `_set_values` changes `Node.best_action.__defaults__`, but since Step 1b selection
+  reads `my_mcts.TREE_C` (`_select_expand`), so its `c` arms all run with c 0.3. Only `ROOT_C` still changes.
+  `NeuralNetwork/arena.py` sets `my_mcts.TREE_C` and `ROOT_C`.
 - Benchmarks: `search`'s Tree KB/it column is an RSS difference over one run and swings 3x with no code
   change (Roark weak 1.94 and 6.04 on the same code, 2026-11-15). It can't show a memory change per node.
 - Benchmarks: the runner says "about 90 s after a source change" but took 181-215 s on the 7800X3D after a
@@ -246,6 +247,16 @@
 - Trainers: three sheet natures no [pp] class's personality gives are kept as the sheet has them: Gym Leader
   Byron's Bastiodon, Gentleman Backlot's Espeon, Poké Kid Danielle's Raichu. Galactic Grunt [954] has only a
   genderless Shedinja, so its class gender is a guess (male); only the sprite depends on it.
+
+## Neural network scenarios
+
+- Data: `EncounterDB.json`'s evolution text spells "Use Thunderstone" and "Use Electrizer", where ItemDB and
+  `ItemLocationDB.json` have Thunder Stone and Electirizer. `NeuralNetwork/data/availability.json`'s
+  `item_spelling` maps them for the sampler.
+- Sampler (`NeuralNetwork/scenarios.py`): genders are 50/50 except the 30 single-gender species (no gender
+  ratios in the repo), tutor moves aren't gated by split, Tyrogue's Atk/Def rule is ignored (each Hitmon
+  equally likely), and a location is one split as a whole, so areas behind Strength or Rock Climb (parts of
+  Mt. Coronet) open with the rest of it.
 
 ## Tracker, Box, Setup, UI, Lint
 

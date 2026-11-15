@@ -314,6 +314,16 @@ The snapshot cost about 25 µs per new node, all of it Python loops over 12 slot
 
 `test_only_the_root_uses_root_c` spied on `Node.best_action`, which selection no longer calls. It spies on `_select_step` now and checks the same thing.
 
+### Step 2: scenario sampler, arena, whole-game baseline (2026-11-15)
+
+**Data added.** PkDB's `tms`: each species' TM and HM moves from the DEX tab (TM/HM codes in columns 13 and 20 of a block, the move next to them), in TM order after `tutor`. All 100 codes match `ItemLocationDB.json`'s moves, Mew's block says "every TMs and HMs" and gets all 100, 16 species learn none. Added by a one-off script, not kept. `NeuralNetwork/data/availability.json`: a location's first split is the first sheet split tab (ROARK SPLiT to CHAMPiON SPLiT) whose headers walk through it, 68 of 88 locations; 15 are judged, each with its reason under `judged`, and 19 are post-game. Encounter methods open by where `ItemLocationDB` places the rods and HM03. Razor Fang, the one evolution item `ItemLocationDB` lacks, is at its vanilla place ([pp] `hidden_items.h`, Route 214). `single_gender` comes from [pp]'s `gender_ratio`.
+
+**Deviations.** The battle builder went to `Utils/build.py`, not `Utils/helper.py`, since the Engine imports `Utils/helper.py` (your OK). `benchmarks/fights.py` uses it too, which raised my side's friendship from 70 to 255 in the four test fights; none of their teams has Return or Frustration. The arena's CLI is a `benchmarks.run` section (`baseline`), so it shares the cache, keep-awake and report code. The "nearly decided" filter isn't in the sampler: the check below is there to set its thresholds.
+
+**Sampler choices** (the plan left them open): starter line in 75% of teams, 15% of slots from all of PkDB as drawn, an evolution that works happens 90% of the time, per move slot 20% an older level-up move, 20% a TM the split has, 5% a tutor move, half the team holds an item (one of each). A static encounter or gift above the split's top level waits for a split that fits it. Bench set bosses are drawn by fight (a rival's three variants are one fight), Gym Leaders and the Champion weighted 3x.
+
+**What the baseline showed** is in `docs/NN_MEASUREMENTS.md`. The surprise was cost: late fights run 31-44 µs per iteration like early ones, and take 6-15 searched decisions.
+
 ## Discoveries (noticed, not changed)
 
 Places where the sheet disagrees with itself or with PkDB, and PkDB was deliberately left alone. They matter if a later step reads those tabs.
