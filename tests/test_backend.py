@@ -38,6 +38,7 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "_NUZLOCKE_PATH", str(tmp_path / "nuzlocke.json"))
     monkeypatch.setattr(main, "_LOG_DIR", str(tmp_path / "logs"))
     monkeypatch.setattr(main, "_session", None)
+    monkeypatch.setattr(main, "_worth_job", None)
     with TestClient(main.app) as c:
         yield c
     sess = main._session  # pylint: disable=protected-access
@@ -927,3 +928,90 @@ def test_continue_without_pp_takes_the_spite_guess(client):
     tackle, tail_whip = _foe_pp(sess.battle_array)
     path = [{"node_id": str(id(node)), "opp_move": "Tackle"}]
     assert _continue_foe_pp(client, sess, node, path=path) == [tackle - 5, tail_whip]
+
+
+# ─── worth (WORTH_PLAN.md Step 4) ───────────────────────────────────────────────
+
+WORTH_REQ = {"my_team": [TEAM_MEMBER, {**TEAM_MEMBER, "name": "Squirtle", "ability": "Torrent"}],
+             "trainer": "Gym Leader Roark 1", "starter": "Monferno", "player": "Male"}
+
+
+def _wait_worth():
+    job = main._worth_job  # pylint: disable=protected-access
+    job.thread.join(10)
+    return job.status()
+
+
+def test_worth_runs_and_reports_by_name(client, monkeypatch):
+    """A worth job reports each member's worth and its now / later split by name, with progress"""
+    seen = {}
+
+    def fake(team, trainer, starter, player, seed, progress, stop):
+        seen.update(names=[m["name"] for m in team], trainer=trainer, starter=starter, player=player)
+        progress(3, 3)
+        return [150, 40], [{"now": 100.4, "later": 49.6, "drops": []}, {"now": 40, "later": 0, "drops": []}]
+    monkeypatch.setattr(main, "compute_worth_values", fake)
+    res = client.post("/worth", json=WORTH_REQ).json()
+    assert res["status"] == "started"
+    status = _wait_worth()
+    assert seen == {"names": ["Charmander", "Squirtle"], "trainer": "Gym Leader Roark 1",
+                    "starter": "Chimchar", "player": "Male"}  # the starter's line, by its first stage
+    assert status["running"] is False and status["error"] is None and (status["done"], status["total"]) == (3, 3)
+    assert status["result"] == {"Charmander": {"worth": 150, "now": 100, "later": 50},
+                                "Squirtle": {"worth": 40, "now": 40, "later": 0}}
+
+
+@pytest.mark.parametrize("change,error", [
+    ({"trainer": "Nobody"}, "Unknown trainer Nobody"),
+    ({"my_team": []}, "The party is empty"),
+    ({"starter": "Pikachu"}, "ValueError: Not a run's starter and player: Pichu, Male"),
+    ({"my_team": [{**TEAM_MEMBER, "name": "NotAPokemon"}]}, None),
+])
+def test_worth_refuses_a_bad_request(client, change, error):
+    """Bad input is an error answer and no job"""
+    res = client.post("/worth", json={**WORTH_REQ, **change}).json()
+    assert res["status"] == "error"
+    if error:
+        assert res["error"] == error
+    assert main._worth_job is None  # pylint: disable=protected-access
+
+
+def test_worth_refused_while_a_search_runs(client, monkeypatch):
+    """The search stays the only engine thread"""
+    import threading  # pylint: disable=import-outside-toplevel
+
+    class Running:  # pylint: disable=too-few-public-methods
+        running = True
+        stop_event = threading.Event()
+        thread = None
+    monkeypatch.setattr(main, "_session", Running())
+    assert client.post("/worth", json=WORTH_REQ).json() == {"status": "error", "error": "Stop the search first"}
+
+
+def test_starting_a_search_stops_worth(client, monkeypatch):
+    """A search started during a worth job stops it, and the job ends without a result"""
+    import threading  # pylint: disable=import-outside-toplevel
+    release = threading.Event()
+
+    def slow(team, trainer, starter, player, seed, progress, stop):
+        release.wait(5)
+        return None if stop() else ([1, 1], [{"now": 1, "later": 0, "drops": []}] * 2)
+    monkeypatch.setattr(main, "compute_worth_values", slow)
+    assert client.post("/worth", json=WORTH_REQ).json()["status"] == "started"
+    assert client.post("/worth", json=WORTH_REQ).json() == {"status": "error", "error": "Already computing"}
+    res = client.post("/start", json={"my_team": [TEAM_MEMBER], "opp_team": [OPP_MEMBER], "iterations": 10})
+    assert res.json()["status"] == "started"
+    release.set()
+    status = _wait_worth()
+    assert status["running"] is False and status["result"] is None
+
+
+def test_websocket_sends_worth_status(client, monkeypatch):
+    """The websocket's status carries the worth job"""
+    monkeypatch.setattr(main, "compute_worth_values",
+                        lambda *a, **k: ([7, 8], [{"now": 7, "later": 0, "drops": []}] * 2))
+    client.post("/worth", json=WORTH_REQ)
+    _wait_worth()
+    with client.websocket_connect("/ws") as ws:
+        msg = ws.receive_json()
+    assert msg["worth"]["result"]["Charmander"]["worth"] == 7

@@ -21,7 +21,7 @@ import { spriteBox, type CardFit, type CardSize } from "@/lib/cardFit";
 import { frontStatic, itemIcon, pokIcon } from "@/lib/sprites";
 import { displayName } from "@/lib/format";
 import { moveInfoFor } from "@/lib/hiddenPower";
-import type { PokemonConfig, IVs, PokemonData, MoveInfo, BaseStats } from "../types";
+import type { PokemonConfig, IVs, PokemonData, MoveInfo, BaseStats, WorthResult } from "../types";
 import { Sprite } from "./common/Sprite";
 import { ItemIcon } from "./common/ItemIcon";
 import { Chip, GenderMark, TypeBadges, TypeIcon } from "./common/Badges";
@@ -82,10 +82,12 @@ const WORTH_CAP = 400;
 export function WorthInput({
   value,
   onChange,
+  computed,
   className,
 }: {
   value: number | undefined;
   onChange: (v: number | undefined) => void;
+  computed?: WorthResult; // the last Compute's result for this Pokemon
   className?: string;
 }) {
   return (
@@ -107,8 +109,15 @@ export function WorthInput({
           />
         </InputGroup>
       </TooltipTrigger>
-      <TooltipContent>
-        How much its death costs the search: 100 is average, 0-{WORTH_CAP}. Empty means 100
+      <TooltipContent className="max-w-72">
+        <p>How much its death costs the search: 100 is average, 0-{WORTH_CAP}. Empty means 100.</p>
+        {computed && (
+          <p className="mt-1">
+            Computed <span className="num">{computed.worth}</span>:{" "}
+            <span className="num">{computed.now}</span> from this split's fights,{" "}
+            <span className="num">{computed.later}</span> from later splits
+          </p>
+        )}
       </TooltipContent>
     </Tooltip>
   );
@@ -535,6 +544,7 @@ export function MyTeamSlot({
   fit,
   pokemonData,
   items,
+  computedWorth,
 }: {
   config: PokemonConfig;
   nameToId: Record<string, number>;
@@ -545,6 +555,7 @@ export function MyTeamSlot({
   fit: CardFit;
   pokemonData?: PokemonData;
   items: Record<string, number>; // what it can hold → how many the bag has left for it
+  computedWorth?: WorthResult;
 }) {
   function setMove(idx: number, value: string) {
     const moves = [...config.moves];
@@ -598,6 +609,7 @@ export function MyTeamSlot({
           <WorthInput
             value={config.worth}
             onChange={(v) => onChange({ ...config, worth: v })}
+            computed={computedWorth}
             className={WORTH_SIZE[size]}
           />
         </div>

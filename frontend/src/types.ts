@@ -102,7 +102,26 @@ export interface WSMessage {
   stopped_by?: "converged" | "memory" | null; // why the search ended by itself, null for Stop
   error?: string | null; // traceback when the MCTS worker crashed
   compiling?: boolean; // the backend's startup warm-up is compiling / loading the engine
+  worth?: WorthStatus | null; // the last worth computation, null before the first
   tree?: TreeNode;
+}
+
+// A party member's computed worth (WORTH_PLAN.md): now and later are its worth from this split's fights and
+// from later splits', before rounding and the 400 cap
+export interface WorthResult {
+  worth: number;
+  now: number;
+  later: number;
+}
+
+// The backend's worth computation, on the websocket
+export interface WorthStatus {
+  id: number;
+  running: boolean;
+  done: number;
+  total: number;
+  result: Record<string, WorthResult> | null; // by party member's name, null while running or stopped
+  error: string | null;
 }
 
 export interface IVs {

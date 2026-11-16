@@ -5,6 +5,7 @@ import type {
   TreeNode,
   ActionData,
   WSMessage,
+  WorthStatus,
   PokemonData,
   PokemonConfig,
   TrainerDB,
@@ -70,6 +71,8 @@ export default function App() {
 
   const [tree, setTree] = useState<TreeNode | null>(null);
   const [running, setRunning] = useState(false);
+  const [worthStatus, setWorthStatus] = useState<WorthStatus | null>(null);
+  const worthJobRef = useRef<number | null>(null); // the worth job this page started, until its result lands
   const [connected, setConnected] = useState(false);
   const [everConnected, setEverConnected] = useState(false);
   const [compiling, setCompiling] = useState(false); // backend warm-up still compiling
@@ -317,6 +320,23 @@ export default function App() {
         setStoppedBy(msg.stopped_by ?? null);
         setCompiling(!!msg.compiling);
         if (msg.type === "tree_update" && msg.tree) setTree(msg.tree);
+        const worth = msg.worth ?? null;
+        setWorthStatus(worth);
+        // The job this page started fills the party's worths once, by name; a manual edit wins until the next one
+        if (worth && !worth.running && worth.id === worthJobRef.current) {
+          worthJobRef.current = null;
+          const result = worth.result;
+          if (result) {
+            setMyTeam((team) =>
+              team.map((m) => (result[m.name] ? { ...m, worth: result[m.name].worth } : m)),
+            );
+          } else if (worth.error) {
+            const lines = worth.error.trim().split("\n");
+            toast.error("Computing worth failed", { description: lines[lines.length - 1] });
+          } else {
+            toast("Worth computation stopped", { description: "A search started" });
+          }
+        }
         if (msg.error && msg.error !== lastErrorRef.current) {
           lastErrorRef.current = msg.error;
           const lines = msg.error.trim().split("\n");
@@ -479,6 +499,24 @@ export default function App() {
     postJSON("/stop").catch(console.error);
   };
 
+  // Setup's Compute button: the party's worth before the selected trainer (WORTH_PLAN.md)
+  const computeWorth = async (trainer: string) => {
+    if (!run) return;
+    try {
+      const res = await postJSON<{ id: number }>("/worth", {
+        my_team: myTeam,
+        trainer,
+        starter: run.starter.species,
+        player: run.player,
+      });
+      worthJobRef.current = res.id;
+    } catch (e) {
+      toast.error("Could not compute worth", {
+        description: e instanceof Error ? e.message : String(e),
+      });
+    }
+  };
+
   const canStart = myTeam.length > 0 && oppTeam.length > 0;
 
   // Electron only: the WebSocket reconnects to the new backend by itself
@@ -557,6 +595,9 @@ export default function App() {
                 onSetDead={setBoxEntryDead}
                 onImportSave={openSaveImport}
                 evolutions={encounterDB?.evolutions}
+                worthStatus={worthStatus}
+                searchRunning={running}
+                onComputeWorth={computeWorth}
               />
             </div>
 

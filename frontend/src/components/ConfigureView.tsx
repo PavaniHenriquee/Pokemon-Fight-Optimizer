@@ -5,6 +5,7 @@ import {
   ChevronRight,
   MapPin,
   Plus,
+  Scale,
   Undo2,
   Users,
 } from "lucide-react";
@@ -16,6 +17,8 @@ import type {
   PokemonConfig,
   PokemonData,
   TrainerDB,
+  WorthResult,
+  WorthStatus,
 } from "../types";
 import { MyTeamSlot, OpponentSlot } from "./PokemonSlots";
 import { OPPONENT_MIN_HEIGHT, teamCardFit } from "@/lib/cardFit";
@@ -51,6 +54,7 @@ import { Sprite } from "./common/Sprite";
 import { ItemIcon } from "./common/ItemIcon";
 import { Chip } from "./common/Badges";
 import { Button } from "./ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 function PanelTitle({
   children,
@@ -121,6 +125,7 @@ function PartyGrid({
   onChange,
   onRemove,
   onMakeLead,
+  worthResult,
 }: {
   team: PokemonConfig[];
   pokemonData: PokemonData;
@@ -129,6 +134,7 @@ function PartyGrid({
   onChange: (idx: number, updated: PokemonConfig) => void;
   onRemove: (idx: number) => void;
   onMakeLead: (idx: number) => void;
+  worthResult: Record<string, WorthResult> | null;
 }) {
   const [size, measure] = useSize();
   const rows = partyRows(team.length, size.width);
@@ -176,6 +182,7 @@ function PartyGrid({
                   fit={teamCardFit(width, cardHeight)}
                   pokemonData={pokemonData}
                   items={items[idx]}
+                  computedWorth={worthResult?.[config.name]}
                 />
               </div>
             );
@@ -183,6 +190,38 @@ function PartyGrid({
         </div>
       )}
     </div>
+  );
+}
+
+// ─── Compute worth: what each party member's death costs, from the rest of the run ───
+
+function WorthButton({
+  status,
+  blocked,
+  onCompute,
+}: {
+  status: WorthStatus | null;
+  blocked: string | null; // why it can't run now, null when it can
+  onCompute: () => void;
+}) {
+  const busy = !!status?.running;
+  const percent = busy && status.total ? Math.floor((100 * status.done) / status.total) : 0;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        {/* a span, so the tooltip still shows on a disabled button */}
+        <span className="shrink-0">
+          <Button variant="outline" size="xs" disabled={busy || !!blocked} onClick={onCompute}>
+            <Scale />
+            {busy ? <span className="num">Computing worth {percent}%</span> : "Compute worth"}
+          </Button>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-72">
+        {blocked ??
+          "Plays the rest of the run's bosses and top trainers with and without each member, and fills in their worth. Takes up to a minute; a search started meanwhile stops it."}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -527,6 +566,9 @@ interface Props {
   onSetDead: (entry: BoxEntry, dead: boolean) => void;
   onImportSave: (file: File) => void;
   evolutions?: Record<string, Evolution[]>;
+  worthStatus: WorthStatus | null;
+  searchRunning: boolean;
+  onComputeWorth: (trainer: string) => void;
 }
 
 export default function ConfigureView({
@@ -546,6 +588,9 @@ export default function ConfigureView({
   onSetDead,
   onImportSave,
   evolutions,
+  worthStatus,
+  searchRunning,
+  onComputeWorth,
 }: Props) {
   const { box } = boxState;
   const [oppLocked, setOppLocked] = useState(false);
@@ -754,6 +799,21 @@ export default function ConfigureView({
               for stats
             </span>
           )}
+          {myTeam.length > 0 && (
+            <WorthButton
+              status={worthStatus}
+              blocked={
+                searchRunning
+                  ? "Stop the search first"
+                  : !selectedTrainer
+                    ? "Pick a trainer first"
+                    : !run?.starter.species || !run.player
+                      ? "Choose your starter and player on the Tracker first"
+                      : null
+              }
+              onCompute={() => onComputeWorth(selectedTrainer)}
+            />
+          )}
         </div>
         <PartyGrid
           team={myTeam}
@@ -769,6 +829,7 @@ export default function ConfigureView({
           onChange={update}
           onRemove={removeFromParty}
           onMakeLead={makeLead}
+          worthResult={worthStatus?.result ?? null}
         />
       </section>
 

@@ -26,8 +26,8 @@ forced, and whether a risk of losing this one is worth taking.
 | 0    | This file                                              | [x]    |
 | 1    | `Pok.WORTH` slot and the weighted death cost           | [x]    |
 | 2    | Manual worth in Setup and the API                      | [x]    |
-| 3    | Fight list and party projection                        | [ ]    |
-| 4    | Worth estimator, `/worth` endpoint, Compute button     | [ ]    |
+| 3    | Fight list and party projection                        | [x]    |
+| 4    | Worth estimator, `/worth` endpoint, Compute button     | [x]    |
 | 5    | Calibration, risk positions and arena (Gate W1)        | [ ]    |
 | 6    | Data generation: worth drawn, `dead_mask` in shards    | [ ]    |
 | 7    | Network: worth as input, per-slot death outputs        | [ ]    |
@@ -133,30 +133,25 @@ Step 2's override writes the slot after the array is built. Every old shard and 
 Level (empty = 100), kept in the party state only. `/continue_from_node` rebuilds from the session's root array,
 so worth carries over. Step 4's Compute fills `worth` on the party members.
 
-### Step 3: fight list and party projection
+### Step 3: fight list and party projection (done 2026-11-16)
 
-A new `SearchEngine/worth.py`, plain Python outside the hot path:
-- `fight_list(trainer, starter, player)` returns (trainer, weight) pairs, as in decision 8;
-- `project(party, split)` raises the party to a later split, as in decision 9.
+`SearchEngine/worth.py`: `fight_list` (78 fights from Roark for a Chimchar / Male run; a fight met in variants,
+like the Elite Four's and Cynthia's 1-1 to 1-4, shares its weight between them) and `project`. A branching line is
+one with more than one evolution its gender could take, so a female Kirlia still becomes Gardevoir. Exp moves to
+the new level's start. RP's Onix evolves with a Metal Coat, so it waits for the split that reaches one.
 
-It reuses `scenarios.trainers_of`, `is_boss`, `top_level`, `SPLIT_TOP`, `LEADER_WEIGHT`, `evolution_works` and
-`knows_by`, and builds battles with `Utils/build.build_battle`.
+### Step 4: estimator, endpoint, Compute button (done 2026-11-16)
 
-Tests: the list's order and weights, a projection never lowers a level, the rival variant matches the run, a
-Gible projected to the Champion split is a Garchomp with moves a Garchomp learns by then, a stone evolution
-waits for the split that reaches the stone, and a branching line stays as it is.
+`worth()` with `ROLLOUTS` 1000 and common random numbers per fight. `D_REF` = 0.05 is the placeholder. A full run
+on the 7800X3D takes 42-43 s (6 members, 78 fights), plus 141 s of compiling once. `POST /worth` takes
+`my_team`, `trainer`, `starter` and `player`, and is refused while a search runs. Starting a search stops it.
+Progress and the result go out on the websocket's `worth`. Setup's Compute worth button fills the party by name.
+The tooltip shows this split / later.
 
-### Step 4: estimator, endpoint, Compute button
-
-- `worth(party, trainer, starter, player, seed) -> (w, details)` runs rollouts on battles built at worth 100.
-  `details` holds each fight's drop per member, for a tooltip in Setup.
-- `POST /worth` runs in a background thread with progress over the WebSocket, and is refused while a search
-  runs. MCTS stays single-threaded, and nothing here runs in parallel.
-- Setup's Compute button fills the fields. Manual edits win until the next Compute.
-- Until Step 5 sets `D_REF`, it is a placeholder marked as such.
-- Tests: deterministic under a seed; a weak Pokemon that never evolves (Unown, say: check its Renegade
-  Platinum stats and learnset first) scores below a strong attacker; an early Magikarp or Gible scores above
-  that weak one, since Gyarados and Garchomp are what the later fights see; nothing writes to `UserData/`.
+Measured (`tests/test_jit_smoke.py`): on Roark's and Gardenia's regular trainers, Smeargle (RP's weakest
+non-evolver: Unown has 108 Attack and Special Attack and Earth Power in RP, so it isn't weak) is worth 0 on every
+seed, Machop 82-118, Magikarp 104-128 (all later, as Gyarados). **Against Gym Leaders the rollouts are mostly
+lost, so their drops are near 0** (`KNOWN_GAPS.md`). Step 5 must look at that first.
 
 ### Step 5: Gate W1
 

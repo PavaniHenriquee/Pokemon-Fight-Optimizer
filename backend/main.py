@@ -31,6 +31,8 @@ from SearchEngine.helper import prune_dominated, _truncate_subtree
 from Utils.jit import njit
 from Utils.memory import physical_memory
 from Utils.build import build_battle, MY_FRIENDSHIP
+from SearchEngine.worth import worth as compute_worth_values, fight_list
+from NeuralNetwork.scenarios import TRAINERS as SCENARIO_TRAINERS, base_form
 from Utils.loader import natures
 from Utils.exp_tables import EXP_TABLE
 from DataBase.loader import pkDB, moveDB, abDB, itemDB
@@ -172,6 +174,28 @@ class Session:
 
 _session: Session | None = None
 _warmup_running = False  # True while the startup warm-up compiles / loads the engine
+
+
+class WorthJob:
+    """One worth computation (WORTH_PLAN.md Step 4), in its own thread while no search runs"""
+    def __init__(self, job_id: int, names: list[str]):
+        self.id = job_id
+        self.names = names  # party order, the result is keyed by name
+        self.done = 0
+        self.total = 0
+        self.running = True
+        self.result: dict | None = None  # {name: {"worth", "now", "later"}}
+        self.error: str | None = None
+        self.stop_event = threading.Event()
+        self.thread: threading.Thread | None = None
+
+    def status(self) -> dict:
+        """What the websocket sends"""
+        return {"id": self.id, "running": self.running, "done": self.done, "total": self.total,
+                "result": self.result, "error": self.error}
+
+
+_worth_job: WorthJob | None = None
 
 # ─── battle builder ──────────────────────────────────────────────────────────
 
@@ -483,8 +507,10 @@ def _record_search(session: Session) -> None:
 
 
 async def _launch(root_state: GameState, battle: np.ndarray, max_iterations: int | None) -> None:
-    """Stop the current run (if any), then start a new independent one."""
+    """Stop the current run (if any), then start a new independent one. A worth computation stops too"""
     global _session  #pylint:disable=W0603
+    if _worth_job is not None and _worth_job.running:
+        _worth_job.stop_event.set()
     old = _session
     if old is not None:
         old.stop_event.set()
@@ -556,6 +582,59 @@ async def start_mcts(config: BattleConfig) -> dict:
 
     await _launch(GameState(battle), battle, config.iterations)
     return {"status": "started"}
+
+
+class WorthRequest(BaseModel):
+    """Compute the party's worth before a fight with trainer, for this run's starter and player"""
+    my_team: list[PokemonConfig]
+    trainer: str
+    starter: str  # the run's starter, any stage of its line
+    player: Literal["Male", "Female"]
+
+
+def _worth_worker(job: WorthJob, team: list[dict], req: WorthRequest, seed: int) -> None:
+    def progress(done, total):
+        job.done, job.total = done, total
+    try:
+        out = compute_worth_values(team, req.trainer, base_form(req.starter), req.player, seed=seed,
+                                   progress=progress, stop=job.stop_event.is_set)
+        if out is not None:
+            values, details = out
+            job.result = {
+                name: {"worth": w, "now": round(d["now"]), "later": round(d["later"])}
+                for name, w, d in zip(job.names, values, details)
+            }
+    except Exception:
+        job.error = traceback.format_exc()
+        traceback.print_exc()
+    finally:
+        job.running = False
+
+
+@app.post("/worth")
+async def start_worth(req: WorthRequest) -> dict:
+    """Start computing the party's worth (WORTH_PLAN.md Step 4). Refused while a search or another worth
+    computation runs: the search stays the only engine thread"""
+    global _worth_job  #pylint:disable=W0603
+    if _session is not None and _session.running:
+        return {"status": "error", "error": "Stop the search first"}
+    if _worth_job is not None and _worth_job.running:
+        return {"status": "error", "error": "Already computing"}
+    if req.trainer not in SCENARIO_TRAINERS:
+        return {"status": "error", "error": f"Unknown trainer {req.trainer}"}
+    if not req.my_team:
+        return {"status": "error", "error": "The party is empty"}
+    team = [p.model_dump() for p in req.my_team]
+    try:
+        fight_list(req.trainer, base_form(req.starter), req.player)
+        build_battle(team, SCENARIO_TRAINERS[req.trainer]["team"])  # a bad party fails here, not in the thread
+    except Exception as exc:
+        return {"status": "error", "error": f"{type(exc).__name__}: {exc}"}
+    job = WorthJob((_worth_job.id + 1) if _worth_job else 1, [p.name for p in req.my_team])
+    job.thread = threading.Thread(target=_worth_worker, args=(job, team, req, _search_seed()), daemon=True)
+    _worth_job = job
+    job.thread.start()
+    return {"status": "started", "id": job.id}
 
 
 @app.get("/trainers")
@@ -783,6 +862,10 @@ async def continue_from_node(config: ContinueConfig) -> dict:
 
 # ─── WebSocket ────────────────────────────────────────────────────────────────
 
+def _worth_status() -> dict | None:
+    return None if _worth_job is None else _worth_job.status()
+
+
 @app.websocket("/ws")
 async def ws_endpoint(ws: WebSocket) -> None:
     """
@@ -798,7 +881,7 @@ async def ws_endpoint(ws: WebSocket) -> None:
             sess = _session
             if sess is None:
                 await ws.send_json({"type": "status", "iterations": 0, "running": False,
-                                    "compiling": _warmup_running})
+                                    "compiling": _warmup_running, "worth": _worth_status()})
             else:
                 iterations = sess.iterations
                 changed = sess is not last_sess or iterations != last_sent
@@ -813,6 +896,7 @@ async def ws_endpoint(ws: WebSocket) -> None:
                         "stopped_by": sess.stopped_by,
                         "error": sess.error,
                         "compiling": _warmup_running,
+                        "worth": _worth_status(),
                         "tree": tree,
                     })
                     last_sess, last_sent = sess, iterations
@@ -824,6 +908,7 @@ async def ws_endpoint(ws: WebSocket) -> None:
                         "stopped_by": sess.stopped_by,
                         "error": sess.error,
                         "compiling": _warmup_running,
+                        "worth": _worth_status(),
                     })
             await asyncio.sleep(1.0)
     except WebSocketDisconnect:

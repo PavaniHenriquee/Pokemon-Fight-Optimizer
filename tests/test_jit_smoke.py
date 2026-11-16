@@ -122,10 +122,30 @@ try:
 except Exception as exc:
     results["network_search"] = f"{type(exc).__name__}: {exc}"
 
+try:
+    from SearchEngine.worth import worth, fight_list
+    from NeuralNetwork.scenarios import is_boss, TRAINERS
+
+    def mon(name, level, ability, moves):
+        return {"name": name, "gender": "Male", "level": level, "ability": ability, "nature": "Hardy",
+                "moves": moves}
+    party = [mon("Monferno", 18, "Iron Fist", ["Ember", "Mach Punch", "Flame Wheel", "Taunt"]),
+             mon("Machop", 17, "Guts", ["Low Kick", "Karate Chop", "Focus Energy", "Brick Break"]),
+             mon("Smeargle", 16, "Own Tempo", ["Sketch"]),
+             mon("Magikarp", 16, "Swift Swim", ["Splash", "Tackle", "Flail"])]
+    # Regular trainers this party can beat: the Gym Leaders' rollouts are mostly lost, which hides the drops
+    fights = [(t, 1) for t, _ in fight_list("Gym Leader Roark 1", "Chimchar", "Male")
+              if not is_boss(t) and TRAINERS[t]["split"] in ("Roark", "Gardenia")]
+    w, details = worth(party, "Gym Leader Roark 1", "Chimchar", "Male", seed=0, r=1000, fights=fights)
+    results["worth_values"] = {"w": w, "now": [d["now"] for d in details], "later": [d["later"] for d in details]}
+    results["worth"] = "ok"
+except Exception as exc:
+    results["worth"] = f"{type(exc).__name__}: {exc}"
+
 print("JIT_RESULTS=" + json.dumps(results))
 """
 
-CASES = list(SCENARIOS) + ["mcts", "encoder", "inference", "network_search"]
+CASES = list(SCENARIOS) + ["mcts", "encoder", "inference", "network_search", "worth"]
 
 
 @pytest.fixture(scope="module", name="jit_results")
@@ -187,3 +207,15 @@ def test_compiled_leaf_value_follows_the_probabilities(jit_results):
         assert np.isclose(win, 1 - probs[0], atol=1e-5)
         assert np.isclose(dead, sum(probs[1 + d] * d for d in range(6)), atol=1e-5)
         assert np.isclose(value, probs @ values - win * turn_penalty, atol=1e-5)
+
+
+def test_compiled_worth_orders_the_party(jit_results):
+    """WORTH_PLAN.md Step 4: Smeargle (only Sketch, never evolves) is worth less than Machop, a strong attacker
+    now, and less than Magikarp, which is worth nothing now but fights later splits as Gyarados. Measured over
+    8 seeds: Smeargle 0, Machop 82-118, Magikarp 104-128 (all later)"""
+    assert jit_results["worth"] == "ok", jit_results["worth"]
+    values = jit_results["worth_values"]
+    _, machop, smeargle, magikarp = values["w"]
+    assert smeargle + 50 < machop
+    assert smeargle + 50 < magikarp
+    assert values["now"][3] < 5 < values["later"][3]

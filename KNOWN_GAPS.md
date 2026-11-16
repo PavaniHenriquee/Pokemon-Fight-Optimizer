@@ -189,9 +189,18 @@
   doesn't see.
 - Continue's Foe PP after Spite: the suggested move is the one the foe used that turn, so when my Spite moved
   first (it hit the move before) the 4 PP land on the wrong move until edited. A Spite Metronome calls isn't seen.
-- Search: a death is priced by `Pok.WORTH`, but it is 100 unless set by hand in Setup until
-  `WORTH_PLAN.md` Step 4 (computed worth) lands. The network path prices every death at 100
-  until that plan's Step 7.
+- Search: a death is priced by `Pok.WORTH`. The network path prices every death at 100 until
+  `WORTH_PLAN.md` Step 7.
+- Worth (`SearchEngine/worth.py`): `D_REF` is a placeholder (0.05) until `WORTH_PLAN.md` Step 5 measures it.
+- Worth: rollouts from the start of a Gym Leader fight are mostly lost by a party at the level cap (the
+  rollout policy is half random), so a boss's value and its drops sit near 0, and the bosses' weight barely
+  reaches the result. Most computed worth comes from the regular trainers. A party that loses every rollout
+  gets 0 for everyone. For Step 5 (Gate W1): judge whether rollout value is the right measure, or whether a
+  short search per fight, or the network once it passes Gate 2, is needed.
+- Worth: the current split's fight list includes its fights before the selected trainer (Barry 1 and 2 when
+  Roark is picked), as decision 8 says. "The rest of the run" may mean starting at the selected trainer.
+- Worth: the noise floor. At R = 1000 a drop's noise is about 0.01-0.02, and `max(0, drop)` keeps the positive
+  half, so a member that doesn't matter still gets a small positive worth on a long fight list.
 - Search: `ROOT_C` costs wins at very low budgets: Roark weak at 200 iterations wins 2.1%, against 8.7% with
   a root `c` of 0.3. The app runs at least 30,000 unless stopped by hand
   (`NN_PLAN.md` Step 1a).
@@ -332,6 +341,11 @@
   `ui/button.tsx` and `ui/combobox.tsx`. `ConfigureView.tsx` has two `react-hooks/exhaustive-deps` warnings.
 - Docs: `docs/APP_NOTES.md` gives `python -m DataBase.import_save_ids [enums.js]` as the generator of
   `frontend/src/lib/saveIds.ts`, but `DataBase/import_save_ids.py` isn't in the repo and never was in git.
+
+- Setup: the Worth box under Level makes the party scroll 100px at 1440x900 (it didn't before). Full HD and
+  1920x1000 don't scroll.
+- Setup: after a reload the Worth tooltip shows the backend's last computed split for a member of that name,
+  even when its worth was computed for another party or trainer.
 
 ## Out of scope
 
