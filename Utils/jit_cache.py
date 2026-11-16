@@ -9,7 +9,7 @@ import os
 import shutil
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BACKEND_DIRS = ("DataBase", "Engine", "Models", "SearchEngine", "Utils", "backend")
+BACKEND_DIRS = ("DataBase", "Engine", "Models", "NeuralNetwork", "SearchEngine", "Utils", "backend")
 
 
 def source_hash(dirs, root=ROOT) -> str:

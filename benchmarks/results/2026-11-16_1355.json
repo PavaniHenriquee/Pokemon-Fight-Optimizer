@@ -1,0 +1,44 @@
+{
+ "stamp": "2026-11-16_1355",
+ "budget": "long",
+ "sections": [
+  "gate2c"
+ ],
+ "machine": {
+  "cpu": "AMD Ryzen 7 7800X3D 8-Core Processor",
+  "cores / threads": "8 / 16",
+  "llvm target": "znver4",
+  "ram": "31.2 GB, 20.6 GB free",
+  "gpu": "NVIDIA GeForce RTX 5070 Ti, 610.88, 16303 MiB, 1178 MiB",
+  "disk free": "948 GB",
+  "python": "3.15.2",
+  "packages": "numba 0.68.1, llvmlite 0.50.0, numpy 2.5.4, torch 2.15.0+cu132",
+  "power plan": "Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)",
+  "commit": "d86ad50 with uncommitted changes",
+  "background load at start": "8%"
+ },
+ "metrics": {
+  "gate2c/rollouts 0.1 s/win": 0.8166666666666667,
+  "gate2c/rollouts 0.1 s/value": 0.6217116666666668,
+  "gate2c/rollouts 0.1 s/deaths_per_win": 0.7755102040816326,
+  "gate2c/rollouts 0.1 s/us_per_it": 42.04340029749369,
+  "gate2c/rollouts 0.1 s/it_per_decision": 2406.3914141414143,
+  "gate2c/rollouts 0.5 s/win": 0.8366666666666667,
+  "gate2c/rollouts 0.5 s/value": 0.6732283333333333,
+  "gate2c/rollouts 0.5 s/deaths_per_win": 0.6055776892430279,
+  "gate2c/rollouts 0.5 s/us_per_it": 39.16941527286429,
+  "gate2c/rollouts 0.5 s/it_per_decision": 12899.50567658791,
+  "gate2c/network 0.1 s/win": 0.82,
+  "gate2c/network 0.1 s/value": 0.7060533333333333,
+  "gate2c/network 0.1 s/deaths_per_win": 0.4268292682926829,
+  "gate2c/network 0.1 s/us_per_it": 40.63990145814891,
+  "gate2c/network 0.1 s/it_per_decision": 2514.005252790545,
+  "gate2c/network 0.5 s/win": 0.86,
+  "gate2c/network 0.5 s/value": 0.7547633333333333,
+  "gate2c/network 0.5 s/deaths_per_win": 0.3449612403100775,
+  "gate2c/network 0.5 s/us_per_it": 42.66174643675452,
+  "gate2c/network 0.5 s/it_per_decision": 12005.240454626177,
+  "gate2c/network 0.1 s/paired": 0.08434166666666666,
+  "gate2c/network 0.5 s/paired": 0.08153499999999998
+ }
+}

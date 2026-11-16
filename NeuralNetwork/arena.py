@@ -19,7 +19,8 @@ from SearchEngine import my_mcts
 from SearchEngine.helper import find_best_terminal_node, prune_dominated
 from SearchEngine.mcts_eval import evaluate_terminal, rollout_arr
 from SearchEngine.models import ACTION_ORDER, N_SLOTS, GameState, Node, valid_action_mask
-from SearchEngine.my_mcts import _backprop, _rollout, _select_expand
+from SearchEngine.my_mcts import _backprop, _evaluate_leaf, _select_expand
+from NeuralNetwork.inference import Net
 from NeuralNetwork.scenarios import scenario_battle
 from Utils.jit import njit
 
@@ -40,9 +41,10 @@ class Agent:
     """A search setting. c and root_c None keep SearchEngine's values"""
     name: str
     seconds: float
-    evaluator: str = "rollout"  # Step 7 adds the network
+    evaluator: str = "rollout"  # or "network", with weights
     c: float | None = None
     root_c: float | None = None
+    weights: str | None = None  # a weights file, for the network
 
 
 @njit
@@ -61,12 +63,25 @@ def seed_all(seed):
 _DEFAULTS = (my_mcts.TREE_C, my_mcts.ROOT_C)
 
 
+_NETS = {}  # weights path -> Net, loaded once per process
+
+
+def _net(path):
+    if path not in _NETS:
+        _NETS[path] = Net.load(path)
+    return _NETS[path]
+
+
 def _apply(agent):
-    """Selection reads my_mcts.TREE_C and ROOT_C on every step, so an agent sets them per battle"""
+    """Selection reads my_mcts.TREE_C and ROOT_C on every step, so an agent sets them per battle.
+    Returns the agent's Net, None for rollouts"""
     my_mcts.TREE_C = _DEFAULTS[0] if agent.c is None else agent.c
     my_mcts.ROOT_C = _DEFAULTS[1] if agent.root_c is None else agent.root_c
-    if agent.evaluator != "rollout":
-        raise ValueError(f"Unknown evaluator {agent.evaluator}")
+    if agent.evaluator == "rollout":
+        return None
+    if agent.evaluator == "network" and agent.weights:
+        return _net(agent.weights)
+    raise ValueError(f"Unknown evaluator {agent.evaluator} (a network needs weights)")
 
 
 def only_action(state):
@@ -76,16 +91,16 @@ def only_action(state):
     return actions[0] if len(actions) == 1 else None
 
 
-def search(state, seconds):
-    """The backend's loop and stop rule for that long. Returns the most visited root action, the
-    iterations run and whether the stop rule ended it"""
+def search(state, seconds, net=None):
+    """The backend's loop and stop rule for that long, leaves by net (None: rollouts). Returns the most
+    visited root action, the iterations run and whether the stop rule ended it"""
     root = Node(state)
     end = pc() + seconds
     i = 0
     stopped = False
     while True:
         path_state, path, actions = _select_expand(state.clone(), root)
-        value, win, dead = _rollout(path_state)
+        value, win, dead = _evaluate_leaf(path_state, net)
         _backprop(path, actions, value, win, dead)
         i += 1
         if i % CHECK_EVERY == 0:
@@ -110,7 +125,7 @@ def play_battle(scn, agent, seed):
 
 
 def _play(scn, agent, seed):
-    _apply(agent)
+    net = _apply(agent)
     seed_all(seed)
     state = GameState(scenario_battle(scn))
     decisions = searched = iterations = stops = 0
@@ -120,7 +135,7 @@ def _play(scn, agent, seed):
         action = only_action(state)
         if action is None:
             t0 = pc()
-            action, ran, stopped = search(state, agent.seconds)
+            action, ran, stopped = search(state, agent.seconds, net)
             search_s += pc() - t0
             searched += 1
             iterations += ran
@@ -154,6 +169,14 @@ def nearly_decided(scn, seed):
 
 # ─── workers ────────────────────────────────────────────────────────────────────
 
+CONTESTED_MAX = 0.5  # (your call, 2026-11-16) contested: 32 rollouts win above 0 and at most half
+
+
+def contested(share):
+    """Whether a scenario with this rollout win share from the start is contested (Gate 2's set)"""
+    return 0 < share <= CONTESTED_MAX
+
+
 def core_cpus():
     """One logical CPU per physical core. Windows numbers hyper-threading siblings side by side"""
     logical = psutil.cpu_count()
@@ -161,20 +184,23 @@ def core_cpus():
     return list(range(0, logical, logical // physical))
 
 
-def warm(scn):
-    """Compiles or loads everything a battle runs, so no timed decision pays for it"""
+def warm(scn, weights=()):
+    """Compiles or loads everything a battle runs, so no timed decision pays for it. weights: the
+    networks' files, loaded here too"""
     play_battle(scn, Agent("warm", 0.01), 1)
+    for path in weights:
+        play_battle(scn, Agent("warm", 0.01, "network", weights=path), 1)
     rollout_estimate(scn, 1, 2)
 
 
-def _init_worker(counter, warm_scn):
+def _init_worker(counter, warm_scn, weights=()):
     with counter.get_lock():
         index = counter.value
         counter.value += 1
     proc = psutil.Process()
     proc.cpu_affinity([core_cpus()[index % len(core_cpus())]])
     proc.nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
-    warm(warm_scn)
+    warm(warm_scn, weights)
 
 
 def _battle_task(task):
@@ -187,7 +213,7 @@ def _estimate_task(task):
     return key, rollout_estimate(scn, seed)
 
 
-def _map(fn, tasks, workers, warm_scn, progress):
+def _map(fn, tasks, workers, warm_scn, progress, weights=()):
     """Runs tasks on pinned workers (in this process when workers is 0). Results by task key"""
     out = {}
     if workers == 0:
@@ -198,7 +224,7 @@ def _map(fn, tasks, workers, warm_scn, progress):
                 progress(len(out), len(tasks))
         return out
     counter = mp.Value("i", 0)
-    with mp.Pool(workers, initializer=_init_worker, initargs=(counter, warm_scn)) as pool:
+    with mp.Pool(workers, initializer=_init_worker, initargs=(counter, warm_scn, weights)) as pool:
         for key, result in pool.imap_unordered(fn, tasks, chunksize=1):
             out[key] = result
             if progress:
@@ -216,7 +242,8 @@ def play_all(scenarios, agents, workers=8, first_seed=0, progress=None):
     ]
     # Longest budgets first, so the pool doesn't end on one slow worker
     tasks.sort(key=lambda t: -t[2].seconds)
-    return _map(_battle_task, tasks, workers, scenarios[ids[0]], progress)
+    weights = tuple(sorted({a.weights for a in agents if a.weights}))
+    return _map(_battle_task, tasks, workers, scenarios[ids[0]], progress, weights)
 
 
 def estimate_all(scenarios, workers=8, first_seed=0, progress=None):

@@ -20,6 +20,7 @@ from NeuralNetwork import models as nn_models
 from NeuralNetwork import inference as nn_inference, weights as nn_weights
 from NeuralNetwork.scenarios import scenario, scenario_battle, SPLITS
 from Utils.jit_cache import cache_dir
+from Models.constants import _FIELD_TURN
 
 pytestmark = pytest.mark.jit
 
@@ -110,10 +111,21 @@ try:
 except Exception as exc:
     results["inference"] = f"{type(exc).__name__}: {exc}"
 
+try:
+    net = nn_inference.Net(w, dims)
+    results["leaf"] = {n: list(net.leaf_value(bd.build_scenario(n))) for n in bd.SCENARIOS}
+    root_state = GameState(bd.build_scenario("starters"))
+    root = Node(root_state)
+    mcts_loop(root, root_state, max_iterations=300, terminal_iterations=10**9, net=net)
+    assert root.visits == 300
+    results["network_search"] = "ok"
+except Exception as exc:
+    results["network_search"] = f"{type(exc).__name__}: {exc}"
+
 print("JIT_RESULTS=" + json.dumps(results))
 """
 
-CASES = list(SCENARIOS) + ["mcts", "encoder", "inference"]
+CASES = list(SCENARIOS) + ["mcts", "encoder", "inference", "network_search"]
 
 
 @pytest.fixture(scope="module", name="jit_results")
@@ -162,3 +174,16 @@ def test_compiled_inference_matches_reference(jit_results):
         if np.abs(np.array(jit_results["probs"][key]) - ref).max() > 1e-4:
             bad.append(key)
     assert not bad, f"compiled forward and the reference differ: {bad}"
+
+
+def test_compiled_leaf_value_follows_the_probabilities(jit_results):
+    """The compiled leaf value is the class values of the compiled probabilities, less the turn penalty"""
+    assert jit_results["network_search"] == "ok", jit_results["network_search"]
+    values = np.array([0.0, 1.0] + [0.67 - 0.1 * d for d in range(1, 6)])
+    for key in SCENARIOS:
+        probs = np.array(jit_results["probs"][key])
+        value, win, dead = jit_results["leaf"][key]
+        turn_penalty = min(0.10, build_scenario(key)[_FIELD_TURN] * 0.0005)
+        assert np.isclose(win, 1 - probs[0], atol=1e-5)
+        assert np.isclose(dead, sum(probs[1 + d] * d for d in range(6)), atol=1e-5)
+        assert np.isclose(value, probs @ values - win * turn_penalty, atol=1e-5)

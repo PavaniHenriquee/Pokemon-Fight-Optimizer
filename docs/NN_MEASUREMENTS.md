@@ -339,3 +339,70 @@ Learning curve, lam 1.0, 32/64/128, the first share of the shards, the same vali
 - Annealing is worth more than anything else tried: validation CE 0.566 → 0.529, Brier 0.072 → 0.064, and every seed passes calibration.
 - 6 epochs is as good as 8 and faster, so it's the default now (`make_model train`, lam 1.0 too). The learning curve above used the 20-epoch schedule; its slope should hold, its levels are about 0.035 CE too high.
 
+
+## Step 7, Gate 2 Stage A (2026-11-16)
+
+`python -m benchmarks.run gate2 --long` (`benchmarks/results/2026-11-16_1304.md`, raw battles in `results/arena/`),
+26 minutes on 8 pinned workers. Model `lam100_e6_s0`, the 300 Roark-split bench scenarios, every arm on the same
+scenarios and seeds, the backend's stop rule.
+
+| Arm                        | Win (95% CI)  | Deaths/win | Value ± CI    | Searched | It/decision | µs/it |
+| -------------------------- | ------------- | ---------- | ------------- | -------- | ----------- | ----- |
+| rollouts 0.02 s            | 55.0% (49-61) | 0.65       | 0.443 ± 0.050 | 11.6     | 522         | 39    |
+| rollouts 0.1 s             | 61.0% (55-66) | 0.55       | 0.508 ± 0.051 | 10.9     | 2,670       | 38    |
+| rollouts 0.5 s             | 61.0% (55-66) | 0.50       | 0.515 ± 0.051 | 10.3     | 14,185      | 36    |
+| rollouts 2.5 s             | 64.0% (58-69) | 0.42       | 0.553 ± 0.051 | 10.0     | 62,270      | 38    |
+| network 0.02 s             | 56.7% (51-62) | 0.28       | 0.511 ± 0.053 | 14.5     | 564         | 36    |
+| network 0.1 s              | 60.0% (54-65) | 0.39       | 0.526 ± 0.052 | 15.8     | 2,662       | 38    |
+| network 0.5 s              | 61.3% (56-67) | 0.37       | 0.540 ± 0.052 | 14.8     | 13,274      | 39    |
+| network 0.02 s, ROOT_C 0.3 | 55.3% (50-61) | 0.36       | 0.490 ± 0.053 | 13.2     | 587         | 35    |
+| network 0.1 s, ROOT_C 0.3  | 60.0% (54-65) | 0.42       | 0.522 ± 0.052 | 15.8     | 2,790       | 36    |
+
+| Arm                        | Paired value diff vs rollouts, same budget | Gate 2 | Speed multiple (interpolated) |
+| -------------------------- | ------------------------------------------ | ------ | ----------------------------- |
+| network 0.02 s             | +0.069 ± 0.043                             | pass   | 10.3x                         |
+| network 0.1 s              | +0.018 ± 0.036                             | fail   | 8.0x                          |
+| network 0.5 s              | +0.025 ± 0.039                             | fail   | 2.9x                          |
+| network 0.02 s, ROOT_C 0.3 | +0.048 ± 0.041                             | pass   | 3.2x                          |
+| network 0.1 s, ROOT_C 0.3  | +0.014 ± 0.037                             | fail   | 6.9x                          |
+
+- Passes at 0.02 s only. At 0.1 and 0.5 s the difference is positive but its CI includes 0.
+- The speed multiples aren't reliable: rollouts barely move from 0.1 to 0.5 s (0.508 → 0.515), so a small value
+  gain interpolates to a large multiple, and each mean's own CI is ±0.05.
+- The gain is in deaths, not wins: deaths per win 0.28-0.39 against 0.42-0.65, win rates within a point or two.
+  The network arms also search more decisions per battle (15 against 11), so their battles run longer.
+- A network leaf costs about what a Roark-split rollout does (36-39 µs per iteration either way), so the network
+  doesn't buy iterations here; it only changes what each one is worth.
+- By fight, the gain is mostly Roark 1 (70 scenarios: value 0.20-0.25 against 0.08-0.20). "Other trainers" (189)
+  are level with rollouts, 0.62-0.64 against 0.57-0.65.
+- ROOT_C 0.3 is worse than 1.2 with the network at both budgets, unlike Step 1a's rollout result.
+
+**By difficulty** (the same battles, bucketed by the baseline's 32-rollout win share from the start, independent
+seeds). Paired value difference, network against rollouts at the same budget:
+
+| Rollout win share      | n   | 0.02 s         | 0.1 s          | 0.5 s          | 2.5 s rollouts' value |
+| ---------------------- | --- | -------------- | -------------- | -------------- | --------------------- |
+| 0 (rollouts never win) | 117 | +0.055 ± 0.057 | +0.017 ± 0.044 | +0.020 ± 0.043 | 0.13                  |
+| up to 0.1              | 41  | +0.222 ± 0.168 | +0.052 ± 0.148 | +0.059 ± 0.158 | 0.49                  |
+| 0.1-0.5                | 63  | +0.051 ± 0.115 | +0.040 ± 0.096 | +0.058 ± 0.121 | 0.85                  |
+| over 0.5               | 79  | +0.023 ± 0.058 | -0.018 ± 0.053 | -0.011 ± 0.043 | 0.97                  |
+
+Easy fights have nothing left to gain and hopeless ones barely move: the gain is in the contested middle.
+
+**Contested set** (2026-11-16, `python -m benchmarks.run gate2c --long`, `benchmarks/results/2026-11-16_1355.md`,
+12 minutes). `NeuralNetwork/data/contested_set.json`: 300 Roark-split scenarios whose 32-rollout win share is above
+0 and at most 0.5 (your call, defined before the run), from 1,327 draws, none in the bench set.
+
+| Arm            | Win (95% CI)  | Deaths/win | Value ± CI    | Searched | It/decision | µs/it |
+| -------------- | ------------- | ---------- | ------------- | -------- | ----------- | ----- |
+| rollouts 0.1 s | 81.7% (77-86) | 0.78       | 0.622 ± 0.042 | 11.9     | 2,406       | 42    |
+| rollouts 0.5 s | 83.7% (79-87) | 0.61       | 0.673 ± 0.042 | 10.9     | 12,900      | 39    |
+| network 0.1 s  | 82.0% (77-86) | 0.43       | 0.706 ± 0.044 | 20.3     | 2,514       | 41    |
+| network 0.5 s  | 86.0% (82-89) | 0.34       | 0.755 ± 0.041 | 18.8     | 12,005      | 43    |
+
+- Paired against rollouts at the same budget: +0.084 ± 0.050 at 0.1 s, +0.082 ± 0.047 at 0.5 s. Both pass.
+- Network 0.1 s against rollouts 0.5 s: +0.033 ± 0.049. At least as good with a fifth of the time, so the speed
+  multiple is about 5x or more, though that CI includes 0.
+- By difficulty: up to 0.1 gains +0.116 / +0.085 (118), 0.1-0.5 +0.064 / +0.080 (182).
+- Still mostly deaths: 0.34-0.43 per win against 0.61-0.78. Roark 1 gains the most (value 0.56-0.61 against
+  0.28-0.37, 34 scenarios). Network battles again search more decisions (19-20 against 11-12).

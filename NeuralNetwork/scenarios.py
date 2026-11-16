@@ -475,6 +475,34 @@ def make_bench_set(keep=lambda scn, seed: True):
     }
 
 
+CONTESTED_PATH = os.path.join(_ROOT, "NeuralNetwork", "data", "contested_set.json")
+CONTESTED_SEED = 20_261_116
+CONTESTED_SET = 300
+
+
+def make_contested_set(keep):
+    """Gate 2's contested Roark-split set (NN_PLAN Step 7): CONTESTED_SET scenarios keep accepts
+    (NeuralNetwork/make_bench_set.py --contested keeps arena.contested ones, not in the bench set), drawn
+    like the bench set's Roark part from another seed"""
+    rng = random.Random(CONTESTED_SEED)
+    return {
+        "_doc": "NN_PLAN Step 7 contested set, written by python -m NeuralNetwork.make_bench_set --contested. "
+                "32-rollout win share from the start above 0 and at most 0.5.",
+        "sampler_version": SAMPLER_VERSION,
+        "roark": _named_draws(rng, "Roark", CONTESTED_SET, BOSS_SHARE, "Contested", keep),
+    }
+
+
+def load_contested_set():
+    """{"roark": {name: scenario}, "estimates": {name: [win share, mean value]}}. Refuses another sampler's"""
+    with open(CONTESTED_PATH, encoding="utf-8") as f:
+        bench = json.load(f)
+    if bench.get("sampler_version") != SAMPLER_VERSION:
+        raise ValueError(f"{CONTESTED_PATH} was drawn by sampler version {bench.get('sampler_version')}, this "
+                         f"code is version {SAMPLER_VERSION}: redraw it (make_bench_set --contested)")
+    return bench
+
+
 def load_bench_set():
     """{"roark": {name: scenario}, "cost_sample": {name: scenario}}. Refuses a set from another sampler"""
     with open(BENCH_PATH, encoding="utf-8") as f:

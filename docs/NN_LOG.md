@@ -356,6 +356,16 @@ The snapshot cost about 25 µs per new node, all of it Python loops over 12 slot
 
 **Measured.** 10 minutes of each mode on 8 workers, Roark split (`docs/NN_MEASUREMENTS.md`). The search rate matches the old 2.5-3.5M per night estimate. 31% of draws are nearly decided in both runs.
 
+### Step 7: search integration and Gate 2 (2026-11-16)
+
+**Leaf.** `inference.leaf_value` is one njit call: `evaluate`, then win = 1 - P(loss), dead = Σ P(win with d dead) · d (so `dead / wins` in `_backprop` stays deaths per win), value = Σ P(win, d) · (1.0 or 0.67 - 0.1 · d) - P(win) · min(0.10, turn · 0.0005). The turn penalty at the leaf's turn is the least the battle can still get (your call). `inference.Net` holds `(w, dims)` and the buffers. `my_mcts` doesn't import `NeuralNetwork`: it calls `net.leaf_value`.
+
+**Arena.** `Agent.weights`, each worker loads a Net once (`arena._NETS`) and `warm` plays one battle per weights file so no timed decision compiles. Tests: fractional backprop, terminal leaves never ask the network, rows add up with a network, `net=None` builds the same seeded tree as `_rollout` written out, `leaf_value` against the probabilities (Python and compiled), a network battle in the arena.
+
+**Gate 2 on the bench set** (`benchmarks/results/2026-11-16_1304.md`): passed at 0.02 s only. Bucketed by the baseline's 32-rollout estimate, the gain sits in contested fights; the 117 hopeless and 79 easy scenarios barely move. So (your call) the contested set was defined before running it: win share above 0 and at most 0.5, 300 Roark scenarios from seed `CONTESTED_SEED`, none in the bench set, 1,327 draws. On it Gate 2 passed at 0.1 and 0.5 s (`2026-11-16_1355.md`). Accepted as Stage A's pass (your call): Roark is the easiest split and the close fights showed the gain.
+
+**Deviations.** Gate 2 moved from the bench set to the contested set. The speed multiple was measured on the bench set only, where the rollout curve is flat from 0.1 to 0.5 s, so its numbers there (2.9-10x) aren't reliable. 0.02 s wasn't run on the contested set.
+
 ## Discoveries (noticed, not changed)
 
 Places where the sheet disagrees with itself or with PkDB, and PkDB was deliberately left alone. They matter if a later step reads those tabs.

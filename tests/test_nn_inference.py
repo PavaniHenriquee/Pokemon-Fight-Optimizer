@@ -5,11 +5,12 @@ import random
 import warnings
 import numpy as np
 import pytest
-from Models.constants import _FIELD_MY_POK, _FIELD_OPP_POK, _POK_CURRENT_HP
+from Models.constants import _FIELD_MY_POK, _FIELD_OPP_POK, _POK_CURRENT_HP, _FIELD_TURN
 from Models.idx_const import POK_LEN
 from NeuralNetwork import inference as I
 from NeuralNetwork import weights as W
 from NeuralNetwork.scenarios import scenario, scenario_battle, SPLITS
+from NeuralNetwork.trainset import CLASS_VALUES
 from battle_driver import SCENARIOS, build_scenario, play_battle
 
 TOL = 1e-5
@@ -115,6 +116,23 @@ def test_bench_order_does_not_matter(states, net):
         for _ in range(2):
             shuffled, *_ = _run(_shuffle_bench(arr, rng), net)
             assert np.abs(probs - shuffled).max() < TOL
+
+
+def test_leaf_value_follows_the_classes(states, net):
+    """win is P(win), dead the expected deaths over the wins, value the class values less the turn
+    penalty on the wins, the same through Net"""
+    w, dims = net
+    holder = I.Net(w, dims)
+    for arr in states:
+        probs = _run(arr, net)[0]
+        value, win, dead = holder.leaf_value(arr)
+        penalty = min(0.10, arr[_FIELD_TURN] * 0.0005)
+        assert np.isclose(win, 1.0 - probs[0], atol=TOL)
+        assert np.isclose(dead, sum(probs[1 + d] * d for d in range(6)), atol=TOL)
+        assert np.isclose(value, probs @ CLASS_VALUES - win * penalty, atol=TOL)
+        team, dead_now = _my_dead(arr)
+        if win > TOL:
+            assert dead_now - TOL <= dead / win <= team - 1 + TOL
 
 
 def test_evaluate_reads_only(states, net):

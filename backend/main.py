@@ -26,7 +26,7 @@ from SearchEngine.models import (
     GameState, Node, reconstruct_battle_array, real_position, foe_pp_along_path, opp_turns,
     OPP_SWITCHED, bench_max_hp,
 )
-from SearchEngine.my_mcts import _select_expand, _rollout, _backprop, find_best_terminal_node
+from SearchEngine.my_mcts import _select_expand, _evaluate_leaf, _backprop, find_best_terminal_node
 from SearchEngine.helper import prune_dominated, _truncate_subtree
 from Utils.jit import njit
 from Utils.memory import physical_memory
@@ -167,6 +167,7 @@ class Session:
         self.stop_event = threading.Event()
         self.thread: threading.Thread | None = None
         self.seed = _search_seed()
+        self.net = None  # NeuralNetwork/inference.Net for the leaves, None: rollouts (NN_PLAN Step 9 sets it)
 
 
 _session: Session | None = None
@@ -441,7 +442,7 @@ def _mcts_worker(session: Session, root_state: GameState) -> None:
 
             state = root_state.clone()
             state, path, actions = _select_expand(state, root)
-            value, win, dead = _rollout(state)
+            value, win, dead = _evaluate_leaf(state, session.net)
             _backprop(path, actions, value, win, dead)
             session.iterations = i + 1
 

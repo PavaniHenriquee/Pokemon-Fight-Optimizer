@@ -1,9 +1,10 @@
 """NeuralNetwork/arena.py and the bench set: the statistics, a tiny battle in this process, the stored set.
 The compiled run on pinned workers is `python -m benchmarks.run baseline --smoke`."""
+import json
 import math
 from Models.idx_const import FIELD_LEN, POK_LEN
-from NeuralNetwork import arena
-from NeuralNetwork.scenarios import SPLITS, is_boss, load_bench_set, scenario_battle
+from NeuralNetwork import arena, weights
+from NeuralNetwork.scenarios import SPLITS, is_boss, load_bench_set, load_contested_set, scenario_battle
 from SearchEngine import my_mcts
 from SearchEngine.models import ROOT_C, TREE_C
 
@@ -53,6 +54,25 @@ def test_a_battle_plays_to_the_end_in_this_process():
     assert 0.0 <= win <= 1.0 and 0.0 <= value <= 1.0
 
 
+def test_a_network_agent_plays_and_needs_weights(tmp_path):
+    """A network arm loads its weights once and plays to the end; without weights it's refused"""
+    path = str(tmp_path / "net.npz")
+    weights.save(path, weights.random_model(seed=3))
+    scn = BENCH["roark"][SMALL]
+    out = arena.play_all({SMALL: scn}, [arena.Agent("net", 0.001, "network", weights=path)], workers=0)
+    b = out[(SMALL, "net")]
+    assert 1 <= b["decisions"] < arena.MAX_DECISIONS and b["iterations"] >= b["searched"]
+    assert b["win"] in (0, 1) and 0.0 <= b["value"] <= 1.0
+    assert arena._apply(arena.Agent("net", 0.1, "network", weights=path)) is arena._net(path)  # pylint: disable=protected-access
+    try:
+        arena._apply(arena.Agent("net", 0.1, "network"))  # pylint: disable=protected-access
+        assert False, "a network agent without weights was accepted"
+    except ValueError:
+        pass
+    finally:
+        arena._apply(arena.Agent("x", 0.1))  # pylint: disable=protected-access
+
+
 def test_an_agent_sets_and_restores_c():
     default = (TREE_C, ROOT_C)
     assert (my_mcts.TREE_C, my_mcts.ROOT_C) == default  # the battle test put them back
@@ -71,6 +91,23 @@ def test_bench_set_is_stored_and_builds():
     assert [sum(s["split"] == split for s in cost.values()) for split in SPLITS] == [12] * len(SPLITS)
     for scn in (*roark.values(), *cost.values()):
         assert scenario_battle(scn).size == 12 * POK_LEN + FIELD_LEN
+
+
+def test_contested_set_is_stored_contested_and_apart_from_the_bench_set():
+    """300 Roark scenarios, each with a stored 32-rollout estimate in (0, 0.5], none in the bench set"""
+    data = load_contested_set()
+    roark, estimates = data["roark"], data["estimates"]
+    assert len(roark) == 300 and set(estimates) == set(roark)
+    assert all(s["split"] == "Roark" for s in roark.values())
+    assert all(arena.contested(estimates[k][0]) for k in roark)
+    bench = {json.dumps(v, sort_keys=True) for part in ("roark", "cost_sample") for v in BENCH[part].values()}
+    assert not bench & {json.dumps(v, sort_keys=True) for v in roark.values()}
+    for scn in list(roark.values())[:20]:
+        assert scenario_battle(scn).size == 12 * POK_LEN + FIELD_LEN
+
+
+def test_contested_is_above_0_and_at_most_half():
+    assert [arena.contested(x) for x in (0.0, 1 / 32, 0.5, 17 / 32, 1.0)] == [False, True, True, False, False]
 
 
 def test_nearly_decided_is_a_rollout_win_share_of_90_percent_or_more(monkeypatch):

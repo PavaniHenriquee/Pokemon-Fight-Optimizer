@@ -20,7 +20,7 @@ from SearchEngine.mcts_eval import (
     sleep_move_fails
 )
 from SearchEngine.my_mcts import (
-    _select_expand, _backprop, mcts_loop, recursive_backup, print_best_path, wilson_lower_bound,
+    _select_expand, _backprop, _evaluate_leaf, _rollout, mcts_loop, recursive_backup, print_best_path, wilson_lower_bound,
 )
 from SearchEngine.helper import find_best_terminal_node, prune_dominated
 from Models.idx_const import (
@@ -568,6 +568,85 @@ def test_backprop_counts(one_v_one):
     assert root.wins == 1 and root.win_chance == 0.5
     row = root.stats[ACTION_SLOT[action]]
     assert row[0] == 2 and row[1] == 1.0
+
+
+def test_backprop_takes_fractions():
+    """A network leaf's fractional win and dead add up like rollout ones: dead_avg is deaths per win"""
+    state = GameState(build_scenario("starters"))
+    root = Node(state)
+    child = Node(state.clone())
+    _backprop([root, child], [(MOVE, 0)], 0.6, 0.75, 0.5)
+    _backprop([root, child], [(MOVE, 0)], 0.2, 0.25, 0.5)
+    assert root.visits == 2 and np.isclose(root.wins, 1.0) and np.isclose(root.dead, 1.0)
+    assert np.isclose(root.win_chance, 0.5) and np.isclose(root.dead_avg, 1.0)
+    row = root.stats[ACTION_SLOT[(MOVE, 0)]]
+    assert row[0] == 2 and np.isclose(row[1], 0.8)
+
+
+class _FakeNet:
+    """A network stand-in: a fixed fractional answer, and how often it was asked"""
+    def __init__(self):
+        self.calls = 0
+
+    def leaf_value(self, _battle_array):
+        """(value, win, dead) of a 70% win with 0.35 deaths"""
+        self.calls += 1
+        return 0.5, 0.7, 0.35
+
+
+def test_terminal_leaves_are_exact_with_a_network():
+    """A finished battle is scored by evaluate_terminal, never by the network"""
+    arr = build_scenario("starters")
+    opp_active(arr)[Pok.CURRENT_HP] = 0
+    for i in range(7, 12):
+        arr[i * POK_LEN + Pok.CURRENT_HP] = 0
+    state = GameState(arr)
+    assert state.is_terminal()
+    net = _FakeNet()
+    assert _evaluate_leaf(state, net) == evaluate_terminal(arr)
+    assert net.calls == 0
+
+
+def _rows_match_children(node):
+    """Every parent's row per action holds its children's visits and values, recursively"""
+    if node.stats is None:
+        return
+    for action, children in node.children.items():
+        row = node.stats[ACTION_SLOT[action]]
+        assert row[0] == sum(c.visits for c in children)
+        assert np.isclose(row[1], sum(c.total_value for c in children))
+        for child in children:
+            assert 0.0 <= child.win_chance <= 1.0 + 1e-9 and child.wins <= child.visits + 1e-9
+            _rows_match_children(child)
+
+
+def test_search_with_a_network_keeps_the_tree_valid():
+    """mcts_loop with a network: every non-terminal leaf asks it, rows add up with fractions"""
+    root_state = GameState(build_scenario("starters"))
+    root = Node(root_state)
+    net = _FakeNet()
+    mcts_loop(root, root_state, max_iterations=200, terminal_iterations=10**9, net=net)
+    assert root.visits == 200 and 0 < net.calls <= 200
+    assert np.isclose(root.stats[:, 0].sum(), root.visits)
+    assert np.isclose(root.stats[:, 1].sum(), root.total_value)
+    _rows_match_children(root)
+
+
+def test_no_network_is_todays_rollout_search():
+    """net None builds the same seeded tree as the loop with _rollout written out"""
+    def tree(with_loop):
+        random.seed(5)
+        np.random.seed(5)
+        root_state = GameState(build_scenario("starters"))
+        root = Node(root_state)
+        if with_loop:
+            mcts_loop(root, root_state, max_iterations=150, terminal_iterations=10**9)
+        else:
+            for _ in range(150):
+                state, path, actions = _select_expand(root_state.clone(), root)
+                _backprop(path, actions, *_rollout(state))
+        return root.visits, root.wins, root.total_value, root.stats.tolist()
+    assert tree(True) == tree(False)
 
 
 def test_wilson_lower_bound():

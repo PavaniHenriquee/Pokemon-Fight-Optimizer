@@ -266,6 +266,18 @@
   closer. To settle with the Step 6 sweep.
 - Data rows: decisions with one valid action (a forced switch-in, Struggle) aren't stored, so the network never
   sees those states as training examples. They do appear as search leaves.
+- Installer: `NeuralNetwork` is in `BACKEND_DIRS` since Step 7, so the app now ships all of it, including
+  `data/bench_set.json` (640 KB) and the training-only modules (`train.py` imports torch when it runs; nothing
+  in the backend imports it).
+- Gate 2 (`benchmarks/gate2.py`): the speed multiple interpolates between rollout budgets in log time, and on a
+  flat stretch of the rollout curve (0.1 to 0.5 s on the Roark set) a small value gain reads as a large
+  multiple. More rollout budgets, or a CI on the multiple, would make it trustworthy.
+- Contested set (`NeuralNetwork/data/contested_set.json`): not checked against the training data's scenarios.
+  `search_roark_1000` was drawn by sampler version 1, so its scenarios can't be redrawn by seed; an exact match
+  is unlikely since version 2 adds held items. The contested filter also leaves 27% boss fights against the
+  bench set's 40%, since many Roark 1 draws are hopeless.
+- Gate 2: network battles search 19-20 decisions against rollouts' 11-12 on the contested set (15 against 11
+  on the bench set). Possibly more switching to keep Pokemon alive; not looked into.
 - The metric keys `network/shell_encode_us` and `data/shell_encode_us` keep the shell's name so the reports stay
   comparable; they now time Step 3's encoder.
 

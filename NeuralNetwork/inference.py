@@ -27,6 +27,7 @@ check.
 import numpy as np
 from Utils.jit import njit
 from Models.move import MOVE_TABLE
+from Models.constants import _FIELD_TURN
 from NeuralNetwork.models import (
     SLOTS, N_MOVES, N_POK_IDS, MOVE_STATIC_LEN, MOVE_DYN_LEN, MOVE_LEN, POK_LEN_NN, POK_NAMES,
     FIELD_FEATS, FEATS_LEN, IDS_LEN, MOVES_OFFSET, POKS_OFFSET, FIELD_OFFSET, MOVE_IDS_OFFSET,
@@ -257,6 +258,25 @@ def evaluate(battle_array, w, dims, feats, ids, slot_map, scratch, probs):
 
 
 @njit
+def leaf_value(battle_array, w, dims, feats, ids, slot_map, scratch, probs):
+    """(value, win, dead) for the search's backprop from the class probabilities: win is P(win), dead the
+    expected deaths summed over the win classes (so dead / win is the deaths per win), value
+    evaluate_terminal's per class (a win 1.0, 0.67 - 0.1 per death), less its turn penalty at the
+    current turn times P(win), the least that penalty can still be"""
+    evaluate(battle_array, w, dims, feats, ids, slot_map, scratch, probs)
+    win = 0.0
+    dead = 0.0
+    value = 0.0
+    for d in range(CLASSES - 1):
+        p = float(probs[1 + d])
+        win += p
+        dead += p * d
+        value += p * (1.0 if d == 0 else 0.67 - 0.1 * d)
+    value -= win * min(0.10, battle_array[_FIELD_TURN] * 0.0005)
+    return value, win, dead
+
+
+@njit
 def _evaluate_alloc(battle_array, w, dims):
     feats = np.zeros(FEATS_LEN, dtype=np.float32)
     ids = np.zeros(IDS_LEN, dtype=np.int32)
@@ -331,6 +351,25 @@ def new_buffers(dims):
         np.zeros(SLOTS, dtype=np.int32), np.zeros(scratch_len(dims), dtype=np.float32),
         np.zeros(CLASSES, dtype=np.float32),
     )
+
+
+class Net:
+    """A loaded network and its buffers, for the search's leaves (SearchEngine/my_mcts._evaluate_leaf)"""
+    def __init__(self, w, dims, path=None):
+        self.w = w
+        self.dims = dims
+        self.path = path
+        self.buffers = new_buffers(dims)
+
+    @classmethod
+    def load(cls, path):
+        """From a weights file, checked by weights.load"""
+        w, dims = load_net(path)
+        return cls(w, dims, path)
+
+    def leaf_value(self, battle_array):
+        """(value, win, dead), see leaf_value"""
+        return leaf_value(battle_array, self.w, self.dims, *self.buffers)
 
 
 def evaluate_array(battle_array, w, dims):

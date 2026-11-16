@@ -7,6 +7,7 @@ Plan approved 2026-11-05. Revised 2026-11-14: the engine now runs the whole game
 - Start a session with: "Read `NN_PLAN.md` and `CLAUDE.md`, then do Step N." This file is the whole plan. The other two are only for looking things up:
   - `docs/NN_MEASUREMENTS.md`: the machine, the test fights and every benchmark table. Read it when a step needs a number.
   - `docs/NN_LOG.md`: what the finished steps did and measured (Step 1, Step 1a), the original reasoning behind each decision, and the sheet's errors. Read it when you need to know why.
+- **(your call, 2026-11-16) After Step 7 comes `WORTH_PLAN.md`, then Stage B, then Step 8.** `WORTH_PLAN.md`'s Steps 1-6 land before Stage B's data is generated (worth changes how the search plays, and its Step 1 changes the layout, so every existing shard is refused). Stage B is Steps 5 to 7 again on all 9 splits, with `WORTH_PLAN.md`'s Step 7 (the worth-aware value head) as its training.
 - Steps run in order. Each starts with a short note of what will change and waits for your OK (CLAUDE.md), and ends with its checks run.
 - When a step lands, tick its box and replace its text here with two or three lines: what landed and what a later step must know. Its notes, deviations and numbers go in `docs/NN_LOG.md`, its tables in `docs/NN_MEASUREMENTS.md`. Anything noticed but not fixed goes in `KNOWN_GAPS.md`.
 - A _gate_ is a measured check that decides whether the next step is worth doing. Write the result and wait for your call. Stopping at a gate is a fine outcome: rollouts keep working, and nothing depends on the network until Step 9.
@@ -25,7 +26,7 @@ Plan approved 2026-11-05. Revised 2026-11-14: the engine now runs the whole game
 | 4    | njit inference and weights file                   | [x]    |
 | 5    | Data generation                                   | [x]    |
 | 6    | Training, offline check (Gate 1)                  | [ ]    |
-| 7    | Search integration, full-battle check (Gate 2)    | [ ]    |
+| 7    | Search integration, full-battle check (Gate 2)    | [x]    |
 | 8    | Improvement loop (Gate 3)                         | [ ]    |
 | 9    | Ship: backend, UI, installer, docs                | [ ]    |
 | 10   | Policy head and PUCT (Gate 4)                     | [ ]    |
@@ -166,23 +167,17 @@ The width is chosen here, on validation error against forward time: the 64k cand
 
 Failing means more or better data or features. It does not move on to Step 7. In Stage B, a split that fails while the others pass gets more data from that split first.
 
-### Step 7: search integration and Gate 2
+### Step 7: done (2026-11-16)
 
-- `_evaluate_leaf(state, net)` next to `_rollout` in `SearchEngine/my_mcts.py`: exact `evaluate_terminal` on terminal states, the network otherwise.
-- `_backprop` takes the value from the classes. The rollout path behaves exactly as before.
-- Used by `mcts_loop` and `_mcts_worker`, switched by a `net` argument. Default off.
-- Add `NeuralNetwork` to `BACKEND_DIRS` in `Utils/jit_cache.py`, which also adds it to the installer. `source_hash` ignores `.npz`, which is correct because weights are run-time arguments.
-- `c`, `ROOT_C`, `prune_dominated` and the stop rule's `CONVERGED_VISITS` were set for noisy rollouts. Try other values as arena arms, and change defaults only with your OK. Include a smaller `ROOT_C` at 0.02 s (Step 1a's result above).
+`my_mcts._evaluate_leaf(state, net)` (exact `evaluate_terminal` on terminal states, `inference.Net.leaf_value` otherwise: P(win), expected deaths over wins, the class values less the turn penalty times P(win)), `net` in `mcts_loop` and `Session.net`, both None (rollouts) by default. `NeuralNetwork` is in `BACKEND_DIRS`. Arena arms `Agent(..., "network", weights=...)`, `python -m benchmarks.run gate2|gate2c [--long]`. **Gate 2 Stage A: passed (your call, 2026-11-16) on the contested set** (`contested_set.json`, `make_bench_set --contested`): +0.084 ± 0.050 at 0.1 s, +0.082 ± 0.047 at 0.5 s, network 0.1 s level with rollouts 0.5 s. On the whole bench set only 0.02 s passed. Notes in `docs/NN_LOG.md`, tables in `docs/NN_MEASUREMENTS.md`.
 
-Tests in `tests/test_search.py`: per-action rows add up with fractional wins and deaths, terminal leaves are exact, nodes stay valid (structural, as usual).
+What later steps must know:
 
-**Gate 2**, on the bench set at 0.02 s, 0.1 s and 0.5 s per decision, Stage A on the Roark split and Stage B on every split:
-
-- Mean battle value above today's rollouts, with the 95% CI of the paired difference above 0.
-- In Stage B, no split clearly worse than rollouts (its paired CI entirely below 0).
-- Record how much more time rollouts need to match it. That is the speed multiple, and the target is 5x.
-
-If it fails, try in this order: mix the network with today's rollouts at the leaf, short rollouts ending in a network evaluation, more data from Step 8's loop. If none work, stop here and keep whichever arm the arena favours.
+- **Gate 2 is reported on the contested set** (32-rollout win share above 0 and at most 0.5, `arena.contested`) with the bench set next to it. Hopeless and easy fights dilute the bench set: no evaluator moves them. Stage B needs a contested set per split.
+- The gain is mostly fewer deaths (0.34-0.43 per win against 0.61-0.78), and network battles search more decisions (19-20 against 11-12). A Roark network leaf costs what a rollout does (about 40 µs per iteration), so the gain is in what each iteration is worth, not in more of them.
+- ROOT_C 0.3 was worse than 1.2 with the network. `c`, `prune_dominated` and `CONVERGED_VISITS` weren't tried as arms.
+- The 5x speed multiple isn't pinned down: network 0.1 s against rollouts 0.5 s is +0.033 ± 0.049. A 2.5 s rollout arm on the contested set would settle it.
+- If Stage B's Gate 2 fails, the fallbacks in order: mix the network with rollouts at the leaf, short rollouts ending in a network evaluation, more data from Step 8's loop.
 
 ### Step 8: improvement loop and Gate 3
 

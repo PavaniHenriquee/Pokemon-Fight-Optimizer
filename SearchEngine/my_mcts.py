@@ -10,7 +10,7 @@ estimating its potential value.
 import math
 from typing import List
 import numpy as np
-from SearchEngine.mcts_eval import rollout_arr
+from SearchEngine.mcts_eval import rollout_arr, evaluate_terminal
 from SearchEngine.helper import multiple_nodes, find_best_terminal_node, prune_dominated
 from SearchEngine.models import (
     GameState, Node, ActionType, ROOT_C, TREE_C, ACTION_SLOT, ACTION_ORDER, N_SLOTS, STATS_COLS,
@@ -246,6 +246,16 @@ def _rollout(state: GameState):
     """Phase 3 of MCTS, the whole rollout is a single njit call that plays on the state's array"""
     return rollout_arr(state.battle_array)
 
+
+def _evaluate_leaf(state: GameState, net=None):
+    """Phase 3 with a value network (NeuralNetwork/inference.Net, None: a rollout): exact on a terminal
+    state, the network's (value, win, dead) otherwise, win and dead as fractions"""
+    if net is None:
+        return _rollout(state)
+    if state.is_terminal():
+        return evaluate_terminal(state.battle_array)
+    return net.leaf_value(state.battle_array)
+
 def _backprop(path: List, actions: List, value: float, win: int, dead: int):
     """Phase 4 of MCTS"""
     for node in reversed(path):
@@ -266,7 +276,7 @@ def _backprop(path: List, actions: List, value: float, win: int, dead: int):
 
 def mcts_loop(
         root: 'Node', root_state: GameState,
-        max_iterations: int=50_000, terminal_iterations: int=700
+        max_iterations: int=50_000, terminal_iterations: int=700, net=None
 ):
     """MCTS"""
 
@@ -274,7 +284,7 @@ def mcts_loop(
         node = root
         state = root_state.clone()
         state, path, actions = _select_expand(state, node)
-        value, win, dead = _rollout(state)
+        value, win, dead = _evaluate_leaf(state, net)
         _backprop(path, actions, value, win, dead)
 
         # Cutoff when results are good enough
