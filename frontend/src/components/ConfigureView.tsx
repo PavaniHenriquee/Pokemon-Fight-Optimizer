@@ -1,4 +1,4 @@
-import { useCallback, useState, useEffect } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import {
   ChevronDown,
   ChevronLeft,
@@ -195,6 +195,8 @@ function PartyGrid({
 
 // ─── Compute worth: what each party member's death costs, from the rest of the run ───
 
+const WORTH_SETTLE_MS = 1500; // edits this close together start one computation
+
 function WorthButton({
   status,
   blocked,
@@ -213,13 +215,13 @@ function WorthButton({
         <span className="shrink-0">
           <Button variant="outline" size="xs" disabled={busy || !!blocked} onClick={onCompute}>
             <Scale />
-            {busy ? <span className="num">Computing worth {percent}%</span> : "Compute worth"}
+            {busy ? <span className="num">Computing worth {percent}%</span> : "Recompute worth"}
           </Button>
         </span>
       </TooltipTrigger>
       <TooltipContent className="max-w-72">
         {blocked ??
-          "Plays the rest of the run's bosses and top trainers with and without each member, and fills in their worth. Takes up to a minute; a search started meanwhile stops it."}
+          "Worth computes by itself when the party or trainer changes: short searches of three of yours against three of each boss Pokemon left in the run. The first time for a party takes several minutes, later ones reuse what was played. A search stops it, and it picks up after. A worth typed by hand stays until you clear it."}
       </TooltipContent>
     </Tooltip>
   );
@@ -602,6 +604,34 @@ export default function ConfigureView({
   } | null>(null);
   const savedTrainer = run?.last_trainer; // undefined until the run has loaded
 
+  // Worth computes by itself once the party, trainer, starter or player settles, and again after a search
+  // (which stopped it; the backend's cache makes the rerun quick). Worths don't count as a change
+  const worthBlocked = searchRunning
+    ? "Stop the search first"
+    : !selectedTrainer
+      ? "Pick a trainer first"
+      : !run?.starter.species || !run.player
+        ? "Choose your starter and player on the Tracker first"
+        : null;
+  const worthInput = JSON.stringify([
+    selectedTrainer,
+    run?.starter.species,
+    run?.player,
+    myTeam.map((m) => ({ ...m, worth: undefined, worth_manual: undefined })), // undefined drops out
+  ]);
+  const worthSentRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (searchRunning) worthSentRef.current = null;
+  }, [searchRunning]);
+  useEffect(() => {
+    if (worthBlocked || myTeam.length === 0 || worthInput === worthSentRef.current) return;
+    const id = window.setTimeout(() => {
+      worthSentRef.current = worthInput;
+      onComputeWorth(selectedTrainer);
+    }, WORTH_SETTLE_MS);
+    return () => window.clearTimeout(id);
+  }, [worthInput, worthBlocked]);
+
   // Helper: pad a trainer_items array to always have exactly 4 slots
   function padItems(items: string[] = []): string[] {
     return [...items, "", "", "", ""].slice(0, 4);
@@ -802,16 +832,11 @@ export default function ConfigureView({
           {myTeam.length > 0 && (
             <WorthButton
               status={worthStatus}
-              blocked={
-                searchRunning
-                  ? "Stop the search first"
-                  : !selectedTrainer
-                    ? "Pick a trainer first"
-                    : !run?.starter.species || !run.player
-                      ? "Choose your starter and player on the Tracker first"
-                      : null
-              }
-              onCompute={() => onComputeWorth(selectedTrainer)}
+              blocked={worthBlocked}
+              onCompute={() => {
+                worthSentRef.current = worthInput;
+                onComputeWorth(selectedTrainer);
+              }}
             />
           )}
         </div>

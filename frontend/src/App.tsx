@@ -328,13 +328,13 @@ export default function App() {
           const result = worth.result;
           if (result) {
             setMyTeam((team) =>
-              team.map((m) => (result[m.name] ? { ...m, worth: result[m.name].worth } : m)),
+              team.map((m) =>
+                result[m.name] && !m.worth_manual ? { ...m, worth: result[m.name].worth } : m,
+              ),
             );
           } else if (worth.error) {
             const lines = worth.error.trim().split("\n");
             toast.error("Computing worth failed", { description: lines[lines.length - 1] });
-          } else {
-            toast("Worth computation stopped", { description: "A search started" });
           }
         }
         if (msg.error && msg.error !== lastErrorRef.current) {

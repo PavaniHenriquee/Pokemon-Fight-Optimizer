@@ -130,8 +130,10 @@ sources>`, `NUMBA_CACHE_ON=0` opts out; the installed app uses `%LOCALAPPDATA%`)
   memory free (`stopped_by` on the websocket).
 - A party card's Worth (`PokemonConfig.worth`, `WORTH_PLAN.md`) is the price of that Pokemon's death for the
   search, empty meaning 100. It lives in the party state only, never in `box.json`: it depends on the party and
-  on how far the run has got. Compute worth (`POST /worth`, `SearchEngine/worth.py`) fills it in for the
-  selected trainer, with the run's starter and player. It runs in its own thread only while no search does,
-  and a search started meanwhile stops it. Only the job this page started fills the party.
+  on how far the run has got. Setup computes it by itself (`POST /worth`, `SearchEngine/worth.py`) 1.5 s after
+  the party, trainer, starter or player changes and after a search ends; Recompute worth forces it. It runs in
+  its own thread only while no search does, a search stops it, and a new request replaces it. Only the job this
+  page started fills the party, and a worth typed by hand (`worth_manual`) stays until the box is cleared.
+  Sub-battle values are cached in `worth_cache.json` next to the box.
 - Types for backend payloads live in `frontend/src/types.ts`. Keep them in sync with
   `backend/serializer.py` and `backend/main.py`.

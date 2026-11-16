@@ -71,7 +71,7 @@ it can't tell a risk to the ace from a risk to fodder.
 
 The rest are proposals until you OK them.
 
-7. **Computed worth is how much the rest of the run suffers without that Pokemon.** For each fight F and member
+7. **(replaced 2026-11-16 by Step 4's sampled 3v3 effects)** **Computed worth is how much the rest of the run suffers without that Pokemon.** For each fight F and member
    i, `drop_i(F) = V(party, F) - V(party without i, F)`. V is the mean `evaluate_terminal` value, at worth 100
    for everyone, of R rollouts from the start of the battle. Then `d_i = Σ_F weight_F · max(0, drop_i(F)) /
    Σ_F weight_F`, and `w_i = round(100 · d_i / D_REF)`, capped at 400.
@@ -79,7 +79,7 @@ The rest are proposals until you OK them.
      set. It is a constant, not the party's mean, so a team of six fodder gets six low worths.
    - The measure uses value rather than win rate, so a strong team that wins everything still shows which
      member prevents deaths.
-8. **Fight list: the rest of the run.** Every boss (`scenarios.is_boss`) from the selected trainer's split up
+8. **(changed 2026-11-16, see Step 4: from the trainer on, regulars in its split only)** **Fight list: the rest of the run.** Every boss (`scenarios.is_boss`) from the selected trainer's split up
    to the Champion, plus K regular trainers per split (default 3: the highest `scenarios.top_level`, ties broken
    by team size). Only the rival variants for this run's starter and player (`scenarios.trainers_of`). Gym
    Leaders and the Champion weigh `scenarios.LEADER_WEIGHT` (3) and other fights 1. There is no discount for
@@ -99,7 +99,7 @@ The rest are proposals until you OK them.
      current six.
    - Setup's tooltip shows the worth split into "this split" and "later", so a Pokemon that is all future
      value is visible as one.
-10. **Rollouts estimate it,** at R = 1000 per fight and variant. Estimated cost (not measured): about 60
+10. **(replaced 2026-11-16: short searches of sub-battles, see Step 4)** **Rollouts estimate it,** at R = 1000 per fight and variant. Estimated cost (not measured): about 60
     fights × 7 variants × 1000 × 30-95 µs, so 15-40 s in the background with progress. There is no network to
     use yet, since this lands before Stage B. Once the network passes Stage B's Gate 2 (`NN_PLAN.md`), its
     value at the start state replaces the rollouts: about 420 forward passes, so it can rerun on every change
@@ -140,18 +140,28 @@ like the Elite Four's and Cynthia's 1-1 to 1-4, shares its weight between them) 
 one with more than one evolution its gender could take, so a female Kirlia still becomes Gardevoir. Exp moves to
 the new level's start. RP's Onix evolves with a Metal Coat, so it waits for the split that reaches one.
 
-### Step 4: estimator, endpoint, Compute button (done 2026-11-16)
+### Step 4: estimator, endpoint, Compute button (done 2026-11-16, reworked the same day)
 
-`worth()` with `ROLLOUTS` 1000 and common random numbers per fight. `D_REF` = 0.05 is the placeholder. A full run
-on the 7800X3D takes 42-43 s (6 members, 78 fights), plus 141 s of compiling once. `POST /worth` takes
-`my_team`, `trainer`, `starter` and `player`, and is refused while a search runs. Starting a search stops it.
-Progress and the result go out on the websocket's `worth`. Setup's Compute worth button fills the party by name.
-The tooltip shows this split / later.
+**(your call, 2026-11-16) Sampled 3v3 searches, not rollouts.** Rollouts from a boss's start state are mostly lost
+by a party at the level cap, so bosses read 0 for everyone. A full 6v6 search reads well (Roark: Roserade +0.57,
+Infernape +0.25) but needs about 30k iterations per battle, about 35 minutes for the run. So each fight is
+`SAMPLES` (60) sub-battles of three of mine against three of the foe's, each searched for `ITERATIONS` (3000)
+iterations. A member's effect is the mean value of the sub-battles it's in less the mean of those it sits out of.
+A 3v3 is a mid-battle position, so leads, switch-ins and baits can count, which a 1v1 can't. No trainer items in a
+sub-battle.
 
-Measured (`tests/test_jit_smoke.py`): on Roark's and Gardenia's regular trainers, Smeargle (RP's weakest
-non-evolver: Unown has 108 Attack and Special Attack and Earth Power in RP, so it isn't weak) is worth 0 on every
-seed, Machop 82-118, Magikarp 104-128 (all later, as Gyarados). **Against Gym Leaders the rollouts are mostly
-lost, so their drops are near 0** (`KNOWN_GAPS.md`). Step 5 must look at that first.
+- Fight list: the trainer, then its split's bosses and 3 strongest regulars after it, then later splits' bosses
+  (48 fights from Roark for Chimchar / Male). Fights behind the trainer are out.
+- Sub-battles are cached by content (`UserData/worth_cache.json`, next to the box, gitignored). A cold run takes
+  820 s on the 7800X3D for 6 members; a rerun 0 s; after one level-up 6 s (only the current split is redone,
+  later splits are projected to the level cap). Party order doesn't change the samples.
+- Setup computes by itself 1.5 s after the party, trainer, starter or player changes, and again after a search.
+  A new request replaces a running job, a search stops it (and waits for its thread), and the cache keeps what
+  was played. A worth typed by hand (`worth_manual`) stays until cleared. `D_REF` = 0.05 is still the
+  placeholder.
+- Test-box party from Roark: Staraptor 107 (Dawn 3, Gardenia, Aaron), Infernape 65, Luxray 63 (Lucian, Flint,
+  Cyrus 2), Gyarados 51 (Bertha, Wake), Roserade 43 (Roark, Bertha), Onix 35. The Gyarados bait (drawing an
+  Electric move for a free switch) didn't show against Volkner with this party; it may with a real Ground type.
 
 ### Step 5: Gate W1
 

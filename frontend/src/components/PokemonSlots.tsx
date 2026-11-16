@@ -110,7 +110,10 @@ export function WorthInput({
         </InputGroup>
       </TooltipTrigger>
       <TooltipContent className="max-w-72">
-        <p>How much its death costs the search: 100 is average, 0-{WORTH_CAP}. Empty means 100.</p>
+        <p>
+          How much its death costs the search: 100 is average, 0-{WORTH_CAP}. A number typed here stays
+          until you clear it; empty takes the computed one, or 100.
+        </p>
         {computed && (
           <p className="mt-1">
             Computed <span className="num">{computed.worth}</span>:{" "}
@@ -608,7 +611,7 @@ export function MyTeamSlot({
           </span>
           <WorthInput
             value={config.worth}
-            onChange={(v) => onChange({ ...config, worth: v })}
+            onChange={(v) => onChange({ ...config, worth: v, worth_manual: v !== undefined })}
             computed={computedWorth}
             className={WORTH_SIZE[size]}
           />

@@ -192,15 +192,14 @@
 - Search: a death is priced by `Pok.WORTH`. The network path prices every death at 100 until
   `WORTH_PLAN.md` Step 7.
 - Worth (`SearchEngine/worth.py`): `D_REF` is a placeholder (0.05) until `WORTH_PLAN.md` Step 5 measures it.
-- Worth: rollouts from the start of a Gym Leader fight are mostly lost by a party at the level cap (the
-  rollout policy is half random), so a boss's value and its drops sit near 0, and the bosses' weight barely
-  reaches the result. Most computed worth comes from the regular trainers. A party that loses every rollout
-  gets 0 for everyone. For Step 5 (Gate W1): judge whether rollout value is the right measure, or whether a
-  short search per fight, or the network once it passes Gate 2, is needed.
-- Worth: the current split's fight list includes its fights before the selected trainer (Barry 1 and 2 when
-  Roark is picked), as decision 8 says. "The rest of the run" may mean starting at the selected trainer.
-- Worth: the noise floor. At R = 1000 a drop's noise is about 0.01-0.02, and `max(0, drop)` keeps the positive
-  half, so a member that doesn't matter still gets a small positive worth on a long fight list.
+- Worth: the first computation for a party takes about 14 minutes (820 s for 6 members from Roark). Later ones
+  reuse the cache (seconds). The projection only uses level-up moves, so a projected member that would learn a
+  TM or hold an item is undervalued.
+- Worth: the noise floor. A member's effect in a fight is a difference of two means over about 30 sub-battles
+  each, and `max(0, effect)` keeps the positive half, so a member that doesn't matter still gets a small
+  positive worth over 48 fights. Step 5 should measure how much.
+- Worth: the cache key doesn't include the engine. After an engine or search change, bump
+  `CACHE_VERSION` (`SearchEngine/worth.py`) or delete `worth_cache.json`.
 - Search: `ROOT_C` costs wins at very low budgets: Roark weak at 200 iterations wins 2.1%, against 8.7% with
   a root `c` of 0.3. The app runs at least 30,000 unless stopped by hand
   (`NN_PLAN.md` Step 1a).
@@ -346,6 +345,8 @@
   1920x1000 don't scroll.
 - Setup: after a reload the Worth tooltip shows the backend's last computed split for a member of that name,
   even when its worth was computed for another party or trainer.
+- Setup: the hidden Setup tab's "Computing worth" label can lag a few seconds behind a search start: the
+  backend has stopped the job, the next websocket message hasn't come yet.
 
 ## Out of scope
 

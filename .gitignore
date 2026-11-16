@@ -19,6 +19,9 @@ flamegraph.speedscope.json
 # The Nuzlocke run in progress
 UserData/nuzlocke.json
 UserData/nuzlocke.json.tmp
+# Worth's sub-battle cache (SearchEngine/worth.py), rebuilt when missing
+UserData/worth_cache.json
+UserData/worth_cache.json.tmp
 # Backend logs and recorded searches (dev.bat)
 logs/
 

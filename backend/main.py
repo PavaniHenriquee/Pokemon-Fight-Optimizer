@@ -509,8 +509,7 @@ def _record_search(session: Session) -> None:
 async def _launch(root_state: GameState, battle: np.ndarray, max_iterations: int | None) -> None:
     """Stop the current run (if any), then start a new independent one. A worth computation stops too"""
     global _session  #pylint:disable=W0603
-    if _worth_job is not None and _worth_job.running:
-        _worth_job.stop_event.set()
+    await _stop_worth()
     old = _session
     if old is not None:
         old.stop_event.set()
@@ -592,12 +591,45 @@ class WorthRequest(BaseModel):
     player: Literal["Male", "Female"]
 
 
-def _worth_worker(job: WorthJob, team: list[dict], req: WorthRequest, seed: int) -> None:
+def _worth_cache_path() -> str:
+    """Sub-battle values of every worth computation, next to the box (WORTH_PLAN.md Step 4)"""
+    return os.path.join(os.path.dirname(_BOX_PATH), "worth_cache.json")
+
+
+_worth_cache: dict[str, float] | None = None  # loaded on the first computation
+
+
+def _load_worth_cache() -> dict[str, float]:
+    """The cache file, or an empty one when it's missing or unreadable (it only saves time)"""
+    global _worth_cache  #pylint:disable=W0603
+    if _worth_cache is None:
+        try:
+            with open(_worth_cache_path(), "r", encoding="utf-8") as f:
+                _worth_cache = json.load(f)
+        except (OSError, ValueError):
+            _worth_cache = {}
+    return _worth_cache
+
+
+def _save_worth_cache() -> None:
+    """Written whole through a temp file. A failed write only costs time"""
+    if _worth_cache is None:
+        return
+    path = _worth_cache_path()
+    try:
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(_worth_cache, f)
+        os.replace(path + ".tmp", path)
+    except OSError:
+        traceback.print_exc()
+
+
+def _worth_worker(job: WorthJob, team: list[dict], req: WorthRequest) -> None:
     def progress(done, total):
         job.done, job.total = done, total
     try:
-        out = compute_worth_values(team, req.trainer, base_form(req.starter), req.player, seed=seed,
-                                   progress=progress, stop=job.stop_event.is_set)
+        out = compute_worth_values(team, req.trainer, base_form(req.starter), req.player,
+                                   cache=_load_worth_cache(), progress=progress, stop=job.stop_event.is_set)
         if out is not None:
             values, details = out
             job.result = {
@@ -608,18 +640,26 @@ def _worth_worker(job: WorthJob, team: list[dict], req: WorthRequest, seed: int)
         job.error = traceback.format_exc()
         traceback.print_exc()
     finally:
+        _save_worth_cache()  # a stopped job's sub-battles too, so the next one resumes
         job.running = False
+
+
+async def _stop_worth() -> None:
+    """Stop a running worth computation and wait for its thread (one sub-battle, under a second)"""
+    job = _worth_job
+    if job is not None and job.running:
+        job.stop_event.set()
+        if job.thread is not None:
+            await asyncio.get_running_loop().run_in_executor(None, job.thread.join, 10)
 
 
 @app.post("/worth")
 async def start_worth(req: WorthRequest) -> dict:
-    """Start computing the party's worth (WORTH_PLAN.md Step 4). Refused while a search or another worth
-    computation runs: the search stays the only engine thread"""
+    """Start computing the party's worth (WORTH_PLAN.md Step 4). Refused while a search runs, so the search
+    stays the only engine thread. A running computation is replaced: the party or trainer changed"""
     global _worth_job  #pylint:disable=W0603
     if _session is not None and _session.running:
         return {"status": "error", "error": "Stop the search first"}
-    if _worth_job is not None and _worth_job.running:
-        return {"status": "error", "error": "Already computing"}
     if req.trainer not in SCENARIO_TRAINERS:
         return {"status": "error", "error": f"Unknown trainer {req.trainer}"}
     if not req.my_team:
@@ -630,8 +670,9 @@ async def start_worth(req: WorthRequest) -> dict:
         build_battle(team, SCENARIO_TRAINERS[req.trainer]["team"])  # a bad party fails here, not in the thread
     except Exception as exc:
         return {"status": "error", "error": f"{type(exc).__name__}: {exc}"}
+    await _stop_worth()
     job = WorthJob((_worth_job.id + 1) if _worth_job else 1, [p.name for p in req.my_team])
-    job.thread = threading.Thread(target=_worth_worker, args=(job, team, req, _search_seed()), daemon=True)
+    job.thread = threading.Thread(target=_worth_worker, args=(job, team, req), daemon=True)
     _worth_job = job
     job.thread.start()
     return {"status": "started", "id": job.id}

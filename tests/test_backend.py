@@ -39,6 +39,7 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "_LOG_DIR", str(tmp_path / "logs"))
     monkeypatch.setattr(main, "_session", None)
     monkeypatch.setattr(main, "_worth_job", None)
+    monkeypatch.setattr(main, "_worth_cache", None)  # its file sits next to the redirected box
     with TestClient(main.app) as c:
         yield c
     sess = main._session  # pylint: disable=protected-access
@@ -946,8 +947,9 @@ def test_worth_runs_and_reports_by_name(client, monkeypatch):
     """A worth job reports each member's worth and its now / later split by name, with progress"""
     seen = {}
 
-    def fake(team, trainer, starter, player, seed, progress, stop):
+    def fake(team, trainer, starter, player, cache, progress, stop):
         seen.update(names=[m["name"] for m in team], trainer=trainer, starter=starter, player=player)
+        cache["some sub-battle"] = 0.5
         progress(3, 3)
         return [150, 40], [{"now": 100.4, "later": 49.6, "drops": []}, {"now": 40, "later": 0, "drops": []}]
     monkeypatch.setattr(main, "compute_worth_values", fake)
@@ -959,6 +961,25 @@ def test_worth_runs_and_reports_by_name(client, monkeypatch):
     assert status["running"] is False and status["error"] is None and (status["done"], status["total"]) == (3, 3)
     assert status["result"] == {"Charmander": {"worth": 150, "now": 100, "later": 50},
                                 "Squirtle": {"worth": 40, "now": 40, "later": 0}}
+
+
+def test_worth_cache_is_saved_next_to_the_box_and_read_back(client, monkeypatch, tmp_path):
+    """The sub-battle cache lands beside the (redirected) box, and the next run starts from it"""
+    seen = []
+
+    def fake(team, trainer, starter, player, cache, progress, stop):
+        seen.append(dict(cache))
+        cache["sub-battle %d" % len(seen)] = 0.25
+        return [1, 1], [{"now": 1, "later": 0, "drops": []}] * 2
+    monkeypatch.setattr(main, "compute_worth_values", fake)
+    client.post("/worth", json=WORTH_REQ)
+    _wait_worth()
+    path = tmp_path / "worth_cache.json"
+    assert json.loads(path.read_text()) == {"sub-battle 1": 0.25}
+    monkeypatch.setattr(main, "_worth_cache", None)  # as after a restart
+    client.post("/worth", json=WORTH_REQ)
+    _wait_worth()
+    assert seen[1] == {"sub-battle 1": 0.25}
 
 
 @pytest.mark.parametrize("change,error", [
@@ -988,22 +1009,37 @@ def test_worth_refused_while_a_search_runs(client, monkeypatch):
     assert client.post("/worth", json=WORTH_REQ).json() == {"status": "error", "error": "Stop the search first"}
 
 
-def test_starting_a_search_stops_worth(client, monkeypatch):
-    """A search started during a worth job stops it, and the job ends without a result"""
-    import threading  # pylint: disable=import-outside-toplevel
-    release = threading.Event()
+def _until_stopped(team, trainer, starter, player, cache, progress, stop):
+    """A worth computation that runs until it's told to stop"""
+    import time  # pylint: disable=import-outside-toplevel
+    for _ in range(500):
+        if stop():
+            return None
+        time.sleep(0.01)
+    return [1, 1], [{"now": 1, "later": 0, "drops": []}] * 2
 
-    def slow(team, trainer, starter, player, seed, progress, stop):
-        release.wait(5)
-        return None if stop() else ([1, 1], [{"now": 1, "later": 0, "drops": []}] * 2)
-    monkeypatch.setattr(main, "compute_worth_values", slow)
+
+def test_starting_a_search_stops_worth(client, monkeypatch):
+    """A search started during a worth job stops it first, and the job ends without a result"""
+    monkeypatch.setattr(main, "compute_worth_values", _until_stopped)
     assert client.post("/worth", json=WORTH_REQ).json()["status"] == "started"
-    assert client.post("/worth", json=WORTH_REQ).json() == {"status": "error", "error": "Already computing"}
+    job = main._worth_job  # pylint: disable=protected-access
     res = client.post("/start", json={"my_team": [TEAM_MEMBER], "opp_team": [OPP_MEMBER], "iterations": 10})
     assert res.json()["status"] == "started"
-    release.set()
-    status = _wait_worth()
-    assert status["running"] is False and status["result"] is None
+    assert not job.thread.is_alive()  # stopped before the search began
+    assert job.status()["running"] is False and job.status()["result"] is None
+
+
+def test_a_new_worth_request_replaces_the_running_one(client, monkeypatch):
+    """The party changed: the running job stops and a new one starts"""
+    monkeypatch.setattr(main, "compute_worth_values", _until_stopped)
+    first = client.post("/worth", json=WORTH_REQ).json()
+    old = main._worth_job  # pylint: disable=protected-access
+    second = client.post("/worth", json=WORTH_REQ).json()
+    assert second == {"status": "started", "id": first["id"] + 1}
+    assert not old.thread.is_alive() and old.status()["result"] is None
+    main._worth_job.stop_event.set()  # pylint: disable=protected-access
+    _wait_worth()
 
 
 def test_websocket_sends_worth_status(client, monkeypatch):
