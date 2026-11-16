@@ -67,7 +67,7 @@ Steps 2 to 4 are built for the whole game from the start. Only the data, the tra
 - **Speed:** the four early test fights run 19-34% fewer iterations/s than in the 2026-11-05 tables, and a rollout there now costs 31-95 µs (2.5 µs in Dallas). Step 2 timed every split: 31-44 µs per iteration and 6-15 searched decisions per battle throughout (`docs/NN_MEASUREMENTS.md`).
 - **Encoder:** `NeuralNetwork/models.py` encodes the whole state (Step 3): 6,264 floats and 84 ids, 5.6-9.0 µs per state.
 - **Data the plan used to fetch from the sheet is in the repo:** `EncounterDB.json` (83 locations in story order, evolution lines and methods), `ItemLocationDB.json` (218 item and 100 TM pickups by location), and `UserData/box.json` filled from a save import.
-- **Added in Step 2:** `NeuralNetwork/data/availability.json` (which locations, methods and items each split reaches) and PkDB's `tms` (RP TM/HM compatibilities from the DEX tab).
+- **Added in Step 2:** `NeuralNetwork/data/availability.json` (which locations, methods and items each split reaches) and PkDB's `tms` (RP TM/HM compatibilities from the DEX tab). Since Step 6: PkDB's `wild_items` and `female_share` (DEX tab) and `availability.json`'s `berry_trees`, `npc_berries`, `marts` and `pickup` ([pp]).
 
 ## Design decisions
 
@@ -104,7 +104,7 @@ The current list. The reasoning and numbers behind the 2026-11-05/06 ones are in
 
 ### Step 2: done (2026-11-15)
 
-`NeuralNetwork/scenarios.py` draws seeded scenarios for any split (`scenario(seed, split, trainer)`, plain JSON with names), `Utils/build.py` is the one battle builder, `NeuralNetwork/arena.py` plays agents on pinned workers, and `python -m benchmarks.run baseline [--long]` runs the baseline. `NeuralNetwork/data/bench_set.json` is frozen: 300 Roark-split scenarios and a cost sample of 12 per split. `benchmarks/fights.py` has `LATER_FIGHTS` (10 bosses and one other trainer per split) for `search`. Baseline in `docs/NN_MEASUREMENTS.md`, notes in `docs/NN_LOG.md`.
+`NeuralNetwork/scenarios.py` draws seeded scenarios for any split (`scenario(seed, split, trainer)`, plain JSON with names), `Utils/build.py` is the one battle builder, `NeuralNetwork/arena.py` plays agents on pinned workers, and `python -m benchmarks.run baseline [--long]` runs the baseline. `NeuralNetwork/data/bench_set.json` is frozen: 300 Roark-split scenarios and a cost sample of 12 per split. (your call, 2026-11-15) Redrawn with sampler version 2 (berries from trees, NPCs and marts, wild held items, Pickup, gender ratios, levels capped at the split's Gym Leader; `scenarios.SAMPLER_VERSION`, checked by `load_bench_set` and `run.json`). Its baseline (`benchmarks/results/2026-11-15_2317.md`) is in `docs/NN_MEASUREMENTS.md`, after version 1's. `benchmarks/fights.py` has `LATER_FIGHTS` (10 bosses and one other trainer per split) for `search`. Baseline in `docs/NN_MEASUREMENTS.md`, notes in `docs/NN_LOG.md`.
 
 What later steps must know:
 
@@ -153,6 +153,12 @@ What later steps must know:
 
 The width is chosen here, on validation error against forward time: the 64k candidate first, then the measured wider sizes (134k to 870k, 17-69 µs) if it runs out of capacity. Stage B is where that's most likely.
 
+**In progress (2026-11-15).** Built: `NeuralNetwork/trainset.py` (split by seed hash, one scenario in 10 held out; njit `encode_rows`; `soft_target`), `train.py` (torch `ValueNet`, `ShardStream`, `export`), `gate.py` (Gate 1 scoring, 16-rollout baseline cached under `.nn_data/<run>/rollouts16/`) and the command line `python -m NeuralNetwork.make_model train|gate` (models in `.nn_data/models/<name>/`). `tests/test_nn_train.py` holds torch to `inference.reference`. (your call, 2026-11-15) Search data only. The overnight run `search_roark_1000` (7 workers) started 2026-11-15. A 3-epoch smoke on the 72k measurement states already beats rollouts on both errors but isn't calibrated at `lam` 0.5. `lam` 1.0 is much closer (the search's counts are rollout outcomes, which are pessimistic), so sweep `lam` on the night's data. That run is sampler version 1 (no berries or wild items on my side), kept as the proof of concept; later data uses version 2.
+
+**Results (2026-11-16), `docs/NN_MEASUREMENTS.md`.** The data run stopped after 6 h: 190k battles, 2.10M states. Every model beats 16 rollouts on both errors by a wide margin (Brier 0.07 against 0.18, value error 0.038 against 0.116). `lam100` (lam 1.0, 32/64/128) passes Gate 1 Stage A, but the same settings with another seed miss calibration by 4 points in one decile. lam 1.0 is best on validation CE, 48/96/192 doesn't beat 32/64/128, and the learning curve still drops about 0.025-0.03 CE per doubling of data. Every run stopped at epoch 2-9 of the 20-epoch schedule. A 6-epoch schedule that anneals fixes it: validation CE 0.529, Brier 0.064, value error 0.033, and both seeds pass Gate 1 with every decile within 4.4 points (`lam100_e6_s0`, `_s1`). 6 epochs and lam 1.0 are now `make_model train`'s defaults. **Gate 1 Stage A: passed**, Step 7 next (your call).
+
+**How much data (added 2026-11-15).** The night's run is 7 hours because of the time available, not a measured need. Its states are correlated (about 11 per battle, all with the battle's outcome), so battles are the real sample size. Draw a learning curve once the run ends: train the chosen width on 5%, 10%, 25%, 50% and 100% of the training battles (a subset by seed, so whole battles; the same held-out scenarios every time), and plot validation cross-entropy, Brier and value error against battles. Where it flattens sets the battles per split for Stage B's runs, with some margin, since later splits have more variety than Roark's. A wider network moves the point, so run the curve again if Step 6 picks a wider one. `make_model train --share 0.25` trains on the first quarter of the shards, and validation always uses all of them.
+
 **Gate 1**, on held-out scenarios, Stage A on the Roark split and Stage B on every split:
 
 - Lower Brier score on win and lower value error than a 16-rollout estimate from today's rollouts.
@@ -199,6 +205,13 @@ If it fails, try in this order: mix the network with today's rollouts at the lea
 ## Side tracks (not scheduled, your call)
 
 - **Flat values in hard fights.** When all leaf values are near 0, exploration dominates (12% of visits after 230k iterations in Roark weak). Normalizing values to the range seen in the tree is the usual fix and can be tested as an arena arm.
+
+- **Long-horizon plans such as PP stalling (added 2026-11-15).** Rollouts never stall on purpose, search at 1000 iterations sees a few turns, and data only teaches what search plays and wins. The encoder already has `pp_ratio` and `no_pp` for both sides. Best after Stage A, before or alongside Step 8:
+  1. **Depth caps.** `rollout_arr`'s 100 steps and `arena.MAX_DECISIONS`' 300 count a cut-off battle as a loss (`evaluate_terminal` returns `win` 0, `KNOWN_GAPS.md`), so a long stall is labelled a loss. Raise them, or score a cut-off another way. Needed whatever else is done.
+  2. **A stall test set.** A handful of positions where stalling is the right play (a foe low on PP, a wall the foe can't hurt), checked every generation. Overall win rate won't show it, since stall fights are rare.
+  3. **Curriculum.** Scenarios that start from stall-favoured states, a share of the data, so winning examples reach the network without search having to stumble on them.
+  4. **Features, not rules.** Inputs that make the pattern easy to see (the foe's total PP left, turns until Struggle). Hand-written preferences in rollouts stay off (Design decisions). A feature change needs a retrain, not new data.
+  5. **Step 10's policy head and PUCT** are what let search spend iterations deep along a promising line, and so reach plans of 20 turns or more.
 
 ## Risks
 

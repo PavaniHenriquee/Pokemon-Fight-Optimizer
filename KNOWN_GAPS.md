@@ -260,6 +260,10 @@
 - Data labels (`NeuralNetwork/datagen.py`): a rollout cut off at its 100-step depth and a battle stopped at
   `MAX_DECISIONS` (300) both count as the loss class, since `evaluate_terminal` returns `win` 0 for them. None
   of Step 5's measured battles hit the cap; rollouts cut off weren't counted.
+- Training target (`NeuralNetwork/trainset.py`, `soft_target`): a search row's `counts` are the outcomes of
+  rollouts from the tree's leaves, not of search play, so they lean pessimistic. Mixing them in at `lam` 0.5
+  left the 72k-state smoke model underconfident (59% predicted where 78% were won); `lam` 1.0 was much
+  closer. To settle with the Step 6 sweep.
 - Data rows: decisions with one valid action (a forced switch-in, Struggle) aren't stored, so the network never
   sees those states as training examples. They do appear as search leaves.
 - The metric keys `network/shell_encode_us` and `data/shell_encode_us` keep the shell's name so the reports stay
@@ -268,10 +272,16 @@
 - Data: `EncounterDB.json`'s evolution text spells "Use Thunderstone" and "Use Electrizer", where ItemDB and
   `ItemLocationDB.json` have Thunder Stone and Electirizer. `NeuralNetwork/data/availability.json`'s
   `item_spelling` maps them for the sampler.
-- Sampler (`NeuralNetwork/scenarios.py`): genders are 50/50 except the 30 single-gender species (no gender
-  ratios in the repo), tutor moves aren't gated by split, Tyrogue's Atk/Def rule is ignored (each Hitmon
+- Sampler (`NeuralNetwork/scenarios.py`): tutor moves aren't gated by split, Tyrogue's Atk/Def rule is ignored (each Hitmon
   equally likely), and a location is one split as a whole, so areas behind Strength or Rock Climb (parts of
   Mt. Coronet) open with the rest of it.
+- Sampler held items: berries come from the trees' starting berries, the three daily NPCs and the Veilstone
+  Department Store. Replanting isn't counted, so the pinch berries (Liechi, Salac and the rest) and the berries
+  only Amity Square or Pal Park give never come up for my side. A static encounter's held item (one theft)
+  isn't counted, only wild slots'. Pickup counts for the whole party once a Pickup species is caught, at any
+  level the split's levels reach.
+- Data: the RP sheet's DEX tab lists Heatran as genderless, while [SD] and [pp] give it a gender. PkDB keeps a
+  gender and has [SD]'s 50/50 as its `female_share` (your call, 2026-11-15).
 
 ## Tracker, Box, Setup, UI, Lint
 

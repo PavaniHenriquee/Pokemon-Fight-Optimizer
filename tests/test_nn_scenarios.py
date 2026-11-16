@@ -1,6 +1,7 @@
 """NeuralNetwork/scenarios.py: the availability table covers the data, and sampled scenarios are valid and build"""
 import json
 import os
+import random
 import pytest
 from DataBase.loader import pkDB, moveDB, abDB, itemDB
 from NeuralNetwork import scenarios as S
@@ -36,6 +37,50 @@ def test_availability_names_exist():
     assert not any(pkDB[s].get("genderless") for s in S.AVAILABILITY["single_gender"])
     assert S.AVAILABILITY["single_gender"]["Chansey"] == "Female"
     assert S.AVAILABILITY["single_gender"]["Tauros"] == "Male"
+    for key in ("berry_trees", "npc_berries", "marts"):
+        assert set(S.AVAILABILITY[key]) <= set(S.AVAILABILITY["locations"])
+        # ItemDB has only the berries with a battle effect (no Razz or Pinap): the sampler skips the rest
+        assert all(i.endswith(" Berry") for items in S.AVAILABILITY[key].values() for i in items)
+    assert "Sitrus Berry" in itemDB and "Razz Berry" not in itemDB
+
+
+def test_items_my_side_can_reach():
+    """Berries by their trees and NPCs, wild held items from the first split a holder is caught wild (Covet
+    and Thief work from the first split), vanilla mart berries, Pickup by level band, and which ones are
+    unlimited"""
+    rank = S.SPLITS.index
+    assert S.ITEM_RANK["Pecha Berry"] == rank("Roark")      # Wurmple holds it, caught wild in Roark
+    assert S.ITEM_RANK["Oran Berry"] == rank("Gardenia")    # trees on Route 205 and Floaroma Town
+    assert S.ITEM_RANK["Sitrus Berry"] == rank("Fantina")   # the Route 208 Berry Master, before the trees
+    assert S.ITEM_RANK["Mago Berry"] <= rank(S.AVAILABILITY["locations"]["Veilstone City"])
+    assert S.ITEM_RANK["Lum Berry"] == rank(S.AVAILABILITY["locations"]["Route 208"])  # the Berry Master
+    assert S.ITEM_RANK["Occa Berry"] == rank(S.AVAILABILITY["locations"]["Pastoria City"])
+    pickup = S.pickup_ranks()
+    assert pickup["King's Rock"] == rank("Roark")  # a Zigzagoon at 11-30, Roark's levels reach 18
+    assert pickup["Dusk Stone"] == rank("Fantina")  # band 3 and up, level 31
+    assert "Leftovers" not in pickup or pickup["Leftovers"] == len(S.SPLITS)  # level 81, never by Pickup
+    assert {"Pecha Berry", "Oran Berry", "Metal Powder", "Leftovers", "Occa Berry", "King's Rock"} <= S.UNLIMITED
+    assert "Scope Lens" not in S.UNLIMITED  # one on the ground in Jubilife City
+    assert set(S.UNLIMITED) <= set(S.ITEM_RANK)
+
+
+def test_gender_follows_female_share():
+    rng = random.Random(3)
+
+    def gender(species):
+        return S.draw_pokemon(rng, species, 10, 0, evolve_it=False)["gender"]
+
+    females = sum(gender("Bulbasaur") == "Female" for _ in range(2000))
+    assert 0.10 < females / 2000 < 0.15  # 12.5%
+    assert gender("Chansey") == "Female" and gender("Magnemite") is None
+
+
+def test_bench_set_from_another_sampler_is_refused(monkeypatch, tmp_path):
+    old = tmp_path / "bench.json"
+    old.write_text(json.dumps({"roark": {}, "cost_sample": {}}), encoding="utf-8")
+    monkeypatch.setattr(S, "BENCH_PATH", str(old))
+    with pytest.raises(ValueError, match="sampler version"):
+        S.load_bench_set()
 
 
 def test_every_evolution_method_parses_and_its_item_is_placed():
@@ -80,8 +125,8 @@ def test_scenarios_are_valid_and_build(split):
         assert len({S.line_of(p["name"]) for p in team}) == len(team)
         top = S.top_level(scn["trainer"])
         rank = S.SPLITS.index(split)
-        held = [p["item"] for p in team if p["item"]]
-        assert len(held) == len(set(held))
+        held = [p["item"] for p in team if p["item"] and p["item"] not in S.UNLIMITED]
+        assert len(held) == len(set(held))  # one copy of an item that isn't unlimited
         for p in team:
             _check_pokemon(p, top, rank)
         S.scenario_battle(scn)
@@ -90,7 +135,8 @@ def test_scenarios_are_valid_and_build(split):
 def _check_pokemon(p, top, rank):
     entry = pkDB[p["name"]]
     level = p["level"]
-    assert max(1, top - S.LEVEL_BELOW) <= level <= min(100, top + S.LEVEL_ABOVE)
+    cap = S.SPLIT_TOP[S.SPLITS[rank]]  # the split's level cap
+    assert min(cap, max(1, top - S.LEVEL_BELOW)) <= level <= min(100, cap, top + S.LEVEL_ABOVE)
     assert p["ability"] in entry["abilities"] and p["ability"] in abDB
     moves = p["moves"]
     assert 1 <= len(moves) <= 4 and len(moves) == len(set(moves)) and set(moves) <= set(moveDB)

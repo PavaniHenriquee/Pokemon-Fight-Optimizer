@@ -8,7 +8,9 @@
     "A static encounter or gift above the trainer's split's top level isn't drawn. evolution_items: the first split of",
     "an evolution item ItemLocationDB doesn't place (RP left it where vanilla Platinum has it, [pp]). item_spelling: EncounterDB's",
     "evolution text -> ItemDB's name.",
-    "single_gender: species with one gender ([pp] res/pokemon/*/data.json gender_ratio), every other one is 50/50."
+    "berry_trees: the berries a location's trees start with. marts: vanilla mart items with a hold effect, by location.",
+    "npc_berries: the daily random berries of a location's NPCs. pickup: the Pickup tables, by the holder's level band.",
+    "single_gender: species with one gender ([pp] res/pokemon/*/data.json gender_ratio), every other one draws by PkDB's female_share."
   ],
   "splits": [
     "Roark",
@@ -159,6 +161,51 @@
   "evolution_items_why": {
     "Razor Fang": "[pp] hidden_items.h FLAG_OBTAINED_HIDDEN_ROUTE_214_RAZOR_FANG"
   },
+  "berry_trees": {
+    "Route 218": ["Figy Berry", "Persim Berry", "Pinap Berry", "Rawst Berry"],
+    "Route 207": ["Bluk Berry", "Cheri Berry", "Oran Berry"],
+    "Floaroma Town": ["Cheri Berry", "Oran Berry"],
+    "Route 205": ["Cheri Berry", "Chesto Berry", "Oran Berry", "Pecha Berry"],
+    "Eterna Forest": ["Bluk Berry", "Cheri Berry", "Oran Berry", "Razz Berry"],
+    "Route 211": ["Aspear Berry", "Grepa Berry", "Iapapa Berry", "Pecha Berry"],
+    "Route 206": ["Rawst Berry", "Razz Berry"],
+    "Route 208": ["Bluk Berry", "Nanab Berry", "Pinap Berry", "Razz Berry"],
+    "Route 212": ["Aspear Berry", "Lum Berry", "Pecha Berry", "Pinap Berry", "Sitrus Berry", "Tamato Berry"],
+    "Route 209": ["Chesto Berry", "Leppa Berry", "Razz Berry"],
+    "Route 210": ["Aguav Berry", "Aspear Berry", "Chesto Berry", "Pinap Berry", "Razz Berry", "Sitrus Berry", "Wiki Berry"],
+    "Route 215": ["Bluk Berry", "Mago Berry", "Pecha Berry", "Wiki Berry"],
+    "Route 214": ["Cheri Berry", "Chesto Berry", "Pomeg Berry", "Sitrus Berry"],
+    "Route 213": ["Aguav Berry", "Iapapa Berry", "Rawst Berry"],
+    "Pastoria City": ["Nanab Berry", "Persim Berry"],
+    "Fuego Ironworks": ["Kelpsy Berry", "Sitrus Berry", "Wepear Berry"],
+    "Route 221": ["Hondew Berry", "Leppa Berry", "Mago Berry", "Pecha Berry"],
+    "Route 222": ["Aguav Berry", "Mago Berry", "Qualot Berry", "Wiki Berry"],
+    "Route 224": ["Bluk Berry", "Nanab Berry", "Sitrus Berry", "Wepear Berry"],
+    "Route 225": ["Kelpsy Berry", "Tamato Berry"],
+    "Route 226": ["Pomeg Berry", "Qualot Berry"],
+    "Route 228": ["Hondew Berry", "Tamato Berry"],
+    "Route 229": ["Grepa Berry", "Qualot Berry"],
+    "Resort Area": ["Grepa Berry", "Leppa Berry", "Lum Berry", "Qualot Berry"],
+    "Route 230": ["Grepa Berry", "Kelpsy Berry"],
+    "Solaceon Town": ["Figy Berry", "Nanab Berry", "Persim Berry"],
+    "Fight Area": ["Hondew Berry", "Pomeg Berry"]
+  },
+  "berry_trees_why": "[pp] include/data/berry_init.h (each patch's starting berry) and res/field/maps/*/events.json (which map has which berry_tree); RP keeps the vanilla trees",
+  "marts": {
+    "Veilstone City": ["Figy Berry", "Wiki Berry", "Mago Berry", "Aguav Berry", "Iapapa Berry"]
+  },
+  "marts_why": "[pp] include/data/mart_items.h: the vanilla marts' only items with a hold effect (Department Store B1F). RP's own shop items are ItemLocationDB's Buyable entries",
+  "npc_berries": {
+    "Floaroma Town": ["Cheri Berry", "Chesto Berry", "Pecha Berry", "Rawst Berry", "Aspear Berry"],
+    "Route 208": ["Cheri Berry", "Chesto Berry", "Pecha Berry", "Rawst Berry", "Aspear Berry", "Leppa Berry", "Oran Berry", "Persim Berry", "Lum Berry", "Sitrus Berry", "Figy Berry", "Wiki Berry", "Mago Berry", "Aguav Berry", "Iapapa Berry", "Razz Berry", "Bluk Berry", "Nanab Berry", "Wepear Berry", "Pinap Berry", "Pomeg Berry", "Kelpsy Berry", "Qualot Berry", "Hondew Berry", "Grepa Berry", "Tamato Berry"],
+    "Pastoria City": ["Occa Berry", "Passho Berry", "Wacan Berry", "Rindo Berry", "Yache Berry", "Chople Berry", "Kebia Berry", "Shuca Berry", "Coba Berry", "Payapa Berry", "Tanga Berry", "Charti Berry", "Kasib Berry", "Haban Berry", "Colbur Berry", "Babiri Berry", "Chilan Berry"]
+  },
+  "npc_berries_why": "[pp] res/field/maps/flower_shop, route_208_house and pastoria_city_southwest_house scripts.s: one random berry a day from these ranges (generated/items.txt order)",
+  "pickup": {
+    "common": ["Potion", "Antidote", "Super Potion", "Great Ball", "Repel", "Escape Rope", "Full Heal", "Hyper Potion", "Ultra Ball", "Revive", "Rare Candy", "Dusk Stone", "Shiny Stone", "Dawn Stone", "Full Restore", "Max Revive", "Pp Up", "Max Elixir"],
+    "rare": ["Hyper Potion", "Nugget", "King's Rock", "Full Restore", "Ether", "White Herb", "TM44", "Elixir", "TM01", "Leftovers", "TM26"]
+  },
+  "pickup_why": "[pp] include/data/pickup.h and src/battle/battle_script.c: band = (level - 1) / 10 capped at 9, a common item is common[band + 0..8], a rare one (2%) rare[band + 0..1]",
   "item_spelling": {
     "Thunderstone": "Thunder Stone",
     "Electrizer": "Electirizer"

@@ -289,6 +289,23 @@ def test_species_tms():
     assert pkDB["Magikarp"]["tms"] == [] and "Earthquake" in pkDB["Garchomp"]["tms"]
 
 
+def test_species_wild_items_and_female_share():
+    """wild_items (RP sheet DEX tab): [item, chance %] pairs, ItemDB's spelling for every item ItemDB has.
+    female_share (same tab) only on two-gender species, between 0 and 1"""
+    spelled = {re.sub(r"[^A-Z0-9]", "", k.upper()): k for k in itemDB}
+    def check(entry):
+        for item, chance in entry["wild_items"]:
+            assert spelled.get(re.sub(r"[^A-Z0-9]", "", item.upper()), item) == item, item
+            assert chance in (1, 5, 50, 100), chance
+        if "female_share" in entry:
+            assert not entry.get("genderless") and 0 < entry["female_share"] < 1
+    assert not _failures(sorted(pkDB.items()), check)
+    assert pkDB["Butterfree"]["wild_items"] == [["Silver Powder", 5]]
+    assert pkDB["Parasect"]["wild_items"] == [["Tiny Mushroom", 50], ["Big Mushroom", 5]]
+    assert pkDB["Bulbasaur"]["female_share"] == 0.125 and "female_share" not in pkDB["Chansey"]
+    assert pkDB["Heatran"]["female_share"] == 0.5  # [SD]'s default ratio; the sheet says genderless
+
+
 def test_genderless_species():
     """[SD] pokedex gender "N" and [pp] GENDER_RATIO_NO_GENDER agree on every species, forms included"""
     assert {name for name, entry in pkDB.items() if entry.get("genderless") is True} == {

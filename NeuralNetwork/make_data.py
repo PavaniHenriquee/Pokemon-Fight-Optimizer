@@ -68,7 +68,7 @@ def main():
     use_cache("benchmarks", _CACHE_DIRS)
     keep_awake()
     from NeuralNetwork import arena, datagen
-    from NeuralNetwork.scenarios import SPLITS
+    from NeuralNetwork.scenarios import SAMPLER_VERSION, SPLITS
 
     if args.split != "all" and args.split not in SPLITS:
         raise SystemExit(f"Unknown split {args.split}. Splits: {', '.join(SPLITS)}, or all")
@@ -78,7 +78,8 @@ def main():
         iterations = 0
     run_dir = os.path.join(datagen.DATA_DIR, args.name or run_name(args.mode, args.split, iterations))
     _check_run(run_dir, {"mode": args.mode, "split": args.split, "iterations": iterations,
-                         "seeds_per_shard": datagen.SEEDS_PER_SHARD, "first_seed": datagen.DATA_SEED})
+                         "seeds_per_shard": datagen.SEEDS_PER_SHARD, "first_seed": datagen.DATA_SEED,
+                         "sampler_version": SAMPLER_VERSION})
     seconds = 60 * args.minutes if args.minutes is not None else 3600 * args.hours
 
     print("Compiling or loading the engine (about 3 minutes after a source change)", flush=True)

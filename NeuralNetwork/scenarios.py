@@ -6,13 +6,22 @@ A scenario is plain JSON with names only, so stored ones survive id shifts:
 scenario_battle builds its battle array. The foe is the whole TrainerDB entry, items and terrain included.
 
 My team, for a trainer of split S (NeuralNetwork/data/availability.json says what S can reach):
-- 1-6 Pokemon, one per evolution line, each at the trainer's top level -3 to +2.
+- 1-6 Pokemon, one per evolution line, each at the trainer's top level -3 to +2, never above S's level cap
+  (SPLIT_TOP, its Gym Leader's top level): no Pokemon over the cap can enter a battle of the split.
 - Species: what EncounterDB offers by S (starter line most of the time), evolved by its evolutions where the
   method works by S. ROBUST_SHARE of the slots come from all of PkDB instead, taken as they are.
 - Moves: the latest 4 level-up moves, some swapped for older ones, TMs picked up by S, or tutor moves.
   Tutors aren't gated by split.
-- Ability from PkDB, random nature, IVs and gender (single_gender species keep theirs), exp somewhere in
-  the level so level-ups happen mid-battle, and sometimes a held item ItemLocationDB places by S.
+- Ability from PkDB, random nature and IVs, gender by PkDB's female_share (single_gender species keep theirs),
+  exp somewhere in the level so level-ups happen mid-battle, and sometimes a held item S can reach:
+  ItemLocationDB's by S, the berries of trees and NPCs by S (availability.json berry_trees, npc_berries),
+  vanilla mart items (marts), the wild held items (PkDB wild_items) of species S can catch in a wild slot,
+  since Covet and Thief steal from the first split, and Pickup's items once a Pickup species is caught and
+  S's levels reach the item's band. Those, and ItemLocationDB's Buyable and Prize items, are UNLIMITED: two
+  of my Pokemon may hold the same one. Any other item is one copy per team. Pickup's TMs count for moves.
+
+SAMPLER_VERSION goes into every run.json and the bench set: a change to what a seed draws bumps it, so data
+and bench sets from different samplers aren't mixed.
 """
 import json
 import os
@@ -37,11 +46,13 @@ TRAINERS = _load("DataBase", "TrainerDB.json")
 _ENCOUNTERS = _load("DataBase", "EncounterDB.json")
 _ITEM_PLACES = _load("DataBase", "ItemLocationDB.json")["locations"]
 
+SAMPLER_VERSION = 2  # 2: berries (trees, NPCs, marts), wild held items, Pickup, gender ratios, level cap
 SPLITS = tuple(AVAILABILITY["splits"])
 _RANK = {s: i for i, s in enumerate(SPLITS)}
 _NEVER = len(SPLITS)  # post-game: never drawn
 
 LEVEL_BELOW, LEVEL_ABOVE = 3, 2  # my levels: the trainer's top level -3 to +2
+PICKUP_BANDS = 10  # Pickup's level bands: (level - 1) / 10, capped at 9 ([pp] battle_script.c)
 STARTER_SHARE = 0.75   # how often my team has the starter's line
 ROBUST_SHARE = 0.15    # slots drawn from all of PkDB
 EVOLVE_SHARE = 0.9     # an evolution that's possible happens (the rest: Everstone, a choice to wait)
@@ -89,14 +100,16 @@ def _min_level(level):
     return int(level.split("-")[0]) if level else 0
 
 
-def _encounter_ranks():
-    """{species: first split rank it can be caught or received in}"""
+def _encounter_ranks(wild_only=False):
+    """{species: first split rank it can be caught or received in}, wild slots only with wild_only"""
     first = {}
     for location, slots in _ENCOUNTERS["locations"].items():
         loc_rank = _location_rank(location)
         for slot in slots:
             rank = max(loc_rank, _method_rank(slot["method"]))
             wild = slot["method"].split(" (")[0] in _WILD
+            if wild_only and not wild:
+                continue
             for mon in slot["mons"]:
                 r = rank
                 if not wild:
@@ -108,35 +121,72 @@ def _encounter_ranks():
     return first
 
 
+def pickup_ranks():
+    """{item: first split a Pickup Pokemon can find it in}: a Pickup species caught, and the split's levels
+    (its level cap) reaching the lowest level of a band whose slice holds the item"""
+    caught = _encounter_ranks()
+    holder = min((caught.get(sp, _NEVER) for sp, e in pkDB.items() if "Pickup" in e["abilities"]), default=_NEVER)
+    first = {}
+    for key, span in (("common", 9), ("rare", 2)):  # a band's slice is table[band:band + span]
+        for i, item in enumerate(AVAILABILITY["pickup"][key]):
+            bands = [b for b in range(PICKUP_BANDS) if b <= i < b + span]
+            if not bands:
+                continue
+            lowest = 10 * bands[0] + 1
+            rank = next((r for r, sp in enumerate(SPLITS) if SPLIT_TOP[sp] >= lowest), _NEVER)
+            first[item] = min(first.get(item, _NEVER), max(holder, rank))
+    return first
+
+
 def _item_name(name):
     return AVAILABILITY["item_spelling"].get(name, name)
 
 
 def _item_ranks():
-    """{item: first split rank ItemLocationDB places it in}, plus availability.json's evolution_items"""
-    first = {}
+    """({item: first split rank my side can have it by}, the UNLIMITED items): ItemLocationDB's places,
+    availability.json's evolution_items, berry_trees and marts, and the wild_items of species caught wild"""
+    first, unlimited = {}, set()
+
+    def add(item, rank, endless):
+        first[item] = min(first.get(item, _NEVER), rank)
+        if endless:
+            unlimited.add(item)
+
     for location, entries in _ITEM_PLACES.items():
         rank = _location_rank(location)
         for e in entries:
-            first[e["item"]] = min(first.get(e["item"], _NEVER), rank)
+            add(e["item"], rank, "Buyable" in e["how"] or "Prize" in e["how"])
     for item, split in AVAILABILITY["evolution_items"].items():
-        first[item] = min(first.get(item, _NEVER), _rank(split))
-    return first
+        add(item, _rank(split), False)
+    for key in ("berry_trees", "npc_berries", "marts"):
+        for location, items in AVAILABILITY[key].items():
+            for item in items:
+                add(item, _location_rank(location), True)
+    for species, rank in _encounter_ranks(wild_only=True).items():
+        for item, _chance in pkDB[species]["wild_items"]:
+            add(item, rank, True)
+    for item, rank in pickup_ranks().items():
+        add(item, rank, True)
+    return first, frozenset(unlimited)
 
 
 def _tm_ranks():
-    """{move: first split rank its TM or HM is picked up in}"""
-    first = {}
+    """{move: first split rank its TM or HM is picked up in}, Pickup's TMs included"""
+    first, moves = {}, {}
     for location, entries in _ITEM_PLACES.items():
         rank = _location_rank(location)
         for e in entries:
             if e["kind"] == "tm":
                 first[e["move"]] = min(first.get(e["move"], _NEVER), rank)
+                moves[e["item"]] = e["move"]
+    for item, rank in pickup_ranks().items():
+        if item in moves:
+            first[moves[item]] = min(first[moves[item]], rank)
     return first
 
 
 SPECIES_RANK = _encounter_ranks()
-ITEM_RANK = _item_ranks()
+ITEM_RANK, UNLIMITED = _item_ranks()
 TM_RANK = _tm_ranks()
 HELD_ITEMS = sorted(i for i in ITEM_RANK if i in itemDB and itemDB[i]["hold_effect"] != "none")
 _LINE = {name: i for i, line in enumerate(_ENCOUNTERS["evolution_lines"]) for name in line}
@@ -217,7 +267,10 @@ def evolve(rng, species, level, gender, rank):
 def _gender(rng, species):
     if pkDB[species].get("genderless"):
         return None
-    return AVAILABILITY["single_gender"].get(species) or rng.choice(GENDERS)
+    single = AVAILABILITY["single_gender"].get(species)
+    if single:
+        return single
+    return "Female" if rng.random() < pkDB[species].get("female_share", 0.5) else "Male"
 
 
 def draw_moves(rng, species, level, rank):
@@ -265,7 +318,7 @@ def draw_pokemon(rng, species, level, rank, evolve_it=True, taken_items=()):
             gender = None
     item = None
     if rng.random() < ITEM_SHARE:
-        pool = [i for i in HELD_ITEMS if ITEM_RANK[i] <= rank and i not in taken_items]
+        pool = [i for i in HELD_ITEMS if ITEM_RANK[i] <= rank and (i in UNLIMITED or i not in taken_items)]
         item = rng.choice(pool) if pool else None
     return {
         "name": species,
@@ -333,7 +386,7 @@ def draw_scenario(rng, split=None, trainer=None, size=None):
 
     my_team = []
     for species, evolve_it in team:
-        level = min(MAX_LEVEL, max(1, top + rng.randint(-LEVEL_BELOW, LEVEL_ABOVE)))
+        level = min(MAX_LEVEL, SPLIT_TOP[split], max(1, top + rng.randint(-LEVEL_BELOW, LEVEL_ABOVE)))
         mon = draw_pokemon(rng, species, level, rank, evolve_it, items)
         if mon["item"]:
             items.add(mon["item"])
@@ -413,6 +466,7 @@ def make_bench_set(keep=lambda scn, seed: True):
     rng = random.Random(BENCH_SEED)
     return {
         "_doc": "NN_PLAN Step 2 bench set, written by python -m NeuralNetwork.make_bench_set. Names only.",
+        "sampler_version": SAMPLER_VERSION,
         "roark": _named_draws(rng, "Roark", ROARK_SET, BOSS_SHARE, "Roark", keep),
         "cost_sample": {
             k: v for split in SPLITS
@@ -422,6 +476,10 @@ def make_bench_set(keep=lambda scn, seed: True):
 
 
 def load_bench_set():
-    """{"roark": {name: scenario}, "cost_sample": {name: scenario}}"""
+    """{"roark": {name: scenario}, "cost_sample": {name: scenario}}. Refuses a set from another sampler"""
     with open(BENCH_PATH, encoding="utf-8") as f:
-        return json.load(f)
+        bench = json.load(f)
+    if bench.get("sampler_version", 1) != SAMPLER_VERSION:
+        raise ValueError(f"{BENCH_PATH} was drawn by sampler version {bench.get('sampler_version', 1)}, this "
+                         f"code is version {SAMPLER_VERSION}: redraw it (python -m NeuralNetwork.make_bench_set)")
+    return bench

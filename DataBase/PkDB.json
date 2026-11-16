@@ -69,7 +69,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 6.9
+    "weight": 6.9,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Ivysaur": {
     "type": ["Grass", "Poison"],
@@ -142,7 +144,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 13.0
+    "weight": 13.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Venusaur": {
     "type": ["Grass", "Poison"],
@@ -225,7 +229,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 100.0
+    "weight": 100.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Charmander": {
     "type": ["Fire"],
@@ -305,7 +311,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 8.5
+    "weight": 8.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Charmeleon": {
     "type": ["Fire"],
@@ -386,7 +394,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 19.0
+    "weight": 19.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Charizard": {
     "type": ["Fire", "Dragon"],
@@ -488,7 +498,9 @@
       "Defog",
       "Rock Smash"
     ],
-    "weight": 90.5
+    "weight": 90.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Squirtle": {
     "type": ["Water"],
@@ -567,7 +579,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 9.0
+    "weight": 9.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Wartortle": {
     "type": ["Water"],
@@ -647,7 +661,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 22.5
+    "weight": 22.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Blastoise": {
     "type": ["Water"],
@@ -745,7 +761,9 @@
       "Waterfall",
       "Rock Climb"
     ],
-    "weight": 85.5
+    "weight": 85.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Caterpie": {
     "type": ["Bug"],
@@ -768,7 +786,9 @@
     ],
     "tutor": ["Snore"],
     "tms": [],
-    "weight": 2.9
+    "weight": 2.9,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Metapod": {
     "type": ["Bug"],
@@ -791,7 +811,9 @@
     ],
     "tutor": ["Iron Defense"],
     "tms": [],
-    "weight": 9.9
+    "weight": 9.9,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Butterfree": {
     "type": ["Bug", "Flying"],
@@ -874,7 +896,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 32.0
+    "weight": 32.0,
+    "wild_items": [["Silver Powder", 5]],
+    "female_share": 0.5
   },
   "Weedle": {
     "type": ["Bug", "Poison"],
@@ -897,7 +921,9 @@
     ],
     "tutor": [],
     "tms": [],
-    "weight": 3.2
+    "weight": 3.2,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Kakuna": {
     "type": ["Bug", "Poison"],
@@ -920,7 +946,9 @@
     ],
     "tutor": ["Iron Defense"],
     "tms": [],
-    "weight": 10.0
+    "weight": 10.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Beedrill": {
     "type": ["Bug", "Poison"],
@@ -1004,7 +1032,9 @@
       "Defog",
       "Rock Smash"
     ],
-    "weight": 29.5
+    "weight": 29.5,
+    "wild_items": [["Poison Barb", 5]],
+    "female_share": 0.5
   },
   "Pidgey": {
     "type": ["Normal", "Flying"],
@@ -1077,7 +1107,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 1.8
+    "weight": 1.8,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Pidgeotto": {
     "type": ["Normal", "Flying"],
@@ -1150,7 +1182,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 30.0
+    "weight": 30.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Pidgeot": {
     "type": ["Normal", "Flying"],
@@ -1229,7 +1263,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 39.5
+    "weight": 39.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Rattata": {
     "type": ["Normal"],
@@ -1308,7 +1344,9 @@
       "Cut",
       "Rock Smash"
     ],
-    "weight": 3.5
+    "weight": 3.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Raticate": {
     "type": ["Normal"],
@@ -1395,7 +1433,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 18.5
+    "weight": 18.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Spearow": {
     "type": ["Normal", "Flying"],
@@ -1466,7 +1506,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 2.0
+    "weight": 2.0,
+    "wild_items": [["Sharp Beak", 5]],
+    "female_share": 0.5
   },
   "Fearow": {
     "type": ["Normal", "Flying"],
@@ -1542,7 +1584,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 38.0
+    "weight": 38.0,
+    "wild_items": [["Sharp Beak", 5]],
+    "female_share": 0.5
   },
   "Ekans": {
     "type": ["Poison"],
@@ -1618,7 +1662,9 @@
       "Substitute",
       "Strength"
     ],
-    "weight": 6.9
+    "weight": 6.9,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Arbok": {
     "type": ["Poison"],
@@ -1700,7 +1746,9 @@
       "Substitute",
       "Strength"
     ],
-    "weight": 65.0
+    "weight": 65.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Pikachu": {
     "type": ["Electric"],
@@ -1780,7 +1828,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 6.0
+    "weight": 6.0,
+    "wild_items": [["Light Ball", 5]],
+    "female_share": 0.5
   },
   "Raichu": {
     "type": ["Electric"],
@@ -1856,7 +1906,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 30.0
+    "weight": 30.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Sandshrew": {
     "type": ["Ground"],
@@ -1942,7 +1994,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 12.0
+    "weight": 12.0,
+    "wild_items": [["Grip Claw", 5]],
+    "female_share": 0.5
   },
   "Sandslash": {
     "type": ["Ground"],
@@ -2033,7 +2087,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 29.5
+    "weight": 29.5,
+    "wild_items": [["Grip Claw", 5]],
+    "female_share": 0.5
   },
   "Nidoran_f": {
     "type": ["Poison"],
@@ -2103,7 +2159,8 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 7.0
+    "weight": 7.0,
+    "wild_items": []
   },
   "Nidorina": {
     "type": ["Poison"],
@@ -2173,7 +2230,8 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 20.0
+    "weight": 20.0,
+    "wild_items": []
   },
   "Nidoqueen": {
     "type": ["Poison", "Ground"],
@@ -2271,7 +2329,8 @@
       "Surf",
       "Strength"
     ],
-    "weight": 60.0
+    "weight": 60.0,
+    "wild_items": []
   },
   "Nidoran_m": {
     "type": ["Poison"],
@@ -2340,7 +2399,8 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 9.0
+    "weight": 9.0,
+    "wild_items": []
   },
   "Nidorino": {
     "type": ["Poison"],
@@ -2409,7 +2469,8 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 19.5
+    "weight": 19.5,
+    "wild_items": []
   },
   "Nidoking": {
     "type": ["Poison", "Ground"],
@@ -2508,7 +2569,8 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 62.0
+    "weight": 62.0,
+    "wild_items": []
   },
   "Clefairy": {
     "type": ["Fairy"],
@@ -2615,7 +2677,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 7.5
+    "weight": 7.5,
+    "wild_items": [["Moon Stone", 5]],
+    "female_share": 0.75
   },
   "Clefable": {
     "type": ["Fairy"],
@@ -2711,7 +2775,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 40.0
+    "weight": 40.0,
+    "wild_items": [["Moon Stone", 5]],
+    "female_share": 0.75
   },
   "Vulpix": {
     "type": ["Fire"],
@@ -2786,7 +2852,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 9.9
+    "weight": 9.9,
+    "wild_items": [["Charcoal", 5]],
+    "female_share": 0.75
   },
   "Ninetales": {
     "type": ["Fire", "Fairy"],
@@ -2856,7 +2924,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 19.9
+    "weight": 19.9,
+    "wild_items": [["Charcoal", 5]],
+    "female_share": 0.75
   },
   "Jigglypuff": {
     "type": ["Normal", "Fairy"],
@@ -2959,7 +3029,9 @@
       "Substitute",
       "Strength"
     ],
-    "weight": 5.5
+    "weight": 5.5,
+    "wild_items": [["Moon Stone", 5]],
+    "female_share": 0.75
   },
   "Wigglytuff": {
     "type": ["Normal", "Fairy"],
@@ -3053,7 +3125,9 @@
       "Substitute",
       "Strength"
     ],
-    "weight": 12.0
+    "weight": 12.0,
+    "wild_items": [["Moon Stone", 5]],
+    "female_share": 0.75
   },
   "Zubat": {
     "type": ["Poison", "Flying"],
@@ -3132,7 +3206,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 7.5
+    "weight": 7.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Golbat": {
     "type": ["Poison", "Flying"],
@@ -3215,7 +3291,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 55.0
+    "weight": 55.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Oddish": {
     "type": ["Grass", "Poison"],
@@ -3279,7 +3357,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 5.4
+    "weight": 5.4,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Gloom": {
     "type": ["Grass", "Poison"],
@@ -3345,7 +3425,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 8.6
+    "weight": 8.6,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Vileplume": {
     "type": ["Grass", "Poison"],
@@ -3406,7 +3488,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 18.6
+    "weight": 18.6,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Paras": {
     "type": ["Bug", "Grass"],
@@ -3477,7 +3561,9 @@
       "Cut",
       "Rock Smash"
     ],
-    "weight": 5.4
+    "weight": 5.4,
+    "wild_items": [["Tiny Mushroom", 50], ["Big Mushroom", 5]],
+    "female_share": 0.5
   },
   "Parasect": {
     "type": ["Bug", "Grass"],
@@ -3551,7 +3637,9 @@
       "Cut",
       "Rock Smash"
     ],
-    "weight": 29.5
+    "weight": 29.5,
+    "wild_items": [["Tiny Mushroom", 50], ["Big Mushroom", 5]],
+    "female_share": 0.5
   },
   "Venonat": {
     "type": ["Bug", "Poison"],
@@ -3613,7 +3701,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 30.0
+    "weight": 30.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Venomoth": {
     "type": ["Bug", "Poison"],
@@ -3695,7 +3785,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 12.5
+    "weight": 12.5,
+    "wild_items": [["Shed Shell", 5]],
+    "female_share": 0.5
   },
   "Diglett": {
     "type": ["Ground"],
@@ -3761,7 +3853,9 @@
       "Cut",
       "Rock Smash"
     ],
-    "weight": 0.8
+    "weight": 0.8,
+    "wild_items": [["Soft Sand", 5]],
+    "female_share": 0.5
   },
   "Dugtrio": {
     "type": ["Ground"],
@@ -3832,7 +3926,9 @@
       "Cut",
       "Rock Smash"
     ],
-    "weight": 33.3
+    "weight": 33.3,
+    "wild_items": [["Soft Sand", 5]],
+    "female_share": 0.5
   },
   "Meowth": {
     "type": ["Normal"],
@@ -3920,7 +4016,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 4.2
+    "weight": 4.2,
+    "wild_items": [["Quick Claw", 5]],
+    "female_share": 0.5
   },
   "Persian": {
     "type": ["Normal"],
@@ -4014,7 +4112,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 32.0
+    "weight": 32.0,
+    "wild_items": [["Quick Claw", 5]],
+    "female_share": 0.5
   },
   "Psyduck": {
     "type": ["Water"],
@@ -4099,7 +4199,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 19.6
+    "weight": 19.6,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Golduck": {
     "type": ["Water", "Psychic"],
@@ -4192,7 +4294,9 @@
       "Waterfall",
       "Rock Climb"
     ],
-    "weight": 76.6
+    "weight": 76.6,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Mankey": {
     "type": ["Fighting"],
@@ -4286,7 +4390,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 28.0
+    "weight": 28.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Primeape": {
     "type": ["Fighting"],
@@ -4384,7 +4490,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 32.0
+    "weight": 32.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Growlithe": {
     "type": ["Fire"],
@@ -4451,7 +4559,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 19.0
+    "weight": 19.0,
+    "wild_items": [],
+    "female_share": 0.25
   },
   "Arcanine": {
     "type": ["Fire"],
@@ -4522,7 +4632,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 155.0
+    "weight": 155.0,
+    "wild_items": [],
+    "female_share": 0.25
   },
   "Poliwag": {
     "type": ["Water"],
@@ -4584,7 +4696,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 12.4
+    "weight": 12.4,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Poliwhirl": {
     "type": ["Water"],
@@ -4659,7 +4773,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 20.0
+    "weight": 20.0,
+    "wild_items": [["King's Rock", 5]],
+    "female_share": 0.5
   },
   "Poliwrath": {
     "type": ["Water", "Fighting"],
@@ -4742,7 +4858,9 @@
       "Waterfall",
       "Rock Climb"
     ],
-    "weight": 54.0
+    "weight": 54.0,
+    "wild_items": [["King's Rock", 5]],
+    "female_share": 0.5
   },
   "Abra": {
     "type": ["Psychic"],
@@ -4813,7 +4931,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 19.5
+    "weight": 19.5,
+    "wild_items": [["Twisted Spoon", 5]],
+    "female_share": 0.25
   },
   "Kadabra": {
     "type": ["Psychic"],
@@ -4902,7 +5022,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 56.5
+    "weight": 56.5,
+    "wild_items": [["Twisted Spoon", 5]],
+    "female_share": 0.25
   },
   "Alakazam": {
     "type": ["Psychic"],
@@ -4997,7 +5119,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 48.0
+    "weight": 48.0,
+    "wild_items": [["Twisted Spoon", 5]],
+    "female_share": 0.25
   },
   "Machop": {
     "type": ["Fighting"],
@@ -5080,7 +5204,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 19.5
+    "weight": 19.5,
+    "wild_items": [["Focus Band", 5]],
+    "female_share": 0.25
   },
   "Machoke": {
     "type": ["Fighting"],
@@ -5163,7 +5289,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 70.5
+    "weight": 70.5,
+    "wild_items": [["Focus Band", 5]],
+    "female_share": 0.25
   },
   "Machamp": {
     "type": ["Fighting"],
@@ -5251,7 +5379,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 130.0
+    "weight": 130.0,
+    "wild_items": [["Focus Band", 5]],
+    "female_share": 0.25
   },
   "Bellsprout": {
     "type": ["Grass", "Poison"],
@@ -5322,7 +5452,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 4.0
+    "weight": 4.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Weepinbell": {
     "type": ["Grass", "Poison"],
@@ -5393,7 +5525,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 6.4
+    "weight": 6.4,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Victreebel": {
     "type": ["Grass", "Poison"],
@@ -5462,7 +5596,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 15.5
+    "weight": 15.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Tentacool": {
     "type": ["Water", "Poison"],
@@ -5530,7 +5666,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 45.5
+    "weight": 45.5,
+    "wild_items": [["Poison Barb", 5]],
+    "female_share": 0.5
   },
   "Tentacruel": {
     "type": ["Water", "Poison"],
@@ -5600,7 +5738,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 55.0
+    "weight": 55.0,
+    "wild_items": [["Poison Barb", 5]],
+    "female_share": 0.5
   },
   "Geodude": {
     "type": ["Rock", "Ground"],
@@ -5682,7 +5822,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 20.0
+    "weight": 20.0,
+    "wild_items": [["Everstone", 5]],
+    "female_share": 0.5
   },
   "Graveler": {
     "type": ["Rock", "Ground"],
@@ -5765,7 +5907,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 105.0
+    "weight": 105.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Golem": {
     "type": ["Rock", "Ground"],
@@ -5857,7 +6001,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 300.0
+    "weight": 300.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Ponyta": {
     "type": ["Fire"],
@@ -5919,7 +6065,9 @@
       "Substitute",
       "Strength"
     ],
-    "weight": 30.0
+    "weight": 30.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Rapidash": {
     "type": ["Fire"],
@@ -5988,7 +6136,9 @@
       "Substitute",
       "Strength"
     ],
-    "weight": 95.0
+    "weight": 95.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Slowpoke": {
     "type": ["Water", "Psychic"],
@@ -6079,7 +6229,9 @@
       "Strength",
       "Waterfall"
     ],
-    "weight": 36.0
+    "weight": 36.0,
+    "wild_items": [["Lagging Tail", 5]],
+    "female_share": 0.5
   },
   "Slowbro": {
     "type": ["Water", "Psychic"],
@@ -6183,7 +6335,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 78.5
+    "weight": 78.5,
+    "wild_items": [["King's Rock", 5]],
+    "female_share": 0.5
   },
   "Magnemite": {
     "type": ["Electric", "Steel"],
@@ -6260,7 +6414,8 @@
       "Substitute",
       "Flash Cannon"
     ],
-    "weight": 6.0
+    "weight": 6.0,
+    "wild_items": [["Metal Coat", 5]]
   },
   "Magneton": {
     "type": ["Electric", "Steel"],
@@ -6340,7 +6495,8 @@
       "Substitute",
       "Flash Cannon"
     ],
-    "weight": 60.0
+    "weight": 60.0,
+    "wild_items": [["Metal Coat", 5]]
   },
   "Farfetchd": {
     "type": ["Fighting", "Flying"],
@@ -6426,7 +6582,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 15.0
+    "weight": 15.0,
+    "wild_items": [["Stick", 5]],
+    "female_share": 0.5
   },
   "Doduo": {
     "type": ["Normal", "Flying"],
@@ -6494,7 +6652,9 @@
       "Substitute",
       "Fly"
     ],
-    "weight": 39.2
+    "weight": 39.2,
+    "wild_items": [["Sharp Beak", 5]],
+    "female_share": 0.5
   },
   "Dodrio": {
     "type": ["Normal", "Flying"],
@@ -6570,7 +6730,9 @@
       "Substitute",
       "Fly"
     ],
-    "weight": 85.2
+    "weight": 85.2,
+    "wild_items": [["Sharp Beak", 5]],
+    "female_share": 0.5
   },
   "Seel": {
     "type": ["Water"],
@@ -6636,7 +6798,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 90.0
+    "weight": 90.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Dewgong": {
     "type": ["Water", "Ice"],
@@ -6706,7 +6870,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 120.0
+    "weight": 120.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Grimer": {
     "type": ["Poison"],
@@ -6788,7 +6954,9 @@
       "Substitute",
       "Strength"
     ],
-    "weight": 30.0
+    "weight": 30.0,
+    "wild_items": [["Black Sludge", 5]],
+    "female_share": 0.5
   },
   "Muk": {
     "type": ["Poison"],
@@ -6879,7 +7047,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 30.0
+    "weight": 30.0,
+    "wild_items": [["Black Sludge", 50]],
+    "female_share": 0.5
   },
   "Shellder": {
     "type": ["Water"],
@@ -6941,7 +7111,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 4.0
+    "weight": 4.0,
+    "wild_items": [["Pearl", 50], ["Big Pearl", 5]],
+    "female_share": 0.5
   },
   "Cloyster": {
     "type": ["Water", "Ice"],
@@ -7009,7 +7181,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 132.5
+    "weight": 132.5,
+    "wild_items": [["Pearl", 50], ["Big Pearl", 5]],
+    "female_share": 0.5
   },
   "Gastly": {
     "type": ["Ghost", "Poison"],
@@ -7096,7 +7270,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 0.1
+    "weight": 0.1,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Haunter": {
     "type": ["Ghost", "Poison"],
@@ -7187,7 +7363,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 0.1
+    "weight": 0.1,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Gengar": {
     "type": ["Ghost", "Poison"],
@@ -7288,7 +7466,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 40.5
+    "weight": 40.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Onix": {
     "type": ["Rock", "Ground"],
@@ -7372,7 +7552,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 210.0
+    "weight": 210.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Drowzee": {
     "type": ["Psychic"],
@@ -7458,7 +7640,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 32.4
+    "weight": 32.4,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Hypno": {
     "type": ["Psychic"],
@@ -7549,7 +7733,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 75.6
+    "weight": 75.6,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Krabby": {
     "type": ["Water"],
@@ -7633,7 +7819,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 6.5
+    "weight": 6.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Kingler": {
     "type": ["Water"],
@@ -7723,7 +7911,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 60.0
+    "weight": 60.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Voltorb": {
     "type": ["Electric"],
@@ -7797,7 +7987,8 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 10.4
+    "weight": 10.4,
+    "wild_items": []
   },
   "Electrode": {
     "type": ["Electric"],
@@ -7874,7 +8065,8 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 66.6
+    "weight": 66.6,
+    "wild_items": []
   },
   "Exeggcute": {
     "type": ["Grass", "Psychic"],
@@ -7953,7 +8145,9 @@
       "Trick Room",
       "Strength"
     ],
-    "weight": 2.5
+    "weight": 2.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Exeggutor": {
     "type": ["Grass", "Psychic"],
@@ -8025,7 +8219,9 @@
       "Trick Room",
       "Strength"
     ],
-    "weight": 120.0
+    "weight": 120.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Cubone": {
     "type": ["Ground"],
@@ -8114,7 +8310,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 6.5
+    "weight": 6.5,
+    "wild_items": [["Thick Club", 5]],
+    "female_share": 0.5
   },
   "Marowak": {
     "type": ["Ground"],
@@ -8209,7 +8407,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 45.0
+    "weight": 45.0,
+    "wild_items": [["Thick Club", 5]],
+    "female_share": 0.5
   },
   "Hitmonlee": {
     "type": ["Fighting"],
@@ -8288,7 +8488,8 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 49.8
+    "weight": 49.8,
+    "wild_items": []
   },
   "Hitmonchan": {
     "type": ["Fighting"],
@@ -8367,7 +8568,8 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 50.2
+    "weight": 50.2,
+    "wild_items": []
   },
   "Lickitung": {
     "type": ["Normal"],
@@ -8465,7 +8667,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 65.5
+    "weight": 65.5,
+    "wild_items": [["Lagging Tail", 5]],
+    "female_share": 0.5
   },
   "Koffing": {
     "type": ["Poison"],
@@ -8536,7 +8740,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 1.0
+    "weight": 1.0,
+    "wild_items": [["Smoke Ball", 5]],
+    "female_share": 0.5
   },
   "Weezing": {
     "type": ["Poison"],
@@ -8611,7 +8817,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 9.5
+    "weight": 9.5,
+    "wild_items": [["Smoke Ball", 5]],
+    "female_share": 0.5
   },
   "Rhyhorn": {
     "type": ["Ground", "Rock"],
@@ -8704,7 +8912,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 115.0
+    "weight": 115.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Rhydon": {
     "type": ["Ground", "Rock"],
@@ -8814,7 +9024,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 120.0
+    "weight": 120.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Chansey": {
     "type": ["Normal"],
@@ -8921,7 +9133,8 @@
       "Grass Knot",
       "Swagger"
     ],
-    "weight": 34.6
+    "weight": 34.6,
+    "wild_items": [["Lucky Punch", 50]]
   },
   "Tangela": {
     "type": ["Grass"],
@@ -8993,7 +9206,9 @@
       "Cut",
       "Rock Smash"
     ],
-    "weight": 35.0
+    "weight": 35.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Kangaskhan": {
     "type": ["Normal"],
@@ -9098,7 +9313,8 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 80.0
+    "weight": 80.0,
+    "wild_items": []
   },
   "Horsea": {
     "type": ["Water"],
@@ -9170,7 +9386,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 8.0
+    "weight": 8.0,
+    "wild_items": [["Dragon Scale", 5]],
+    "female_share": 0.5
   },
   "Seadra": {
     "type": ["Water"],
@@ -9245,7 +9463,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 25.0
+    "weight": 25.0,
+    "wild_items": [["Dragon Scale", 5]],
+    "female_share": 0.5
   },
   "Goldeen": {
     "type": ["Water"],
@@ -9319,7 +9539,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 15.0
+    "weight": 15.0,
+    "wild_items": [["Mystic Water", 5]],
+    "female_share": 0.5
   },
   "Seaking": {
     "type": ["Water"],
@@ -9396,7 +9618,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 39.0
+    "weight": 39.0,
+    "wild_items": [["Mystic Water", 5]],
+    "female_share": 0.5
   },
   "Staryu": {
     "type": ["Water"],
@@ -9477,7 +9701,8 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 34.5
+    "weight": 34.5,
+    "wild_items": [["Stardust", 50], ["Star Piece", 5]]
   },
   "Starmie": {
     "type": ["Water", "Psychic"],
@@ -9554,7 +9779,8 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 80.0
+    "weight": 80.0,
+    "wild_items": [["Stardust", 50], ["Star Piece", 5]]
   },
   "Mr_mime": {
     "type": ["Psychic", "Fairy"],
@@ -9656,7 +9882,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 54.5
+    "weight": 54.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Scyther": {
     "type": ["Bug", "Flying"],
@@ -9730,7 +9958,9 @@
       "Defog",
       "Rock Smash"
     ],
-    "weight": 56.0
+    "weight": 56.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Jynx": {
     "type": ["Ice", "Psychic"],
@@ -9826,7 +10056,8 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 40.6
+    "weight": 40.6,
+    "wild_items": []
   },
   "Electabuzz": {
     "type": ["Electric"],
@@ -9909,7 +10140,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 30.0
+    "weight": 30.0,
+    "wild_items": [["Electirizer", 5]],
+    "female_share": 0.25
   },
   "Magmar": {
     "type": ["Fire"],
@@ -9986,7 +10219,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 44.5
+    "weight": 44.5,
+    "wild_items": [["Magmarizer", 5]],
+    "female_share": 0.25
   },
   "Pinsir": {
     "type": ["Bug"],
@@ -10071,7 +10306,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 55.0
+    "weight": 55.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Tauros": {
     "type": ["Normal"],
@@ -10162,7 +10399,8 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 88.4
+    "weight": 88.4,
+    "wild_items": []
   },
   "Magikarp": {
     "type": ["Water"],
@@ -10186,7 +10424,9 @@
     ],
     "tutor": [],
     "tms": [],
-    "weight": 10.0
+    "weight": 10.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Gyarados": {
     "type": ["Water", "Flying"],
@@ -10277,7 +10517,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 235.0
+    "weight": 235.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Lapras": {
     "type": ["Water", "Ice"],
@@ -10365,7 +10607,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 220.0
+    "weight": 220.0,
+    "wild_items": [["Mystic Water", 100]],
+    "female_share": 0.5
   },
   "Ditto": {
     "type": ["Normal"],
@@ -10385,7 +10629,8 @@
     "learnset": [[1, "Transform"]],
     "tutor": [],
     "tms": [],
-    "weight": 4.0
+    "weight": 4.0,
+    "wild_items": [["Quick Powder", 50], ["Metal Powder", 5]]
   },
   "Eevee": {
     "type": ["Normal"],
@@ -10447,7 +10692,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 6.5
+    "weight": 6.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Vaporeon": {
     "type": ["Water"],
@@ -10531,7 +10778,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 29.0
+    "weight": 29.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Jolteon": {
     "type": ["Electric"],
@@ -10613,7 +10862,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 24.5
+    "weight": 24.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Flareon": {
     "type": ["Fire"],
@@ -10694,7 +10945,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 25.0
+    "weight": 25.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Porygon": {
     "type": ["Normal"],
@@ -10777,7 +11030,8 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 36.5
+    "weight": 36.5,
+    "wild_items": []
   },
   "Omanyte": {
     "type": ["Rock", "Water"],
@@ -10855,7 +11109,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 7.5
+    "weight": 7.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Omastar": {
     "type": ["Rock", "Water"],
@@ -10940,7 +11196,9 @@
       "Waterfall",
       "Rock Climb"
     ],
-    "weight": 35.0
+    "weight": 35.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Kabuto": {
     "type": ["Rock", "Water"],
@@ -11019,7 +11277,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 11.5
+    "weight": 11.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Kabutops": {
     "type": ["Rock", "Water"],
@@ -11115,7 +11375,9 @@
       "Waterfall",
       "Rock Climb"
     ],
-    "weight": 40.5
+    "weight": 40.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Aerodactyl": {
     "type": ["Rock", "Flying"],
@@ -11212,7 +11474,9 @@
       "Defog",
       "Rock Smash"
     ],
-    "weight": 59.0
+    "weight": 59.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Snorlax": {
     "type": ["Normal"],
@@ -11313,7 +11577,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 460.0
+    "weight": 460.0,
+    "wild_items": [["Leftovers", 100]],
+    "female_share": 0.125
   },
   "Articuno": {
     "type": ["Ice", "Flying"],
@@ -11394,7 +11660,8 @@
       "Defog",
       "Rock Smash"
     ],
-    "weight": 55.4
+    "weight": 55.4,
+    "wild_items": []
   },
   "Zapdos": {
     "type": ["Electric", "Flying"],
@@ -11476,7 +11743,8 @@
       "Defog",
       "Rock Smash"
     ],
-    "weight": 52.6
+    "weight": 52.6,
+    "wild_items": []
   },
   "Moltres": {
     "type": ["Fire", "Flying"],
@@ -11556,7 +11824,8 @@
       "Defog",
       "Rock Smash"
     ],
-    "weight": 60.0
+    "weight": 60.0,
+    "wild_items": []
   },
   "Dratini": {
     "type": ["Dragon"],
@@ -11634,7 +11903,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 3.3
+    "weight": 3.3,
+    "wild_items": [["Dragon Scale", 5]],
+    "female_share": 0.5
   },
   "Dragonair": {
     "type": ["Dragon"],
@@ -11713,7 +11984,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 16.5
+    "weight": 16.5,
+    "wild_items": [["Dragon Scale", 5]],
+    "female_share": 0.5
   },
   "Dragonite": {
     "type": ["Dragon", "Flying"],
@@ -11827,7 +12100,9 @@
       "Defog",
       "Rock Smash"
     ],
-    "weight": 210.0
+    "weight": 210.0,
+    "wild_items": [["Dragon Scale", 5]],
+    "female_share": 0.5
   },
   "Mewtwo": {
     "type": ["Psychic"],
@@ -11933,7 +12208,8 @@
       "Avalanche",
       "Thunder Wave"
     ],
-    "weight": 122.0
+    "weight": 122.0,
+    "wild_items": []
   },
   "Mew": {
     "type": ["Psychic"],
@@ -12114,7 +12390,8 @@
       "Waterfall",
       "Rock Climb"
     ],
-    "weight": 4.0
+    "weight": 4.0,
+    "wild_items": [["Lum Berry", 100]]
   },
   "Chikorita": {
     "type": ["Grass"],
@@ -12188,7 +12465,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 6.4
+    "weight": 6.4,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Bayleef": {
     "type": ["Grass"],
@@ -12265,7 +12544,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 15.8
+    "weight": 15.8,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Meganium": {
     "type": ["Grass", "Fairy"],
@@ -12351,7 +12632,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 100.5
+    "weight": 100.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Cyndaquil": {
     "type": ["Fire"],
@@ -12412,7 +12695,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 7.9
+    "weight": 7.9,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Quilava": {
     "type": ["Fire"],
@@ -12486,7 +12771,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 19.0
+    "weight": 19.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Typhlosion": {
     "type": ["Fire"],
@@ -12578,7 +12865,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 79.5
+    "weight": 79.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Totodile": {
     "type": ["Water"],
@@ -12662,7 +12951,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 9.5
+    "weight": 9.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Croconaw": {
     "type": ["Water"],
@@ -12751,7 +13042,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 25.0
+    "weight": 25.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Feraligatr": {
     "type": ["Water", "Dark"],
@@ -12852,7 +13145,9 @@
       "Waterfall",
       "Rock Climb"
     ],
-    "weight": 88.8
+    "weight": 88.8,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Sentret": {
     "type": ["Normal"],
@@ -12942,7 +13237,9 @@
       "Cut",
       "Surf"
     ],
-    "weight": 6.0
+    "weight": 6.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Furret": {
     "type": ["Normal"],
@@ -13041,7 +13338,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 32.5
+    "weight": 32.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Hoothoot": {
     "type": ["Normal", "Flying"],
@@ -13120,7 +13419,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 21.2
+    "weight": 21.2,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Noctowl": {
     "type": ["Psychic", "Flying"],
@@ -13204,7 +13505,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 40.8
+    "weight": 40.8,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Ledyba": {
     "type": ["Bug", "Flying"],
@@ -13287,7 +13590,9 @@
       "U-turn",
       "Substitute"
     ],
-    "weight": 10.8
+    "weight": 10.8,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Ledian": {
     "type": ["Bug", "Flying"],
@@ -13378,7 +13683,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 35.6
+    "weight": 35.6,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Spinarak": {
     "type": ["Bug", "Poison"],
@@ -13443,7 +13750,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 8.5
+    "weight": 8.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Ariados": {
     "type": ["Bug", "Poison"],
@@ -13512,7 +13821,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 33.5
+    "weight": 33.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Crobat": {
     "type": ["Poison", "Flying"],
@@ -13598,7 +13909,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 75.0
+    "weight": 75.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Chinchou": {
     "type": ["Water", "Electric"],
@@ -13673,7 +13986,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 12.0
+    "weight": 12.0,
+    "wild_items": [["Deep Sea Scale", 5]],
+    "female_share": 0.5
   },
   "Lanturn": {
     "type": ["Water", "Electric"],
@@ -13751,7 +14066,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 22.5
+    "weight": 22.5,
+    "wild_items": [["Deep Sea Scale", 5]],
+    "female_share": 0.5
   },
   "Pichu": {
     "type": ["Electric"],
@@ -13816,7 +14133,9 @@
       "Substitute",
       "Surf"
     ],
-    "weight": 2.0
+    "weight": 2.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Cleffa": {
     "type": ["Fairy"],
@@ -13894,7 +14213,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 3.0
+    "weight": 3.0,
+    "wild_items": [["Moon Stone", 5]],
+    "female_share": 0.75
   },
   "Igglybuff": {
     "type": ["Normal", "Fairy"],
@@ -13966,7 +14287,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 1.0
+    "weight": 1.0,
+    "wild_items": [],
+    "female_share": 0.75
   },
   "Togepi": {
     "type": ["Fairy"],
@@ -14053,7 +14376,9 @@
       "Substitute",
       "Rock Smash"
     ],
-    "weight": 1.5
+    "weight": 1.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Togetic": {
     "type": ["Fairy", "Flying"],
@@ -14156,7 +14481,9 @@
       "Defog",
       "Rock Smash"
     ],
-    "weight": 3.2
+    "weight": 3.2,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Natu": {
     "type": ["Psychic", "Flying"],
@@ -14241,7 +14568,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 2.0
+    "weight": 2.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Xatu": {
     "type": ["Psychic", "Flying"],
@@ -14334,7 +14663,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 15.0
+    "weight": 15.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Mareep": {
     "type": ["Electric"],
@@ -14395,7 +14726,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 7.8
+    "weight": 7.8,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Flaaffy": {
     "type": ["Electric"],
@@ -14468,7 +14801,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 13.3
+    "weight": 13.3,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Ampharos": {
     "type": ["Electric", "Dragon"],
@@ -14555,7 +14890,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 61.5
+    "weight": 61.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Bellossom": {
     "type": ["Grass"],
@@ -14620,7 +14957,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 5.8
+    "weight": 5.8,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Marill": {
     "type": ["Water", "Fairy"],
@@ -14703,7 +15042,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 8.5
+    "weight": 8.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Azumarill": {
     "type": ["Water", "Fairy"],
@@ -14793,7 +15134,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 28.5
+    "weight": 28.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Sudowoodo": {
     "type": ["Rock"],
@@ -14879,7 +15222,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 38.0
+    "weight": 38.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Politoed": {
     "type": ["Water"],
@@ -14953,7 +15298,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 33.9
+    "weight": 33.9,
+    "wild_items": [["King's Rock", 5]],
+    "female_share": 0.5
   },
   "Hoppip": {
     "type": ["Grass", "Flying"],
@@ -15021,7 +15368,9 @@
       "U-turn",
       "Substitute"
     ],
-    "weight": 0.5
+    "weight": 0.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Skiploom": {
     "type": ["Grass", "Flying"],
@@ -15089,7 +15438,9 @@
       "U-turn",
       "Substitute"
     ],
-    "weight": 1.0
+    "weight": 1.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Jumpluff": {
     "type": ["Grass", "Flying"],
@@ -15161,7 +15512,9 @@
       "Substitute",
       "Fly"
     ],
-    "weight": 3.0
+    "weight": 3.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Aipom": {
     "type": ["Normal"],
@@ -15256,7 +15609,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 11.5
+    "weight": 11.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Sunkern": {
     "type": ["Grass"],
@@ -15331,7 +15686,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 1.8
+    "weight": 1.8,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Sunflora": {
     "type": ["Grass"],
@@ -15409,7 +15766,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 8.5
+    "weight": 8.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Yanma": {
     "type": ["Bug", "Flying"],
@@ -15486,7 +15845,9 @@
       "Substitute",
       "Defog"
     ],
-    "weight": 38.0
+    "weight": 38.0,
+    "wild_items": [["Wide Lens", 5]],
+    "female_share": 0.5
   },
   "Wooper": {
     "type": ["Water", "Ground"],
@@ -15566,7 +15927,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 8.5
+    "weight": 8.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Quagsire": {
     "type": ["Water", "Ground"],
@@ -15656,7 +16019,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 75.0
+    "weight": 75.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Espeon": {
     "type": ["Psychic"],
@@ -15739,7 +16104,9 @@
       "Trick Room",
       "Cut"
     ],
-    "weight": 26.5
+    "weight": 26.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Umbreon": {
     "type": ["Dark"],
@@ -15820,7 +16187,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 27.0
+    "weight": 27.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Murkrow": {
     "type": ["Dark", "Flying"],
@@ -15903,7 +16272,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 2.1
+    "weight": 2.1,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Slowking": {
     "type": ["Water", "Psychic"],
@@ -16009,7 +16380,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 79.5
+    "weight": 79.5,
+    "wild_items": [["King's Rock", 5]],
+    "female_share": 0.5
   },
   "Misdreavus": {
     "type": ["Ghost", "Fairy"],
@@ -16098,7 +16471,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 1.0
+    "weight": 1.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Unown": {
     "type": ["Psychic"],
@@ -16125,7 +16500,8 @@
     ],
     "tutor": [],
     "tms": [],
-    "weight": 5.0
+    "weight": 5.0,
+    "wild_items": []
   },
   "Wobbuffet": {
     "type": ["Psychic"],
@@ -16152,7 +16528,9 @@
     ],
     "tutor": [],
     "tms": [],
-    "weight": 28.5
+    "weight": 28.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Girafarig": {
     "type": ["Normal", "Psychic"],
@@ -16242,7 +16620,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 41.5
+    "weight": 41.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Pineco": {
     "type": ["Bug"],
@@ -16313,7 +16693,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 7.2
+    "weight": 7.2,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Forretress": {
     "type": ["Bug", "Steel"],
@@ -16391,7 +16773,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 125.8
+    "weight": 125.8,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Dunsparce": {
     "type": ["Normal"],
@@ -16486,7 +16870,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 14.0
+    "weight": 14.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Gligar": {
     "type": ["Ground", "Flying"],
@@ -16580,7 +16966,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 64.8
+    "weight": 64.8,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Steelix": {
     "type": ["Steel", "Ground"],
@@ -16673,7 +17061,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 400.0
+    "weight": 400.0,
+    "wild_items": [["Metal Coat", 5]],
+    "female_share": 0.5
   },
   "Snubbull": {
     "type": ["Fairy"],
@@ -16766,7 +17156,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 7.8
+    "weight": 7.8,
+    "wild_items": [],
+    "female_share": 0.75
   },
   "Granbull": {
     "type": ["Fairy"],
@@ -16868,7 +17260,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 48.7
+    "weight": 48.7,
+    "wild_items": [],
+    "female_share": 0.75
   },
   "Qwilfish": {
     "type": ["Water", "Poison"],
@@ -16950,7 +17344,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 3.9
+    "weight": 3.9,
+    "wild_items": [["Poison Barb", 5]],
+    "female_share": 0.5
   },
   "Scizor": {
     "type": ["Bug", "Steel"],
@@ -17037,7 +17433,9 @@
       "Defog",
       "Rock Smash"
     ],
-    "weight": 118.0
+    "weight": 118.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Shuckle": {
     "type": ["Bug", "Rock"],
@@ -17115,7 +17513,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 20.5
+    "weight": 20.5,
+    "wild_items": [["Berry Juice", 100]],
+    "female_share": 0.5
   },
   "Heracross": {
     "type": ["Bug", "Fighting"],
@@ -17201,7 +17601,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 54.0
+    "weight": 54.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Sneasel": {
     "type": ["Dark", "Ice"],
@@ -17294,7 +17696,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 28.0
+    "weight": 28.0,
+    "wild_items": [["Quick Claw", 5]],
+    "female_share": 0.5
   },
   "Teddiursa": {
     "type": ["Normal"],
@@ -17386,7 +17790,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 8.8
+    "weight": 8.8,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Ursaring": {
     "type": ["Normal"],
@@ -17485,7 +17891,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 125.8
+    "weight": 125.8,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Slugma": {
     "type": ["Fire"],
@@ -17557,7 +17965,9 @@
       "Substitute",
       "Rock Smash"
     ],
-    "weight": 35.0
+    "weight": 35.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Magcargo": {
     "type": ["Fire", "Rock"],
@@ -17640,7 +18050,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 55.0
+    "weight": 55.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Swinub": {
     "type": ["Ice", "Ground"],
@@ -17717,7 +18129,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 6.5
+    "weight": 6.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Piloswine": {
     "type": ["Ice", "Ground"],
@@ -17800,7 +18214,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 55.8
+    "weight": 55.8,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Corsola": {
     "type": ["Water", "Rock"],
@@ -17890,7 +18306,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 5.0
+    "weight": 5.0,
+    "wild_items": [["Hard Stone", 5]],
+    "female_share": 0.75
   },
   "Remoraid": {
     "type": ["Water"],
@@ -17968,7 +18386,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 12.0
+    "weight": 12.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Octillery": {
     "type": ["Water"],
@@ -18055,7 +18475,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 28.5
+    "weight": 28.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Delibird": {
     "type": ["Ice", "Flying"],
@@ -18134,7 +18556,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 16.0
+    "weight": 16.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Mantine": {
     "type": ["Water", "Flying"],
@@ -18223,7 +18647,9 @@
       "Defog",
       "Waterfall"
     ],
-    "weight": 220.0
+    "weight": 220.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Skarmory": {
     "type": ["Steel", "Flying"],
@@ -18313,7 +18739,9 @@
       "Defog",
       "Rock Smash"
     ],
-    "weight": 50.5
+    "weight": 50.5,
+    "wild_items": [["Metal Coat", 5]],
+    "female_share": 0.5
   },
   "Houndour": {
     "type": ["Dark", "Fire"],
@@ -18392,7 +18820,9 @@
       "Substitute",
       "Rock Smash"
     ],
-    "weight": 10.8
+    "weight": 10.8,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Houndoom": {
     "type": ["Dark", "Fire"],
@@ -18475,7 +18905,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 35.0
+    "weight": 35.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Kingdra": {
     "type": ["Water", "Dragon"],
@@ -18554,7 +18986,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 152.0
+    "weight": 152.0,
+    "wild_items": [["Dragon Scale", 5]],
+    "female_share": 0.5
   },
   "Phanpy": {
     "type": ["Ground"],
@@ -18631,7 +19065,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 33.5
+    "weight": 33.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Donphan": {
     "type": ["Ground"],
@@ -18718,7 +19154,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 120.0
+    "weight": 120.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Porygon2": {
     "type": ["Normal"],
@@ -18801,7 +19239,8 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 32.5
+    "weight": 32.5,
+    "wild_items": []
   },
   "Stantler": {
     "type": ["Normal"],
@@ -18891,7 +19330,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 71.2
+    "weight": 71.2,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Smeargle": {
     "type": ["Normal"],
@@ -18931,7 +19372,9 @@
     ],
     "tutor": [],
     "tms": [],
-    "weight": 58.0
+    "weight": 58.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Tyrogue": {
     "type": ["Fighting"],
@@ -18990,7 +19433,8 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 21.0
+    "weight": 21.0,
+    "wild_items": []
   },
   "Hitmontop": {
     "type": ["Fighting"],
@@ -19067,7 +19511,8 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 48.0
+    "weight": 48.0,
+    "wild_items": []
   },
   "Smoochum": {
     "type": ["Ice", "Psychic"],
@@ -19152,7 +19597,8 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 6.0
+    "weight": 6.0,
+    "wild_items": []
   },
   "Elekid": {
     "type": ["Electric"],
@@ -19230,7 +19676,9 @@
       "Substitute",
       "Rock Smash"
     ],
-    "weight": 23.5
+    "weight": 23.5,
+    "wild_items": [["Electirizer", 5]],
+    "female_share": 0.25
   },
   "Magby": {
     "type": ["Fire"],
@@ -19303,7 +19751,9 @@
       "Substitute",
       "Rock Smash"
     ],
-    "weight": 21.4
+    "weight": 21.4,
+    "wild_items": [["Magmarizer", 5]],
+    "female_share": 0.25
   },
   "Miltank": {
     "type": ["Normal"],
@@ -19393,7 +19843,8 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 75.5
+    "weight": 75.5,
+    "wild_items": [["Moomoo Milk", 100]]
   },
   "Blissey": {
     "type": ["Normal"],
@@ -19500,7 +19951,8 @@
       "Hyper Voice",
       "Dazzling Gleam"
     ],
-    "weight": 46.8
+    "weight": 46.8,
+    "wild_items": [["Lucky Egg", 5]]
   },
   "Raikou": {
     "type": ["Electric"],
@@ -19582,7 +20034,8 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 178.0
+    "weight": 178.0,
+    "wild_items": []
   },
   "Entei": {
     "type": ["Fire"],
@@ -19657,7 +20110,8 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 198.0
+    "weight": 198.0,
+    "wild_items": []
   },
   "Suicune": {
     "type": ["Water"],
@@ -19742,7 +20196,8 @@
       "Waterfall",
       "Rock Climb"
     ],
-    "weight": 187.0
+    "weight": 187.0,
+    "wild_items": []
   },
   "Larvitar": {
     "type": ["Rock", "Ground"],
@@ -19821,7 +20276,9 @@
       "Substitute",
       "Rock Smash"
     ],
-    "weight": 72.0
+    "weight": 72.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Pupitar": {
     "type": ["Rock", "Ground"],
@@ -19901,7 +20358,9 @@
       "Substitute",
       "Rock Smash"
     ],
-    "weight": 152.0
+    "weight": 152.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Tyranitar": {
     "type": ["Rock", "Dark"],
@@ -20011,7 +20470,9 @@
       "Cut",
       "Surf"
     ],
-    "weight": 202.0
+    "weight": 202.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Lugia": {
     "type": ["Psychic", "Flying"],
@@ -20117,7 +20578,8 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 216.0
+    "weight": 216.0,
+    "wild_items": []
   },
   "Ho_oh": {
     "type": ["Fire", "Flying"],
@@ -20215,7 +20677,8 @@
       "Defog",
       "Rock Smash"
     ],
-    "weight": 199.0
+    "weight": 199.0,
+    "wild_items": [["Sacred Ash", 100]]
   },
   "Celebi": {
     "type": ["Psychic", "Grass"],
@@ -20310,7 +20773,8 @@
       "Trick Room",
       "Cut"
     ],
-    "weight": 5.0
+    "weight": 5.0,
+    "wild_items": [["Lum Berry", 100]]
   },
   "Treecko": {
     "type": ["Grass"],
@@ -20392,7 +20856,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 5.0
+    "weight": 5.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Grovyle": {
     "type": ["Grass"],
@@ -20477,7 +20943,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 21.6
+    "weight": 21.6,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Sceptile": {
     "type": ["Grass", "Dragon"],
@@ -20577,7 +21045,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 52.2
+    "weight": 52.2,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Torchic": {
     "type": ["Fire"],
@@ -20652,7 +21122,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 2.5
+    "weight": 2.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Combusken": {
     "type": ["Fire", "Fighting"],
@@ -20738,7 +21210,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 19.5
+    "weight": 19.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Blaziken": {
     "type": ["Fire", "Fighting"],
@@ -20837,7 +21311,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 52.0
+    "weight": 52.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Mudkip": {
     "type": ["Water"],
@@ -20913,7 +21389,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 7.6
+    "weight": 7.6,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Marshtomp": {
     "type": ["Water", "Ground"],
@@ -20997,7 +21475,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 28.0
+    "weight": 28.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Swampert": {
     "type": ["Water", "Ground"],
@@ -21094,7 +21574,9 @@
       "Waterfall",
       "Rock Climb"
     ],
-    "weight": 81.9
+    "weight": 81.9,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Poochyena": {
     "type": ["Dark"],
@@ -21161,7 +21643,9 @@
       "Substitute",
       "Rock Smash"
     ],
-    "weight": 13.6
+    "weight": 13.6,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Mightyena": {
     "type": ["Dark"],
@@ -21236,7 +21720,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 37.0
+    "weight": 37.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Zigzagoon": {
     "type": ["Normal"],
@@ -21320,7 +21806,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 17.5
+    "weight": 17.5,
+    "wild_items": [["Potion", 50], ["Revive", 5]],
+    "female_share": 0.5
   },
   "Linoone": {
     "type": ["Normal"],
@@ -21413,7 +21901,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 32.5
+    "weight": 32.5,
+    "wild_items": [["Potion", 50], ["Max Revive", 5]],
+    "female_share": 0.5
   },
   "Wurmple": {
     "type": ["Bug"],
@@ -21437,7 +21927,9 @@
     ],
     "tutor": ["Snore"],
     "tms": [],
-    "weight": 3.6
+    "weight": 3.6,
+    "wild_items": [["Pecha Berry", 50], ["Bright Powder", 5]],
+    "female_share": 0.5
   },
   "Silcoon": {
     "type": ["Bug"],
@@ -21460,7 +21952,9 @@
     ],
     "tutor": ["Iron Defense"],
     "tms": [],
-    "weight": 10.0
+    "weight": 10.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Beautifly": {
     "type": ["Bug", "Flying"],
@@ -21536,7 +22030,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 28.4
+    "weight": 28.4,
+    "wild_items": [["Shed Shell", 5]],
+    "female_share": 0.5
   },
   "Cascoon": {
     "type": ["Bug"],
@@ -21559,7 +22055,9 @@
     ],
     "tutor": ["Iron Defense"],
     "tms": [],
-    "weight": 11.5
+    "weight": 11.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Dustox": {
     "type": ["Bug", "Poison"],
@@ -21636,7 +22134,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 31.6
+    "weight": 31.6,
+    "wild_items": [["Shed Shell", 5]],
+    "female_share": 0.5
   },
   "Lotad": {
     "type": ["Water", "Grass"],
@@ -21708,7 +22208,9 @@
       "Substitute",
       "Surf"
     ],
-    "weight": 2.6
+    "weight": 2.6,
+    "wild_items": [["Mental Herb", 5]],
+    "female_share": 0.5
   },
   "Lombre": {
     "type": ["Water", "Grass"],
@@ -21795,7 +22297,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 32.5
+    "weight": 32.5,
+    "wild_items": [["Mental Herb", 5]],
+    "female_share": 0.5
   },
   "Ludicolo": {
     "type": ["Water", "Grass"],
@@ -21877,7 +22381,9 @@
       "Waterfall",
       "Rock Climb"
     ],
-    "weight": 55.0
+    "weight": 55.0,
+    "wild_items": [["Mental Herb", 5]],
+    "female_share": 0.5
   },
   "Seedot": {
     "type": ["Grass"],
@@ -21934,7 +22440,9 @@
       "Substitute",
       "Rock Smash"
     ],
-    "weight": 4.0
+    "weight": 4.0,
+    "wild_items": [["Power Herb", 5]],
+    "female_share": 0.5
   },
   "Nuzleaf": {
     "type": ["Grass", "Dark"],
@@ -22017,7 +22525,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 28.0
+    "weight": 28.0,
+    "wild_items": [["Power Herb", 5]],
+    "female_share": 0.5
   },
   "Shiftry": {
     "type": ["Grass", "Dark"],
@@ -22108,7 +22618,9 @@
       "Defog",
       "Rock Smash"
     ],
-    "weight": 59.6
+    "weight": 59.6,
+    "wild_items": [["Power Herb", 5]],
+    "female_share": 0.5
   },
   "Taillow": {
     "type": ["Normal", "Flying"],
@@ -22177,7 +22689,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 2.3
+    "weight": 2.3,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Swellow": {
     "type": ["Normal", "Flying"],
@@ -22250,7 +22764,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 19.8
+    "weight": 19.8,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Wingull": {
     "type": ["Water", "Flying"],
@@ -22327,7 +22843,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 9.5
+    "weight": 9.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Pelipper": {
     "type": ["Water", "Flying"],
@@ -22416,7 +22934,9 @@
       "Surf",
       "Defog"
     ],
-    "weight": 28.0
+    "weight": 28.0,
+    "wild_items": [["Lucky Egg", 5]],
+    "female_share": 0.5
   },
   "Ralts": {
     "type": ["Psychic", "Fairy"],
@@ -22505,7 +23025,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 6.6
+    "weight": 6.6,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Kirlia": {
     "type": ["Psychic", "Fairy"],
@@ -22594,7 +23116,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 20.2
+    "weight": 20.2,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Gardevoir": {
     "type": ["Psychic", "Fairy"],
@@ -22689,7 +23213,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 48.4
+    "weight": 48.4,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Surskit": {
     "type": ["Bug", "Water"],
@@ -22755,7 +23281,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 1.7
+    "weight": 1.7,
+    "wild_items": [["Honey", 50]],
+    "female_share": 0.5
   },
   "Masquerain": {
     "type": ["Bug", "Water"],
@@ -22844,7 +23372,9 @@
       "Defog",
       "Waterfall"
     ],
-    "weight": 3.6
+    "weight": 3.6,
+    "wild_items": [["Silver Powder", 5]],
+    "female_share": 0.5
   },
   "Shroomish": {
     "type": ["Grass"],
@@ -22908,7 +23438,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 4.5
+    "weight": 4.5,
+    "wild_items": [["Tiny Mushroom", 50], ["Big Mushroom", 5]],
+    "female_share": 0.5
   },
   "Breloom": {
     "type": ["Grass", "Fighting"],
@@ -23000,7 +23532,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 39.2
+    "weight": 39.2,
+    "wild_items": [["Tiny Mushroom", 50], ["Big Mushroom", 5]],
+    "female_share": 0.5
   },
   "Slakoth": {
     "type": ["Normal"],
@@ -23082,7 +23616,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 24.0
+    "weight": 24.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Vigoroth": {
     "type": ["Normal"],
@@ -23170,7 +23706,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 46.5
+    "weight": 46.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Slaking": {
     "type": ["Normal"],
@@ -23263,7 +23801,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 130.5
+    "weight": 130.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Nincada": {
     "type": ["Bug", "Ground"],
@@ -23323,7 +23863,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 5.5
+    "weight": 5.5,
+    "wild_items": [["Soft Sand", 5]],
+    "female_share": 0.5
   },
   "Ninjask": {
     "type": ["Bug", "Flying"],
@@ -23408,7 +23950,9 @@
       "Cut",
       "Defog"
     ],
-    "weight": 12.0
+    "weight": 12.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Shedinja": {
     "type": ["Bug", "Ghost"],
@@ -23483,7 +24027,8 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 1.2
+    "weight": 1.2,
+    "wild_items": []
   },
   "Whismur": {
     "type": ["Normal"],
@@ -23559,7 +24104,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 16.3
+    "weight": 16.3,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Loudred": {
     "type": ["Normal"],
@@ -23644,7 +24191,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 40.5
+    "weight": 40.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Exploud": {
     "type": ["Normal"],
@@ -23741,7 +24290,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 84.0
+    "weight": 84.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Makuhita": {
     "type": ["Fighting"],
@@ -23822,7 +24373,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 86.4
+    "weight": 86.4,
+    "wild_items": [["Black Belt", 5]],
+    "female_share": 0.25
   },
   "Hariyama": {
     "type": ["Fighting"],
@@ -23909,7 +24462,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 253.8
+    "weight": 253.8,
+    "wild_items": [["King's Rock", 5]],
+    "female_share": 0.25
   },
   "Azurill": {
     "type": ["Normal", "Fairy"],
@@ -23974,7 +24529,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 2.0
+    "weight": 2.0,
+    "wild_items": [],
+    "female_share": 0.75
   },
   "Nosepass": {
     "type": ["Rock"],
@@ -24057,7 +24614,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 97.0
+    "weight": 97.0,
+    "wild_items": [["Magnet", 5]],
+    "female_share": 0.5
   },
   "Skitty": {
     "type": ["Normal"],
@@ -24145,7 +24704,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 11.0
+    "weight": 11.0,
+    "wild_items": [],
+    "female_share": 0.75
   },
   "Delcatty": {
     "type": ["Normal"],
@@ -24224,7 +24785,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 32.6
+    "weight": 32.6,
+    "wild_items": [],
+    "female_share": 0.75
   },
   "Sableye": {
     "type": ["Dark", "Ghost"],
@@ -24324,7 +24887,9 @@
       "Cut",
       "Rock Smash"
     ],
-    "weight": 11.0
+    "weight": 11.0,
+    "wild_items": [["Wide Lens", 5]],
+    "female_share": 0.5
   },
   "Mawile": {
     "type": ["Steel", "Fairy"],
@@ -24420,7 +24985,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 11.5
+    "weight": 11.5,
+    "wild_items": [["Iron Ball", 5]],
+    "female_share": 0.5
   },
   "Aron": {
     "type": ["Steel", "Rock"],
@@ -24506,7 +25073,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 60.0
+    "weight": 60.0,
+    "wild_items": [["Hard Stone", 5]],
+    "female_share": 0.5
   },
   "Lairon": {
     "type": ["Steel", "Rock"],
@@ -24593,7 +25162,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 120.0
+    "weight": 120.0,
+    "wild_items": [["Hard Stone", 5]],
+    "female_share": 0.5
   },
   "Aggron": {
     "type": ["Steel", "Rock"],
@@ -24708,7 +25279,9 @@
       "Flash Cannon",
       "Cut"
     ],
-    "weight": 360.0
+    "weight": 360.0,
+    "wild_items": [["Hard Stone", 5]],
+    "female_share": 0.5
   },
   "Meditite": {
     "type": ["Fighting", "Psychic"],
@@ -24796,7 +25369,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 11.2
+    "weight": 11.2,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Medicham": {
     "type": ["Fighting", "Psychic"],
@@ -24890,7 +25465,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 31.5
+    "weight": 31.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Electrike": {
     "type": ["Electric"],
@@ -24958,7 +25535,9 @@
       "Substitute",
       "Strength"
     ],
-    "weight": 15.2
+    "weight": 15.2,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Manectric": {
     "type": ["Electric"],
@@ -25029,7 +25608,9 @@
       "Substitute",
       "Strength"
     ],
-    "weight": 40.2
+    "weight": 40.2,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Plusle": {
     "type": ["Electric"],
@@ -25106,7 +25687,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 4.2
+    "weight": 4.2,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Minun": {
     "type": ["Electric"],
@@ -25183,7 +25766,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 4.2
+    "weight": 4.2,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Volbeat": {
     "type": ["Bug", "Electric"],
@@ -25271,7 +25856,8 @@
       "U-turn",
       "Substitute"
     ],
-    "weight": 17.7
+    "weight": 17.7,
+    "wild_items": [["Bright Powder", 5]]
   },
   "Illumise": {
     "type": ["Bug", "Fairy"],
@@ -25358,7 +25944,8 @@
       "U-turn",
       "Substitute"
     ],
-    "weight": 17.7
+    "weight": 17.7,
+    "wild_items": [["Bright Powder", 5]]
   },
   "Roselia": {
     "type": ["Grass", "Poison"],
@@ -25437,7 +26024,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 2.0
+    "weight": 2.0,
+    "wild_items": [["Poison Barb", 5]],
+    "female_share": 0.5
   },
   "Gulpin": {
     "type": ["Poison"],
@@ -25514,7 +26103,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 10.3
+    "weight": 10.3,
+    "wild_items": [["Oran Berry", 50], ["Sitrus Berry", 5]],
+    "female_share": 0.5
   },
   "Swalot": {
     "type": ["Poison"],
@@ -25597,7 +26188,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 80.0
+    "weight": 80.0,
+    "wild_items": [["Oran Berry", 50], ["Sitrus Berry", 5]],
+    "female_share": 0.5
   },
   "Carvanha": {
     "type": ["Water", "Dark"],
@@ -25675,7 +26268,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 20.8
+    "weight": 20.8,
+    "wild_items": [["Deep Sea Tooth", 5]],
+    "female_share": 0.5
   },
   "Sharpedo": {
     "type": ["Water", "Dark"],
@@ -25766,7 +26361,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 88.8
+    "weight": 88.8,
+    "wild_items": [["Deep Sea Tooth", 5]],
+    "female_share": 0.5
   },
   "Wailmer": {
     "type": ["Water"],
@@ -25837,7 +26434,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 130.0
+    "weight": 130.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Wailord": {
     "type": ["Water"],
@@ -25910,7 +26509,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 398.0
+    "weight": 398.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Numel": {
     "type": ["Fire", "Ground"],
@@ -25974,7 +26575,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 24.0
+    "weight": 24.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Camerupt": {
     "type": ["Fire", "Ground"],
@@ -26056,7 +26659,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 220.0
+    "weight": 220.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Torkoal": {
     "type": ["Fire"],
@@ -26136,7 +26741,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 80.4
+    "weight": 80.4,
+    "wild_items": [["Charcoal", 5]],
+    "female_share": 0.5
   },
   "Spoink": {
     "type": ["Psychic"],
@@ -26220,7 +26827,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 30.6
+    "weight": 30.6,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Grumpig": {
     "type": ["Psychic"],
@@ -26317,7 +26926,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 71.5
+    "weight": 71.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Spinda": {
     "type": ["Normal"],
@@ -26414,7 +27025,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 5.0
+    "weight": 5.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Trapinch": {
     "type": ["Bug", "Ground"],
@@ -26479,7 +27092,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 15.0
+    "weight": 15.0,
+    "wild_items": [["Soft Sand", 5]],
+    "female_share": 0.5
   },
   "Vibrava": {
     "type": ["Bug", "Dragon"],
@@ -26564,7 +27179,9 @@
       "Defog",
       "Rock Smash"
     ],
-    "weight": 15.3
+    "weight": 15.3,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Flygon": {
     "type": ["Bug", "Dragon"],
@@ -26661,7 +27278,9 @@
       "Defog",
       "Rock Smash"
     ],
-    "weight": 82.0
+    "weight": 82.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Cacnea": {
     "type": ["Grass"],
@@ -26743,7 +27362,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 51.3
+    "weight": 51.3,
+    "wild_items": [["Sticky Barb", 5]],
+    "female_share": 0.5
   },
   "Cacturne": {
     "type": ["Grass", "Dark"],
@@ -26832,7 +27453,9 @@
       "Cut",
       "Strength"
     ],
-    "weight": 77.4
+    "weight": 77.4,
+    "wild_items": [["Sticky Barb", 5]],
+    "female_share": 0.5
   },
   "Swablu": {
     "type": ["Fairy", "Flying"],
@@ -26911,7 +27534,9 @@
       "Substitute",
       "Fly"
     ],
-    "weight": 1.2
+    "weight": 1.2,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Altaria": {
     "type": ["Dragon", "Fairy"],
@@ -27003,7 +27628,9 @@
       "Fly",
       "Rock Smash"
     ],
-    "weight": 20.6
+    "weight": 20.6,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Zangoose": {
     "type": ["Normal"],
@@ -27106,7 +27733,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 40.3
+    "weight": 40.3,
+    "wild_items": [["Quick Claw", 5]],
+    "female_share": 0.5
   },
   "Seviper": {
     "type": ["Poison", "Dark"],
@@ -27185,7 +27814,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 52.5
+    "weight": 52.5,
+    "wild_items": [["Shed Shell", 5]],
+    "female_share": 0.5
   },
   "Lunatone": {
     "type": ["Rock", "Psychic"],
@@ -27275,7 +27906,8 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 168.0
+    "weight": 168.0,
+    "wild_items": [["Stardust", 50], ["Moon Stone", 5]]
   },
   "Solrock": {
     "type": ["Rock", "Psychic"],
@@ -27368,7 +28000,8 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 154.0
+    "weight": 154.0,
+    "wild_items": [["Stardust", 50], ["Sun Stone", 5]]
   },
   "Barboach": {
     "type": ["Water", "Ground"],
@@ -27441,7 +28074,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 1.9
+    "weight": 1.9,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Whiscash": {
     "type": ["Water", "Ground"],
@@ -27524,7 +28159,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 23.6
+    "weight": 23.6,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Corphish": {
     "type": ["Water"],
@@ -27613,7 +28250,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 11.5
+    "weight": 11.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Crawdaunt": {
     "type": ["Water", "Dark"],
@@ -27709,7 +28348,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 32.8
+    "weight": 32.8,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Baltoy": {
     "type": ["Ground", "Psychic"],
@@ -27796,7 +28437,8 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 21.5
+    "weight": 21.5,
+    "wild_items": [["Light Clay", 5]]
   },
   "Claydol": {
     "type": ["Ground", "Psychic"],
@@ -27892,7 +28534,8 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 108.0
+    "weight": 108.0,
+    "wild_items": [["Light Clay", 5]]
   },
   "Lileep": {
     "type": ["Rock", "Grass"],
@@ -27968,7 +28611,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 23.8
+    "weight": 23.8,
+    "wild_items": [["Big Root", 5]],
+    "female_share": 0.125
   },
   "Cradily": {
     "type": ["Rock", "Grass"],
@@ -28051,7 +28696,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 60.4
+    "weight": 60.4,
+    "wild_items": [["Big Root", 5]],
+    "female_share": 0.125
   },
   "Anorith": {
     "type": ["Rock", "Bug"],
@@ -28128,7 +28775,9 @@
       "Cut",
       "Rock Smash"
     ],
-    "weight": 12.5
+    "weight": 12.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Armaldo": {
     "type": ["Rock", "Bug"],
@@ -28216,7 +28865,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 68.2
+    "weight": 68.2,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Feebas": {
     "type": ["Water"],
@@ -28264,7 +28915,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 7.4
+    "weight": 7.4,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Milotic": {
     "type": ["Water", "Fairy"],
@@ -28345,7 +28998,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 162.0
+    "weight": 162.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Castform": {
     "type": ["Normal"],
@@ -28416,7 +29071,9 @@
       "Hurricane",
       "Substitute"
     ],
-    "weight": 0.8
+    "weight": 0.8,
+    "wild_items": [["Mystic Water", 100]],
+    "female_share": 0.5
   },
   "Kecleon": {
     "type": ["Normal"],
@@ -28524,7 +29181,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 22.0
+    "weight": 22.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Shuppet": {
     "type": ["Ghost"],
@@ -28607,7 +29266,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 2.3
+    "weight": 2.3,
+    "wild_items": [["Spell Tag", 5]],
+    "female_share": 0.5
   },
   "Banette": {
     "type": ["Ghost"],
@@ -28696,7 +29357,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 12.5
+    "weight": 12.5,
+    "wild_items": [["Spell Tag", 5]],
+    "female_share": 0.5
   },
   "Duskull": {
     "type": ["Ghost"],
@@ -28774,7 +29437,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 15.0
+    "weight": 15.0,
+    "wild_items": [["Spell Tag", 5]],
+    "female_share": 0.5
   },
   "Dusclops": {
     "type": ["Ghost"],
@@ -28871,7 +29536,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 30.6
+    "weight": 30.6,
+    "wild_items": [["Spell Tag", 5]],
+    "female_share": 0.5
   },
   "Tropius": {
     "type": ["Grass", "Flying"],
@@ -28960,7 +29627,9 @@
       "Defog",
       "Rock Smash"
     ],
-    "weight": 100.0
+    "weight": 100.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Chimecho": {
     "type": ["Psychic"],
@@ -29048,7 +29717,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 1.0
+    "weight": 1.0,
+    "wild_items": [["Cleanse Tag", 5]],
+    "female_share": 0.5
   },
   "Absol": {
     "type": ["Dark"],
@@ -29155,7 +29826,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 47.0
+    "weight": 47.0,
+    "wild_items": [["Life Orb", 5]],
+    "female_share": 0.5
   },
   "Wynaut": {
     "type": ["Psychic"],
@@ -29182,7 +29855,9 @@
     ],
     "tutor": [],
     "tms": [],
-    "weight": 14.0
+    "weight": 14.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Snorunt": {
     "type": ["Ice"],
@@ -29244,7 +29919,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 16.8
+    "weight": 16.8,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Glalie": {
     "type": ["Ice", "Rock"],
@@ -29333,7 +30010,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 256.5
+    "weight": 256.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Spheal": {
     "type": ["Ice", "Water"],
@@ -29408,7 +30087,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 39.5
+    "weight": 39.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Sealeo": {
     "type": ["Ice", "Water"],
@@ -29485,7 +30166,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 87.6
+    "weight": 87.6,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Walrein": {
     "type": ["Ice", "Water"],
@@ -29569,7 +30252,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 150.6
+    "weight": 150.6,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Clamperl": {
     "type": ["Water"],
@@ -29619,7 +30304,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 52.5
+    "weight": 52.5,
+    "wild_items": [["Pearl", 50], ["Big Pearl", 5]],
+    "female_share": 0.5
   },
   "Huntail": {
     "type": ["Water"],
@@ -29692,7 +30379,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 27.0
+    "weight": 27.0,
+    "wild_items": [["Deep Sea Tooth", 5]],
+    "female_share": 0.5
   },
   "Gorebyss": {
     "type": ["Water"],
@@ -29767,7 +30456,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 22.6
+    "weight": 22.6,
+    "wild_items": [["Deep Sea Scale", 5]],
+    "female_share": 0.5
   },
   "Relicanth": {
     "type": ["Water", "Rock"],
@@ -29854,7 +30545,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 23.4
+    "weight": 23.4,
+    "wild_items": [["Deep Sea Scale", 5]],
+    "female_share": 0.125
   },
   "Luvdisc": {
     "type": ["Water", "Fairy"],
@@ -29919,7 +30612,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 8.7
+    "weight": 8.7,
+    "wild_items": [["Heart Scale", 50]],
+    "female_share": 0.75
   },
   "Bagon": {
     "type": ["Dragon"],
@@ -29997,7 +30692,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 42.1
+    "weight": 42.1,
+    "wild_items": [["Dragon Fang", 5]],
+    "female_share": 0.5
   },
   "Shelgon": {
     "type": ["Dragon"],
@@ -30077,7 +30774,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 110.5
+    "weight": 110.5,
+    "wild_items": [["Dragon Fang", 5]],
+    "female_share": 0.5
   },
   "Salamence": {
     "type": ["Dragon", "Flying"],
@@ -30174,7 +30873,9 @@
       "Defog",
       "Rock Smash"
     ],
-    "weight": 102.6
+    "weight": 102.6,
+    "wild_items": [["Dragon Fang", 5]],
+    "female_share": 0.5
   },
   "Beldum": {
     "type": ["Steel", "Psychic"],
@@ -30199,7 +30900,8 @@
     ],
     "tutor": ["Zen Headbutt", "Iron Defense", "Iron Head"],
     "tms": [],
-    "weight": 95.2
+    "weight": 95.2,
+    "wild_items": [["Metal Coat", 5]]
   },
   "Metang": {
     "type": ["Steel", "Psychic"],
@@ -30292,7 +30994,8 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 202.5
+    "weight": 202.5,
+    "wild_items": [["Metal Coat", 5]]
   },
   "Metagross": {
     "type": ["Steel", "Psychic"],
@@ -30389,7 +31092,8 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 550.0
+    "weight": 550.0,
+    "wild_items": [["Metal Coat", 5]]
   },
   "Regirock": {
     "type": ["Rock"],
@@ -30477,7 +31181,8 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 230.0
+    "weight": 230.0,
+    "wild_items": []
   },
   "Regice": {
     "type": ["Ice"],
@@ -30565,7 +31270,8 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 175.0
+    "weight": 175.0,
+    "wild_items": []
   },
   "Registeel": {
     "type": ["Steel"],
@@ -30655,7 +31361,8 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 205.0
+    "weight": 205.0,
+    "wild_items": []
   },
   "Latias": {
     "type": ["Dragon", "Psychic"],
@@ -30757,7 +31464,8 @@
       "Defog",
       "Waterfall"
     ],
-    "weight": 40.0
+    "weight": 40.0,
+    "wild_items": []
   },
   "Latios": {
     "type": ["Dragon", "Psychic"],
@@ -30858,7 +31566,8 @@
       "Defog",
       "Waterfall"
     ],
-    "weight": 60.0
+    "weight": 60.0,
+    "wild_items": []
   },
   "Kyogre": {
     "type": ["Water"],
@@ -30943,7 +31652,8 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 352.0
+    "weight": 352.0,
+    "wild_items": []
   },
   "Groudon": {
     "type": ["Ground"],
@@ -31040,7 +31750,8 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 950.0
+    "weight": 950.0,
+    "wild_items": []
   },
   "Rayquaza": {
     "type": ["Dragon", "Flying"],
@@ -31143,7 +31854,8 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 206.5
+    "weight": 206.5,
+    "wild_items": []
   },
   "Jirachi": {
     "type": ["Steel", "Psychic"],
@@ -31243,7 +31955,8 @@
       "Flash Cannon",
       "Trick Room"
     ],
-    "weight": 1.1
+    "weight": 1.1,
+    "wild_items": [["Star Piece", 100]]
   },
   "Deoxys": {
     "type": ["Psychic"],
@@ -31344,7 +32057,8 @@
       "Trick Room",
       "Cut"
     ],
-    "weight": 60.8
+    "weight": 60.8,
+    "wild_items": []
   },
   "Deoxys_attack": {
     "type": ["Psychic"],
@@ -31440,7 +32154,8 @@
       "Trick Room",
       "Cut"
     ],
-    "weight": 60.8
+    "weight": 60.8,
+    "wild_items": []
   },
   "Deoxys_defense": {
     "type": ["Psychic"],
@@ -31539,7 +32254,8 @@
       "Trick Room",
       "Cut"
     ],
-    "weight": 60.8
+    "weight": 60.8,
+    "wild_items": []
   },
   "Deoxys_speed": {
     "type": ["Psychic"],
@@ -31636,7 +32352,8 @@
       "Trick Room",
       "Cut"
     ],
-    "weight": 60.8
+    "weight": 60.8,
+    "wild_items": []
   },
   "Turtwig": {
     "type": ["Grass"],
@@ -31711,7 +32428,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 10.2
+    "weight": 10.2,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Grotle": {
     "type": ["Grass"],
@@ -31787,7 +32506,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 97.0
+    "weight": 97.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Torterra": {
     "type": ["Grass", "Ground"],
@@ -31879,7 +32600,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 310.0
+    "weight": 310.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Chimchar": {
     "type": ["Fire"],
@@ -31966,7 +32689,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 6.2
+    "weight": 6.2,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Monferno": {
     "type": ["Fire", "Fighting"],
@@ -32058,7 +32783,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 22.0
+    "weight": 22.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Infernape": {
     "type": ["Fire", "Fighting"],
@@ -32161,7 +32888,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 55.0
+    "weight": 55.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Piplup": {
     "type": ["Water"],
@@ -32229,7 +32958,9 @@
       "Defog",
       "Waterfall"
     ],
-    "weight": 5.2
+    "weight": 5.2,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Prinplup": {
     "type": ["Water"],
@@ -32301,7 +33032,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 23.0
+    "weight": 23.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Empoleon": {
     "type": ["Water", "Steel"],
@@ -32397,7 +33130,9 @@
       "Waterfall",
       "Rock Climb"
     ],
-    "weight": 84.5
+    "weight": 84.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Starly": {
     "type": ["Normal", "Flying"],
@@ -32467,7 +33202,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 2.0
+    "weight": 2.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Staravia": {
     "type": ["Normal", "Flying"],
@@ -32537,7 +33274,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 15.5
+    "weight": 15.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Staraptor": {
     "type": ["Normal", "Flying"],
@@ -32612,7 +33351,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 24.9
+    "weight": 24.9,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Bidoof": {
     "type": ["Normal"],
@@ -32692,7 +33433,9 @@
       "Cut",
       "Rock Smash"
     ],
-    "weight": 20.0
+    "weight": 20.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Bibarel": {
     "type": ["Normal", "Water"],
@@ -32785,7 +33528,9 @@
       "Waterfall",
       "Rock Climb"
     ],
-    "weight": 31.5
+    "weight": 31.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Kricketot": {
     "type": ["Bug"],
@@ -32809,7 +33554,9 @@
     ],
     "tutor": ["Snore", "Uproar", "Endeavor", "Mud-Slap"],
     "tms": [],
-    "weight": 2.2
+    "weight": 2.2,
+    "wild_items": [["Metronome", 5]],
+    "female_share": 0.5
   },
   "Kricketune": {
     "type": ["Bug"],
@@ -32888,7 +33635,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 25.5
+    "weight": 25.5,
+    "wild_items": [["Metronome", 5]],
+    "female_share": 0.5
   },
   "Shinx": {
     "type": ["Electric"],
@@ -32961,7 +33710,9 @@
       "Substitute",
       "Strength"
     ],
-    "weight": 9.5
+    "weight": 9.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Luxio": {
     "type": ["Electric"],
@@ -33034,7 +33785,9 @@
       "Substitute",
       "Strength"
     ],
-    "weight": 30.5
+    "weight": 30.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Luxray": {
     "type": ["Electric", "Dark"],
@@ -33112,7 +33865,9 @@
       "Substitute",
       "Strength"
     ],
-    "weight": 42.0
+    "weight": 42.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Budew": {
     "type": ["Grass", "Poison"],
@@ -33170,7 +33925,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 1.2
+    "weight": 1.2,
+    "wild_items": [["Poison Barb", 5]],
+    "female_share": 0.5
   },
   "Roserade": {
     "type": ["Grass", "Poison"],
@@ -33236,7 +33993,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 14.5
+    "weight": 14.5,
+    "wild_items": [["Poison Barb", 5]],
+    "female_share": 0.5
   },
   "Cranidos": {
     "type": ["Rock"],
@@ -33329,7 +34088,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 31.5
+    "weight": 31.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Rampardos": {
     "type": ["Rock"],
@@ -33433,7 +34194,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 102.5
+    "weight": 102.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Shieldon": {
     "type": ["Rock", "Steel"],
@@ -33518,7 +34281,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 57.0
+    "weight": 57.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Bastiodon": {
     "type": ["Rock", "Steel"],
@@ -33609,7 +34374,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 149.5
+    "weight": 149.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Burmy": {
     "type": ["Bug"],
@@ -33633,7 +34400,9 @@
     ],
     "tutor": ["Snore"],
     "tms": [],
-    "weight": 3.4
+    "weight": 3.4,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Wormadam": {
     "type": ["Bug", "Grass"],
@@ -33711,7 +34480,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 6.5
+    "weight": 6.5,
+    "wild_items": [["Silver Powder", 5]],
+    "female_share": 0.5
   },
   "Wormadam_sandy": {
     "type": ["Bug", "Ground"],
@@ -33789,7 +34560,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 6.5
+    "weight": 6.5,
+    "wild_items": [["Silver Powder", 5]],
+    "female_share": 0.5
   },
   "Wormadam_trash": {
     "type": ["Bug", "Steel"],
@@ -33868,7 +34641,9 @@
       "Substitute",
       "Flash Cannon"
     ],
-    "weight": 6.5
+    "weight": 6.5,
+    "wild_items": [["Silver Powder", 5]],
+    "female_share": 0.5
   },
   "Mothim": {
     "type": ["Bug", "Flying"],
@@ -33948,7 +34723,8 @@
       "Substitute",
       "Defog"
     ],
-    "weight": 23.3
+    "weight": 23.3,
+    "wild_items": [["Silver Powder", 5]]
   },
   "Combee": {
     "type": ["Bug", "Flying"],
@@ -33979,7 +34755,9 @@
       "Mud-Slap"
     ],
     "tms": ["Bug Buzz"],
-    "weight": 5.5
+    "weight": 5.5,
+    "wild_items": [["Honey", 5]],
+    "female_share": 0.125
   },
   "Vespiquen": {
     "type": ["Bug", "Flying"],
@@ -34061,7 +34839,8 @@
       "Fly",
       "Defog"
     ],
-    "weight": 38.5
+    "weight": 38.5,
+    "wild_items": [["Poison Barb", 5]]
   },
   "Pachirisu": {
     "type": ["Electric"],
@@ -34140,7 +34919,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 3.9
+    "weight": 3.9,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Buizel": {
     "type": ["Water"],
@@ -34207,7 +34988,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 29.5
+    "weight": 29.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Floatzel": {
     "type": ["Water"],
@@ -34290,7 +35073,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 33.5
+    "weight": 33.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Cherubi": {
     "type": ["Grass"],
@@ -34351,7 +35136,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 3.3
+    "weight": 3.3,
+    "wild_items": [["Miracle Seed", 5]],
+    "female_share": 0.5
   },
   "Cherrim": {
     "type": ["Grass"],
@@ -34416,7 +35203,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 9.3
+    "weight": 9.3,
+    "wild_items": [["Miracle Seed", 5]],
+    "female_share": 0.5
   },
   "Shellos": {
     "type": ["Water"],
@@ -34476,7 +35265,9 @@
       "Substitute",
       "Surf"
     ],
-    "weight": 6.3
+    "weight": 6.3,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Gastrodon": {
     "type": ["Water", "Ground"],
@@ -34557,7 +35348,9 @@
       "Rock Smash",
       "Waterfall"
     ],
-    "weight": 29.9
+    "weight": 29.9,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Ambipom": {
     "type": ["Normal"],
@@ -34654,7 +35447,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 20.3
+    "weight": 20.3,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Drifloon": {
     "type": ["Ghost", "Flying"],
@@ -34742,7 +35537,9 @@
       "Cut",
       "Defog"
     ],
-    "weight": 1.2
+    "weight": 1.2,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Drifblim": {
     "type": ["Ghost", "Flying"],
@@ -34835,7 +35632,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 15.0
+    "weight": 15.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Buneary": {
     "type": ["Normal"],
@@ -34916,7 +35715,9 @@
       "Cut",
       "Rock Smash"
     ],
-    "weight": 5.5
+    "weight": 5.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Lopunny": {
     "type": ["Normal", "Fighting"],
@@ -35010,7 +35811,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 33.3
+    "weight": 33.3,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Mismagius": {
     "type": ["Ghost", "Fairy"],
@@ -35092,7 +35895,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 4.4
+    "weight": 4.4,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Honchkrow": {
     "type": ["Dark", "Flying"],
@@ -35171,7 +35976,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 27.3
+    "weight": 27.3,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Glameow": {
     "type": ["Normal"],
@@ -35255,7 +36062,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 3.9
+    "weight": 3.9,
+    "wild_items": [],
+    "female_share": 0.75
   },
   "Purugly": {
     "type": ["Normal"],
@@ -35344,7 +36153,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 43.8
+    "weight": 43.8,
+    "wild_items": [],
+    "female_share": 0.75
   },
   "Chingling": {
     "type": ["Psychic"],
@@ -35422,7 +36233,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 0.6
+    "weight": 0.6,
+    "wild_items": [["Cleanse Tag", 5]],
+    "female_share": 0.5
   },
   "Stunky": {
     "type": ["Poison", "Dark"],
@@ -35498,7 +36311,9 @@
       "Defog",
       "Rock Smash"
     ],
-    "weight": 19.2
+    "weight": 19.2,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Skuntank": {
     "type": ["Poison", "Dark"],
@@ -35579,7 +36394,9 @@
       "Defog",
       "Rock Smash"
     ],
-    "weight": 38.0
+    "weight": 38.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Bronzor": {
     "type": ["Steel", "Psychic"],
@@ -35655,7 +36472,8 @@
       "Flash Cannon",
       "Trick Room"
     ],
-    "weight": 60.5
+    "weight": 60.5,
+    "wild_items": [["Metal Coat", 5]]
   },
   "Bronzong": {
     "type": ["Steel", "Psychic"],
@@ -35748,7 +36566,8 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 187.0
+    "weight": 187.0,
+    "wild_items": [["Metal Coat", 5]]
   },
   "Bonsly": {
     "type": ["Rock"],
@@ -35819,7 +36638,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 15.0
+    "weight": 15.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Mime_jr": {
     "type": ["Psychic", "Fairy"],
@@ -35909,7 +36730,9 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 13.0
+    "weight": 13.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Happiny": {
     "type": ["Normal"],
@@ -35981,7 +36804,8 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 24.4
+    "weight": 24.4,
+    "wild_items": [["Oval Stone", 50]]
   },
   "Chatot": {
     "type": ["Normal", "Flying"],
@@ -36057,7 +36881,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 1.9
+    "weight": 1.9,
+    "wild_items": [["Metronome", 5]],
+    "female_share": 0.5
   },
   "Spiritomb": {
     "type": ["Ghost", "Dark"],
@@ -36138,7 +36964,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 108.0
+    "weight": 108.0,
+    "wild_items": [["Smoke Ball", 100]],
+    "female_share": 0.5
   },
   "Gible": {
     "type": ["Dragon", "Ground"],
@@ -36222,7 +37050,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 20.5
+    "weight": 20.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Gabite": {
     "type": ["Dragon", "Ground"],
@@ -36306,7 +37136,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 56.0
+    "weight": 56.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Garchomp": {
     "type": ["Dragon", "Ground"],
@@ -36403,7 +37235,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 95.0
+    "weight": 95.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Munchlax": {
     "type": ["Normal"],
@@ -36498,7 +37332,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 105.0
+    "weight": 105.0,
+    "wild_items": [["Leftovers", 100]],
+    "female_share": 0.125
   },
   "Riolu": {
     "type": ["Fighting"],
@@ -36580,7 +37416,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 20.2
+    "weight": 20.2,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Lucario": {
     "type": ["Fighting", "Steel"],
@@ -36680,7 +37518,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 54.0
+    "weight": 54.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Hippopotas": {
     "type": ["Ground"],
@@ -36743,7 +37583,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 49.5
+    "weight": 49.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Hippowdon": {
     "type": ["Ground"],
@@ -36812,7 +37654,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 300.0
+    "weight": 300.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Skorupi": {
     "type": ["Poison", "Bug"],
@@ -36889,7 +37733,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 12.0
+    "weight": 12.0,
+    "wild_items": [["Poison Barb", 5]],
+    "female_share": 0.5
   },
   "Drapion": {
     "type": ["Poison", "Dark"],
@@ -36975,7 +37821,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 61.5
+    "weight": 61.5,
+    "wild_items": [["Poison Barb", 5]],
+    "female_share": 0.5
   },
   "Croagunk": {
     "type": ["Poison", "Fighting"],
@@ -37069,7 +37917,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 23.0
+    "weight": 23.0,
+    "wild_items": [["Black Sludge", 5]],
+    "female_share": 0.5
   },
   "Toxicroak": {
     "type": ["Poison", "Fighting"],
@@ -37170,7 +38020,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 44.4
+    "weight": 44.4,
+    "wild_items": [["Black Sludge", 5]],
+    "female_share": 0.5
   },
   "Carnivine": {
     "type": ["Grass"],
@@ -37250,7 +38102,9 @@
       "Substitute",
       "Cut"
     ],
-    "weight": 27.0
+    "weight": 27.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Finneon": {
     "type": ["Water"],
@@ -37328,7 +38182,9 @@
       "Defog",
       "Waterfall"
     ],
-    "weight": 7.0
+    "weight": 7.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Lumineon": {
     "type": ["Water"],
@@ -37411,7 +38267,9 @@
       "Defog",
       "Waterfall"
     ],
-    "weight": 24.0
+    "weight": 24.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Mantyke": {
     "type": ["Water", "Flying"],
@@ -37484,7 +38342,9 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 65.0
+    "weight": 65.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Snover": {
     "type": ["Grass", "Ice"],
@@ -37561,7 +38421,9 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 50.5
+    "weight": 50.5,
+    "wild_items": [["Never-Melt Ice", 5]],
+    "female_share": 0.5
   },
   "Abomasnow": {
     "type": ["Grass", "Ice"],
@@ -37651,7 +38513,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 135.5
+    "weight": 135.5,
+    "wild_items": [["Never-Melt Ice", 5]],
+    "female_share": 0.5
   },
   "Weavile": {
     "type": ["Dark", "Ice"],
@@ -37751,7 +38615,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 34.0
+    "weight": 34.0,
+    "wild_items": [["Quick Claw", 5]],
+    "female_share": 0.5
   },
   "Magnezone": {
     "type": ["Electric", "Steel"],
@@ -37833,7 +38699,8 @@
       "Substitute",
       "Flash Cannon"
     ],
-    "weight": 180.0
+    "weight": 180.0,
+    "wild_items": [["Metal Coat", 5]]
   },
   "Lickilicky": {
     "type": ["Normal"],
@@ -37935,7 +38802,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 140.0
+    "weight": 140.0,
+    "wild_items": [["Lagging Tail", 5]],
+    "female_share": 0.5
   },
   "Rhyperior": {
     "type": ["Ground", "Rock"],
@@ -38048,7 +38917,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 282.8
+    "weight": 282.8,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Tangrowth": {
     "type": ["Grass"],
@@ -38138,7 +39009,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 128.6
+    "weight": 128.6,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Electivire": {
     "type": ["Electric", "Fighting"],
@@ -38233,7 +39106,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 138.6
+    "weight": 138.6,
+    "wild_items": [["Electirizer", 5]],
+    "female_share": 0.25
   },
   "Magmortar": {
     "type": ["Fire"],
@@ -38320,7 +39195,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 68.0
+    "weight": 68.0,
+    "wild_items": [["Magmarizer", 5]],
+    "female_share": 0.25
   },
   "Togekiss": {
     "type": ["Fairy", "Flying"],
@@ -38408,7 +39285,9 @@
       "Defog",
       "Rock Smash"
     ],
-    "weight": 38.0
+    "weight": 38.0,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Yanmega": {
     "type": ["Bug", "Flying"],
@@ -38492,7 +39371,9 @@
       "Fly",
       "Defog"
     ],
-    "weight": 51.5
+    "weight": 51.5,
+    "wild_items": [["Wide Lens", 5]],
+    "female_share": 0.5
   },
   "Leafeon": {
     "type": ["Grass"],
@@ -38579,7 +39460,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 25.5
+    "weight": 25.5,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Glaceon": {
     "type": ["Ice"],
@@ -38662,7 +39545,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 25.9
+    "weight": 25.9,
+    "wild_items": [],
+    "female_share": 0.125
   },
   "Gliscor": {
     "type": ["Ground", "Flying"],
@@ -38763,7 +39648,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 42.5
+    "weight": 42.5,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Mamoswine": {
     "type": ["Ice", "Ground"],
@@ -38850,7 +39737,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 291.0
+    "weight": 291.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Porygon_z": {
     "type": ["Normal"],
@@ -38937,7 +39826,8 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 34.0
+    "weight": 34.0,
+    "wild_items": []
   },
   "Gallade": {
     "type": ["Psychic", "Fighting"],
@@ -39043,7 +39933,8 @@
       "Grass Knot",
       "Swagger"
     ],
-    "weight": 52.0
+    "weight": 52.0,
+    "wild_items": []
   },
   "Probopass": {
     "type": ["Rock", "Steel"],
@@ -39133,7 +40024,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 340.0
+    "weight": 340.0,
+    "wild_items": [["Magnet", 5]],
+    "female_share": 0.5
   },
   "Dusknoir": {
     "type": ["Ghost"],
@@ -39232,7 +40125,9 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 106.6
+    "weight": 106.6,
+    "wild_items": [["Spell Tag", 5]],
+    "female_share": 0.5
   },
   "Froslass": {
     "type": ["Ice", "Ghost"],
@@ -39323,7 +40218,8 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 26.6
+    "weight": 26.6,
+    "wild_items": []
   },
   "Rotom": {
     "type": ["Electric", "Ghost"],
@@ -39402,7 +40298,8 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 0.3
+    "weight": 0.3,
+    "wild_items": []
   },
   "Rotom_heat": {
     "type": ["Electric", "Fire"],
@@ -39482,7 +40379,8 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 0.3
+    "weight": 0.3,
+    "wild_items": []
   },
   "Rotom_wash": {
     "type": ["Electric", "Water"],
@@ -39562,7 +40460,8 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 0.3
+    "weight": 0.3,
+    "wild_items": []
   },
   "Rotom_frost": {
     "type": ["Electric", "Ice"],
@@ -39642,7 +40541,8 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 0.3
+    "weight": 0.3,
+    "wild_items": []
   },
   "Rotom_fan": {
     "type": ["Electric", "Flying"],
@@ -39722,7 +40622,8 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 0.3
+    "weight": 0.3,
+    "wild_items": []
   },
   "Rotom_mow": {
     "type": ["Electric", "Grass"],
@@ -39802,7 +40703,8 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 0.3
+    "weight": 0.3,
+    "wild_items": []
   },
   "Uxie": {
     "type": ["Psychic", "Fairy"],
@@ -39894,7 +40796,8 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 0.3
+    "weight": 0.3,
+    "wild_items": []
   },
   "Mesprit": {
     "type": ["Psychic", "Fairy"],
@@ -39986,7 +40889,8 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 0.3
+    "weight": 0.3,
+    "wild_items": []
   },
   "Azelf": {
     "type": ["Psychic", "Fairy"],
@@ -40084,7 +40988,8 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 0.3
+    "weight": 0.3,
+    "wild_items": []
   },
   "Dialga": {
     "type": ["Steel", "Dragon"],
@@ -40182,7 +41087,8 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 683.0
+    "weight": 683.0,
+    "wild_items": []
   },
   "Palkia": {
     "type": ["Water", "Dragon"],
@@ -40281,7 +41187,8 @@
       "Strength",
       "Rock Smash"
     ],
-    "weight": 336.0
+    "weight": 336.0,
+    "wild_items": []
   },
   "Heatran": {
     "type": ["Fire", "Steel"],
@@ -40365,7 +41272,9 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 430.0
+    "weight": 430.0,
+    "wild_items": [],
+    "female_share": 0.5
   },
   "Regigigas": {
     "type": ["Normal"],
@@ -40451,7 +41360,8 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 420.0
+    "weight": 420.0,
+    "wild_items": []
   },
   "Giratina": {
     "type": ["Ghost", "Dragon"],
@@ -40549,7 +41459,8 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 750.0
+    "weight": 750.0,
+    "wild_items": []
   },
   "Giratina_origin": {
     "type": ["Ghost", "Dragon"],
@@ -40646,7 +41557,8 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 650.0
+    "weight": 650.0,
+    "wild_items": [["Griseous Orb", 100]]
   },
   "Cresselia": {
     "type": ["Psychic"],
@@ -40727,7 +41639,8 @@
       "Substitute",
       "Trick Room"
     ],
-    "weight": 85.6
+    "weight": 85.6,
+    "wild_items": []
   },
   "Phione": {
     "type": ["Water"],
@@ -40803,7 +41716,8 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 3.1
+    "weight": 3.1,
+    "wild_items": []
   },
   "Manaphy": {
     "type": ["Water"],
@@ -40891,7 +41805,8 @@
       "Surf",
       "Waterfall"
     ],
-    "weight": 1.4
+    "weight": 1.4,
+    "wild_items": []
   },
   "Darkrai": {
     "type": ["Dark"],
@@ -40994,7 +41909,8 @@
       "Rock Smash",
       "Rock Climb"
     ],
-    "weight": 50.5
+    "weight": 50.5,
+    "wild_items": []
   },
   "Shaymin": {
     "type": ["Grass"],
@@ -41067,7 +41983,8 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 2.1
+    "weight": 2.1,
+    "wild_items": [["Lum Berry", 100]]
   },
   "Shaymin_sky": {
     "type": ["Grass", "Flying"],
@@ -41140,7 +42057,8 @@
       "Swagger",
       "Substitute"
     ],
-    "weight": 5.2
+    "weight": 5.2,
+    "wild_items": [["Lum Berry", 100]]
   },
   "Arceus": {
     "type": ["Normal"],
@@ -41227,6 +42145,7 @@
       "Dazzling Gleam",
       "U-turn"
     ],
-    "weight": 320.0
+    "weight": 320.0,
+    "wild_items": []
   }
 }

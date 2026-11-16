@@ -270,6 +270,20 @@ Inside the 30 µs budget everywhere. The forward takes 13-17 µs against the pro
 - 13 Roark scenarios land at 0.9-1 in the report's own estimate: it reruns the 32 rollouts with other seeds, so scenarios near the line move across it.
 - Cost sample, battles per hour on 8 workers: 3,000-6,400 at 0.5 s and 960-1,700 at 2 s per split.
 
+**Bench set version 2 (the stored one).** `benchmarks/results/2026-11-15_2317.md`, 26 minutes. Redrawn with sampler version 2 (berries, wild held items, Pickup, gender ratios, levels capped at the split's Gym Leader), filtered the same way.
+
+| Per decision | Win (95% CI)  | Deaths/win | Value ± CI    | Paired vs 2 s  | Searched decisions | It/decision | µs/it | Stop rule fired | s/battle |
+| ------------ | ------------- | ---------- | ------------- | -------------- | ------------------ | ----------- | ----- | --------------- | -------- |
+| 0.02 s       | 59.0% (53-64) | 0.71       | 0.463 ± 0.049 | -0.074 ± 0.033 | 11.9               | 487         | 42    | 0%              | 0.2      |
+| 0.1 s        | 59.3% (54-65) | 0.63       | 0.479 ± 0.050 | -0.058 ± 0.033 | 11.3               | 2,590       | 39    | 0%              | 1.1      |
+| 0.5 s        | 59.7% (54-65) | 0.51       | 0.499 ± 0.051 | -0.037 ± 0.029 | 10.5               | 14,065      | 36    | 1.1%            | 5.3      |
+| 2 s          | 63.0% (57-68) | 0.45       | 0.537 ± 0.051 | -              | 10.1               | 50,787      | 38    | 12.5%           | 19.5     |
+
+- Not comparable to version 1's numbers: other scenarios, a set that's easier at low budgets (0.02 s wins 59% against 50%) and more deaths per win.
+- Every budget is now clearly worse than 2 s, 0.5 s included (-0.037 ± 0.029). Deaths per win fall from 0.71 to 0.45 with time.
+- By fight at 2 s: Gym Leader Roark 36% won (20% at 0.02 s), Barry 2 58%, Barry 1 62%, Dawn 1 and Lucas 1 83-100%, the other trainers 72%.
+- Cost sample, battles per hour on 8 workers: 2,400-8,400 at 0.5 s and 800-2,300 at 2 s per split.
+
 ## Step 5, data rates (2026-11-15)
 
 `python -m NeuralNetwork.make_data {bringup|search} --minutes 10`, Roark split, 8 pinned workers on the 7800X3D, nothing else running. Sizes are the compressed shards (`np.savez_compressed`), against 18.7 KB raw per state.
@@ -283,4 +297,45 @@ Inside the 30 µs budget everywhere. The forward takes 13-17 µs against the pro
 - A searched decision costs about 69 ms (26 s per shard of about 34 kept battles and 11 states each), so about 69 µs per iteration counting the dead-scenario check and the forced decisions, against 36-42 µs per iteration in the arena tables.
 - Real outcomes by state in the search run: loss 41%, wins with 0-5 dead 29/14/8/5/2/1%. The search's own classes for the chosen action: loss 54%, 22/11/7/4/2/1%, so 1000 iterations of rollouts read lower than the battles end, like Step 2's check.
 - Search at 1000 iterations wins 61% of fresh draws, against the bench set's 50% at 0.02 s (about 480 iterations) and 59% at 2 s. Different scenarios, so only roughly comparable.
+
+## Step 6, training and Gate 1 (2026-11-16)
+
+Data: `search_roark_1000`, sampler version 1, stopped by hand after 6 h of its 7: 5,529 shards, 190k battles, 2.10M states (1.89M training, 210k validation from 18,885 held-out battles). `python -m NeuralNetwork.make_model train` with the defaults (32/64/128, batch 1024, lr 2e-3 OneCycle over 20 epochs, patience 3), RTX 5070 Ti and 6 DataLoader workers, about 55 s per epoch on all the data. Gate 1 against 16 of today's rollouts on the held-out states: Brier 0.1820 and value error 0.1164 for rollouts. The rollout baseline took 4.4 min once, then 0.7 min per model. Reports in `.nn_data/models/<name>/gate1_search_roark_1000.md`, the night's log in `.nn_data/overnight_step6.log`.
+
+| Model           | lam  | Train rows | Epochs (best) | Val CE | Brier  | Value err | Brier diff (95% CI)        | Value diff (95% CI)        | Calibrated | Gate 1 |
+| --------------- | ---- | ---------- | ------------- | ------ | ------ | --------- | -------------------------- | -------------------------- | ---------- | ------ |
+| lam050          | 0.5  | 1.89M      | 11 (8)        | 0.6312 | 0.0806 | 0.0452    | -0.0857 (-0.0881, -0.0833) | -0.0818 (-0.0837, -0.0800) | no         | fail   |
+| lam075          | 0.75 | 1.89M      | 12 (9)        | 0.5773 | 0.0699 | 0.0372    | -0.0928 (-0.0955, -0.0901) | -0.0902 (-0.0923, -0.0882) | no         | fail   |
+| lam100          | 1.0  | 1.89M      | 7 (4)         | 0.5659 | 0.0718 | 0.0376    | -0.0916 (-0.0946, -0.0885) | -0.0908 (-0.0930, -0.0885) | yes        | pass   |
+| lam100_seed1    | 1.0  | 1.89M      | 9 (6)         | 0.5688 | 0.0711 | 0.0372    | -0.0916 (-0.0946, -0.0886) | -0.0918 (-0.0942, -0.0894) | no         | fail   |
+| lam100_w48      | 1.0  | 1.89M      | 8 (5)         | 0.5698 | 0.0707 | 0.0375    | -0.0921 (-0.0953, -0.0889) | -0.0912 (-0.0936, -0.0887) | yes        | pass   |
+
+Learning curve, lam 1.0, 32/64/128, the first share of the shards, the same validation set:
+
+| Share | Train rows | Epochs (best) | Val CE | Brier  | Value err | Calibrated |
+| ----- | ---------- | ------------- | ------ | ------ | --------- | ---------- |
+| 5%    | 95k        | 7 (4)         | 0.6869 | 0.0981 | 0.0535    | no         |
+| 10%   | 188k       | 5 (2)         | 0.6697 | 0.0953 | 0.0523    | no         |
+| 25%   | 477k       | 9 (6)         | 0.6204 | 0.0799 | 0.0417    | no         |
+| 50%   | 952k       | 7 (4)         | 0.5894 | 0.0756 | 0.0398    | yes        |
+| 100%  | 1.89M      | 7 (4)         | 0.5659 | 0.0718 | 0.0376    | yes        |
+
+- Every model beats 16 rollouts on both errors by a wide margin, even on 5% of the data: Brier about 0.07 against 0.18.
+- lam: 1.0 has the lowest validation CE, 0.75 the lowest Brier, all within the seed-to-seed spread except 0.5. 0.5 and 0.75 are under-confident in the middle deciles (0.75: 54.5% predicted, 66.4% won), the search's pessimistic counts pulling them down. Neither ever passed calibration.
+- Calibration is on the edge: the same settings with another seed fail it, at decile 4 (23.8% predicted, 32.8% won). lam100's worst decile is 2.5 points off.
+- Seed spread on validation CE is about 0.003. The wider net (48/96/192) is inside it, so 32/64/128 isn't out of capacity.
+- The curve hasn't flattened: each doubling from 25% gives about 0.025-0.03 CE. More data still helps.
+- Every run stops early, best at epoch 2-9 of a 20-epoch OneCycle schedule, so the learning rate is still high when it stops: train loss falls under validation by 0.05 at lam 1.0.
+
+**Shorter schedule** (2026-11-16, `.nn_data/schedule_check.log`): lam 1.0, 32/64/128, all the data, OneCycle over 6 or 8 epochs so it anneals before the end. 6-8 minutes each.
+
+| Model        | Epochs (best) | Val CE | Brier  | Value err | Brier diff (95% CI)        | Value diff (95% CI)        | Worst decile | Gate 1 |
+| ------------ | ------------- | ------ | ------ | --------- | -------------------------- | -------------------------- | ------------ | ------ |
+| lam100_e6_s0 | 6 (6)         | 0.5284 | 0.0646 | 0.0334    | -0.0969 (-0.0999, -0.0939) | -0.0952 (-0.0974, -0.0929) | 4.4 points   | pass   |
+| lam100_e6_s1 | 6 (6)         | 0.5293 | 0.0642 | 0.0334    | -0.0971 (-0.1002, -0.0941) | -0.0955 (-0.0979, -0.0932) | 3.3 points   | pass   |
+| lam100_e8_s0 | 8 (8)         | 0.5306 | 0.0644 | 0.0335    | -0.0970 (-0.1001, -0.0940) | -0.0954 (-0.0977, -0.0930) | 3.7 points   | pass   |
+| lam100_e8_s1 | 8 (8)         | 0.5342 | 0.0644 | 0.0336    | -0.0969 (-0.1000, -0.0938) | -0.0954 (-0.0977, -0.0930) | 3.3 points   | pass   |
+
+- Annealing is worth more than anything else tried: validation CE 0.566 → 0.529, Brier 0.072 → 0.064, and every seed passes calibration.
+- 6 epochs is as good as 8 and faster, so it's the default now (`make_model train`, lam 1.0 too). The learning curve above used the 20-epoch schedule; its slope should hold, its levels are about 0.035 CE too high.
 
