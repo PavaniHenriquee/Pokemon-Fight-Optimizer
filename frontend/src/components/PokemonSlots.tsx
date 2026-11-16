@@ -75,6 +75,45 @@ export function LevelStepper({
   );
 }
 
+// The price of a party member's death (WORTH_PLAN.md): empty means the default, 100
+const DEFAULT_WORTH = 100;
+const WORTH_CAP = 400;
+
+export function WorthInput({
+  value,
+  onChange,
+  className,
+}: {
+  value: number | undefined;
+  onChange: (v: number | undefined) => void;
+  className?: string;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <InputGroup className={cn("h-7 w-[64px] shrink-0", className)}>
+          <InputGroupInput
+            type="number"
+            min={0}
+            max={WORTH_CAP}
+            value={value ?? ""}
+            placeholder={String(DEFAULT_WORTH)}
+            onChange={(e) => {
+              const v = parseInt(e.target.value);
+              onChange(Number.isNaN(v) ? undefined : Math.max(0, Math.min(WORTH_CAP, v)));
+            }}
+            className="num text-center"
+            aria-label="Worth"
+          />
+        </InputGroup>
+      </TooltipTrigger>
+      <TooltipContent>
+        How much its death costs the search: 100 is average, 0-{WORTH_CAP}. Empty means 100
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 // Searchable select over a list of names, with an optional leading element per item
 export function NameSelect({
   value,
@@ -478,6 +517,11 @@ const LEVEL_SIZE: Record<CardSize, string | undefined> = {
   md: "h-8 w-[100px]",
   lg: "h-10 w-[124px]",
 };
+const WORTH_SIZE: Record<CardSize, string | undefined> = {
+  sm: undefined,
+  md: "h-8",
+  lg: "h-10 w-[76px]",
+};
 
 // ─── My Team slot: editable level, moves and item; remove ─────────────────────
 
@@ -535,15 +579,28 @@ export function MyTeamSlot({
       <div className={cn("mt-1 truncate text-muted-foreground", INFO_TEXT[size])}>
         {config.ability || "No ability"} · {config.nature}
       </div>
-      <div className="mt-2 flex items-center gap-2">
-        <span className={cn("text-subtle-foreground", size === "sm" ? "text-[11px]" : "text-xs")}>
-          Level
-        </span>
-        <LevelStepper
-          value={config.level}
-          onChange={(v) => onChange({ ...config, level: v })}
-          className={LEVEL_SIZE[size]}
-        />
+      {/* Worth wraps under Level when the card is too narrow for both */}
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div className="flex items-center gap-2">
+          <span className={cn("text-subtle-foreground", size === "sm" ? "text-[11px]" : "text-xs")}>
+            Level
+          </span>
+          <LevelStepper
+            value={config.level}
+            onChange={(v) => onChange({ ...config, level: v })}
+            className={LEVEL_SIZE[size]}
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <span className={cn("text-subtle-foreground", size === "sm" ? "text-[11px]" : "text-xs")}>
+            Worth
+          </span>
+          <WorthInput
+            value={config.worth}
+            onChange={(v) => onChange({ ...config, worth: v })}
+            className={WORTH_SIZE[size]}
+          />
+        </div>
       </div>
     </div>
   );

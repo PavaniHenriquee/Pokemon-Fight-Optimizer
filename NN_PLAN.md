@@ -7,7 +7,7 @@ Plan approved 2026-11-05. Revised 2026-11-14: the engine now runs the whole game
 - Start a session with: "Read `NN_PLAN.md` and `CLAUDE.md`, then do Step N." This file is the whole plan. The other two are only for looking things up:
   - `docs/NN_MEASUREMENTS.md`: the machine, the test fights and every benchmark table. Read it when a step needs a number.
   - `docs/NN_LOG.md`: what the finished steps did and measured (Step 1, Step 1a), the original reasoning behind each decision, and the sheet's errors. Read it when you need to know why.
-- **(your call, 2026-11-16) After Step 7 comes `WORTH_PLAN.md`, then Stage B, then Step 8.** `WORTH_PLAN.md`'s Steps 1-6 land before Stage B's data is generated (worth changes how the search plays, and its Step 1 changes the layout, so every existing shard is refused). Stage B is Steps 5 to 7 again on all 9 splits, with `WORTH_PLAN.md`'s Step 7 (the worth-aware value head) as its training.
+- **(your call, 2026-11-16) After Step 7 comes `WORTH_PLAN.md`, then Stage B, then Step 8.** `WORTH_PLAN.md`'s Steps 1-6 land before Stage B's data is generated (worth changes how the search plays, and its Step 1 changes the layout, so every existing shard is refused). Stage B is Steps 5 to 7 again on all 9 splits, with `WORTH_PLAN.md`'s Step 7 (the worth-aware value head) as its training. **Since `WORTH_PLAN.md` Step 1 landed (2026-11-16), every shard and every weights file made before it (`.nn_data/models`, `search_roark_1000` included) is refused by `layout_hash`;** Stage B's data waits for that plan's Step 6.
 - Steps run in order. Each starts with a short note of what will change and waits for your OK (CLAUDE.md), and ends with its checks run.
 - When a step lands, tick its box and replace its text here with two or three lines: what landed and what a later step must know. Its notes, deviations and numbers go in `docs/NN_LOG.md`, its tables in `docs/NN_MEASUREMENTS.md`. Anything noticed but not fixed goes in `KNOWN_GAPS.md`.
 - A _gate_ is a measured check that decides whether the next step is worth doing. Write the result and wait for your call. Stopping at a gate is a fine outcome: rollouts keep working, and nothing depends on the network until Step 9.
@@ -63,7 +63,7 @@ Steps 2 to 4 are built for the whole game from the start. Only the data, the tra
   | Volkner  | 57       | 62        | 8          |
   | Champion | 78       | 78        | 31         |
 
-- **State:** 4788 `int32` (12 Pokemon of 395, then 48 field slots). A Pokemon is 88 base slots, 3 ability slots, 4 moves of 73 and 12 item slots. Levels and exp change mid-battle (`Engine/experience.py`), and there are three phases, Baton Pass included.
+- **State:** 4800 `int32` (12 Pokemon of 396, then 48 field slots). A Pokemon is 89 base slots (`WORTH` included), 3 ability slots, 4 moves of 73 and 12 item slots. Levels and exp change mid-battle (`Engine/experience.py`), and there are three phases, Baton Pass included.
 - **Search:** `c` 0.3, `ROOT_C` 1.2, no risk term (Step 1a). The app has no iteration budget: it runs until 30,000 visits on a finished path, Stop or the memory reserve (`docs/ENGINE_NOTES.md`, Search details).
 - **Speed:** the four early test fights run 19-34% fewer iterations/s than in the 2026-11-05 tables, and a rollout there now costs 31-95 µs (2.5 µs in Dallas). Step 2 timed every split: 31-44 µs per iteration and 6-15 searched decisions per battle throughout (`docs/NN_MEASUREMENTS.md`).
 - **Encoder:** `NeuralNetwork/models.py` encodes the whole state (Step 3): 6,264 floats and 84 ids, 5.6-9.0 µs per state.
@@ -144,7 +144,7 @@ What later steps must know:
 What later steps must know:
 
 - **(your call, 2026-11-15) 1000 iterations per decision, 7-hour runs.**
-- A shard is `.nn_data/<run>/<first seed>.npz`: `states` (n, 4788) int32, `counts` (n, 7) the outcome classes of the iterations through the chosen action (bring-up: of 16 rollouts), `visits` (n, 11) the root's visits per `ACTION_ORDER` slot (zeros in bring-up), `mask`, `decision`, `outcome` (the battle's real class), `seed` (the scenario, so Step 6 splits by it), `split` (index into `SPLITS`) and `meta`. `datagen.read_shard` refuses another layout and warns on an engine change.
+- A shard is `.nn_data/<run>/<first seed>.npz`: `states` (n, 4800) int32, `counts` (n, 7) the outcome classes of the iterations through the chosen action (bring-up: of 16 rollouts), `visits` (n, 11) the root's visits per `ACTION_ORDER` slot (zeros in bring-up), `mask`, `decision`, `outcome` (the battle's real class), `seed` (the scenario, so Step 6 splits by it), `split` (index into `SPLITS`) and `meta`. `datagen.read_shard` refuses another layout and warns on an engine change.
 - Only decisions with more than one valid action are stored. Scenarios come from seeds `DATA_SEED` up, 40% bosses, nearly decided ones and bench-set ones dropped. With `--split all`, seed s plays `SPLITS[s % 9]`.
 - The same settings resume the same run folder (`run.json` refuses others). Two runs from these 10-minute measurements are in `.nn_data/`: `measure_bringup` (4.05M states, 951 MB) and `measure_search_1000` (72k states).
 

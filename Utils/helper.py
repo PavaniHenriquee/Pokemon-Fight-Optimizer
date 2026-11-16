@@ -3,7 +3,7 @@ import random
 import numpy as np
 from Utils.jit import njit
 from Utils.loader import TYPE_CHART
-from Models.idx_const import POK_LEN, FIELD_LEN
+from Models.idx_const import Pok, POK_LEN, FIELD_LEN, DEFAULT_WORTH
 
 
 
@@ -65,6 +65,9 @@ def to_battle_array(my_pty, opp_pty, battlefield=None):
 
     # Process both parties
     my_data = get_party_arrays(my_pty)
+    for arr in my_data:
+        if arr[Pok.ID]:
+            arr[Pok.WORTH] = DEFAULT_WORTH
     opp_data = get_party_arrays(opp_pty)
 
     # Handle battlefield with a simple fallback

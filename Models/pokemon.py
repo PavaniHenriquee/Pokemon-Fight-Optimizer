@@ -234,6 +234,7 @@ class Pokemon:
             *(self.base_iv(s) for s in (
                 'HP', 'Attack', 'Defense', 'Special Attack', 'Special Defense', 'Speed'
             )),
+            0,   # Worth, to_battle_array sets my side's
         ], dtype=np.int32)
         ability = ability_to_np(self.ability)
 

@@ -177,7 +177,9 @@ Read the matching section before engine, AI or search work. Moved out of `CLAUDE
   30 s (Reporter Helen, depth 6, 24 visits). Only a last step whose move differs from the snapshot's visit runs again,
   capped at 100 ms, and the foe's PP is arithmetic (the root's minus what each picked move paid).
 - The search has no risk term on purpose. A CVaR penalty was tested and removed (`README.md`,
-  `NN_PLAN.md` Step 1a); risk comes from the price of a death in `evaluate_terminal`. `ROOT_C` is a
+  `NN_PLAN.md` Step 1a); risk comes from the price of a death in `evaluate_terminal`: a win with deaths D is
+  `max(0.05, 0.67 - Σ_D 0.10 · WORTH / 100 - turn penalty)`, so worth 100 for all is the old `0.67 - 0.1 · dead`
+  (`WORTH_PLAN.md`). `Pok.WORTH` is mine only (foe 0), set at array build, never written by the engine. `ROOT_C` is a
   larger `c` for the root only. `quality`'s CVaR15 column only reports battle results.
 
 ## Search / rollout constraints

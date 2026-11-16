@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 import numpy as np
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from Models.idx_const import Pok, POK_LEN, Move, MOVE_STRIDE
+from Models.idx_const import Pok, POK_LEN, Move, MOVE_STRIDE, WORTH_CAP
 from Models.helper import ActionType
 from Engine.engine_helper import SPITE_PP
 from SearchEngine.models import (
@@ -221,6 +221,8 @@ class PokemonConfig(BaseModel):
     item: Optional[str] = None
     friendship: Optional[int] = None  # None: mine MY_FRIENDSHIP, a trainer's its species' base one
     exp: Optional[int] = None  # total exp, None: unknown (and every trainer's), it doesn't level up
+    # The price of its death (WORTH_PLAN.md), mine only. None: DEFAULT_WORTH. Not saved in the box
+    worth: Optional[int] = Field(default=None, ge=0, le=WORTH_CAP)
 
 class BattleConfig(BaseModel):
     """

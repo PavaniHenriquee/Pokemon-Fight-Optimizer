@@ -2,7 +2,7 @@
 
 Not in Utils/helper.py: the Engine imports that module, and building needs the Engine and Models.
 A Pokemon dict has PokemonConfig's keys (backend/main.py): name, gender, level, ability, nature, moves,
-ivs, item, friendship, exp. Missing keys take PokemonConfig's defaults.
+ivs, item, friendship, exp, worth. Missing keys take PokemonConfig's defaults.
 """
 import numpy as np
 from Engine.engine_helper import start_of_battle
@@ -10,6 +10,7 @@ from Models.constants import (
     _FIELD_TURN, _FIELD_AI_ITEM1, _FIELD_AI_ITEM2, _FIELD_AI_ITEM3, _FIELD_AI_ITEM4, _FIELD_TERRAIN,
 )
 from Models.helper import Terrain
+from Models.idx_const import Pok, POK_LEN
 from Models.pokemon import Pokemon
 from Utils.helper import to_battle_array
 from DataBase.loader import pkDB
@@ -56,6 +57,10 @@ def build_battle(my_team: list[dict], opp_team: list[dict], trainer_items=(), te
     my_party  = [make_pokemon(p, MY_FRIENDSHIP) for p in my_team]
     opp_party = [make_pokemon(p) for p in opp_team]
     battle    = to_battle_array(my_party, opp_party)
+    # My worths (WORTH_PLAN.md): None keeps to_battle_array's default, a trainer's stay 0
+    for i, p in enumerate(my_team[:6]):
+        if p.get("worth") is not None:
+            battle[i * POK_LEN + Pok.WORTH] = p["worth"]
 
     if battle[_FIELD_TURN] == 0:
         start_of_battle(battle)

@@ -128,5 +128,8 @@ sources>`, `NUMBA_CACHE_ON=0` opts out; the installed app uses `%LOCALAPPDATA%`)
   and restarts the search from the node on screen either way.
 - A search has no iteration count to set. The top bar says "Memory limit" when it stopped to keep the machine's
   memory free (`stopped_by` on the websocket).
+- A party card's Worth (`PokemonConfig.worth`, `WORTH_PLAN.md`) is the price of that Pokemon's death for the
+  search, empty meaning 100. It lives in the party state only, never in `box.json`: it depends on the party and
+  on how far the run has got.
 - Types for backend payloads live in `frontend/src/types.ts`. Keep them in sync with
   `backend/serializer.py` and `backend/main.py`.

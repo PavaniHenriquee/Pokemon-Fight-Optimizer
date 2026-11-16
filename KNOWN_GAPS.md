@@ -189,8 +189,9 @@
   doesn't see.
 - Continue's Foe PP after Spite: the suggested move is the one the foe used that turn, so when my Spite moved
   first (it hit the move before) the 4 PP land on the wrong move until edited. A Spite Metronome calls isn't seen.
-- Search: `evaluate_terminal` counts deaths, so every Pokemon is worth the same: a win that loses the
-  team's best Pokemon scores like one that loses its worst.
+- Search: a death is priced by `Pok.WORTH`, but it is 100 unless set by hand in Setup until
+  `WORTH_PLAN.md` Step 4 (computed worth) lands. The network path prices every death at 100
+  until that plan's Step 7.
 - Search: `ROOT_C` costs wins at very low budgets: Roark weak at 200 iterations wins 2.1%, against 8.7% with
   a root `c` of 0.3. The app runs at least 30,000 unless stopped by hand
   (`NN_PLAN.md` Step 1a).

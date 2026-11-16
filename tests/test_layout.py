@@ -113,7 +113,9 @@ def test_battle_array_places_parties(make_pokemon):
     mine = make_pokemon("Pikachu", 10, "Static", ["Thunder Shock"])
     theirs = make_pokemon("Geodude", 10, "Sturdy", ["Tackle"])
     arr = to_battle_array([mine], [theirs])
-    np.testing.assert_array_equal(arr[:I.POK_LEN], mine.to_np())
+    expected = mine.to_np()
+    expected[I.Pok.WORTH] = I.DEFAULT_WORTH  # only my side gets a worth
+    np.testing.assert_array_equal(arr[:I.POK_LEN], expected)
     np.testing.assert_array_equal(arr[6 * I.POK_LEN:7 * I.POK_LEN], theirs.to_np())
     assert not arr[I.POK_LEN:6 * I.POK_LEN].any()
     assert not arr[7 * I.POK_LEN:12 * I.POK_LEN].any()

@@ -24,8 +24,8 @@ forced, and whether a risk of losing this one is worth taking.
 | Step | Topic                                                  | Status |
 | ---- | ------------------------------------------------------ | ------ |
 | 0    | This file                                              | [x]    |
-| 1    | `Pok.WORTH` slot and the weighted death cost           | [ ]    |
-| 2    | Manual worth in Setup and the API                      | [ ]    |
+| 1    | `Pok.WORTH` slot and the weighted death cost           | [x]    |
+| 2    | Manual worth in Setup and the API                      | [x]    |
 | 3    | Fight list and party projection                        | [ ]    |
 | 4    | Worth estimator, `/worth` endpoint, Compute button     | [ ]    |
 | 5    | Calibration, risk positions and arena (Gate W1)        | [ ]    |
@@ -119,29 +119,19 @@ The rest are proposals until you OK them.
 
 ## Steps
 
-### Step 1: `Pok.WORTH` and the weighted death cost
+### Step 1: `Pok.WORTH` and the weighted death cost (done 2026-11-16)
 
-- Add `WORTH` to `Pok` in `Models/idx_const.py`, then `python generate_constants.py`. `Utils/build.make_pokemon`
-  writes 100 on my side unless given a worth, 0 on the foe's.
-- `evaluate_terminal` reads `_POK_WORTH` of each of my dead Pokemon and applies decision 5. No signature changes.
-- Check what else walks the block: `node_key` (worth is constant in a battle, so it shouldn't be in the key),
-  Transform, Baton Pass and anything that copies a whole block must leave the slot with its party slot.
-- `NeuralNetwork/coverage.py` has to list the new slot. Until Step 7 it is "deliberately ignored".
-- Golden snapshots: only the new slot may differ. Re-bless and explain (`docs/TESTING_NOTES.md`).
-- Tests in `tests/test_search.py`:
-  - worth 100 everywhere gives today's numbers exactly;
-  - one ace death (worth 300) scores below two fodder deaths (worth 20 each);
-  - any death scores at least 0.33 below a clean win;
-  - a win never scores at or below a loss, at the 400 cap with five deaths and the full turn penalty;
-  - a seeded search builds the same tree with worth 100 as before the change.
-- `KNOWN_GAPS.md`: replace the "every Pokemon is worth the same" line. Note in `NN_PLAN.md` that old shards
-  are refused from here on, and that Stage B's data waits for Step 6 of this file.
+`Pok.WORTH` sits after `BASE_IV_SPEED`; `to_battle_array` writes `DEFAULT_WORTH` (100, `idx_const.py`) into each
+of my Pokemon, the foe's stay 0. `evaluate_terminal` uses `dead_worth` and `MIN_WIN_VALUE` (0.05), written as
+`0.67 - 0.1 · Σw / 100` so worth 100 is bit-identical to the old values (tested); golden moved only in hashes.
+Step 2's override writes the slot after the array is built. Every old shard and weights file is refused.
 
-### Step 2: manual worth in Setup and the API
+### Step 2: manual worth in Setup and the API (done 2026-11-16)
 
-`PokemonConfig.worth: int | None` (`backend/main.py`), None meaning 100. `frontend/src/types.ts` and
-`ConfigureView.tsx` get a worth field per party member. `/continue_from_node` needs nothing new if it rebuilds
-from the stored battle array: check that it does.
+`PokemonConfig.worth` (0 to `WORTH_CAP` 400, None = 100); `build_battle` writes it for my team only, so
+`NeuralNetwork/scenarios.py` can pass worths the same way in Step 6. Setup's card has a Worth box under or beside
+Level (empty = 100), kept in the party state only. `/continue_from_node` rebuilds from the session's root array,
+so worth carries over. Step 4's Compute fills `worth` on the party members.
 
 ### Step 3: fight list and party projection
 
@@ -235,9 +225,5 @@ rewrite that decision in `NN_PLAN.md`.
 
 Not made yet (see "How to use this file"). Each is done in the step named.
 
-- `NN_PLAN.md`: every shard made before Step 1 is refused after it; Stage B's data waits for Step 6 of this
-  file (Step 1). The 7-class value head decision is replaced by Step 7's head (Step 7).
-- `KNOWN_GAPS.md`: replace the "every Pokemon is worth the same" line (Step 1).
-- `docs/ENGINE_NOTES.md`: the search section's "risk comes from the price of a death" gets the worth rule
-  (Step 1).
+- `NN_PLAN.md`: the 7-class value head decision is replaced by Step 7's head (Step 7).
 - `CLAUDE.md`: a line for this file under "Notes files" (not decided, ask first).

@@ -101,7 +101,8 @@ class Pok:
     BASE_IV_SPECIAL_ATTACK    = BASE_IV_DEFENSE + 1
     BASE_IV_SPECIAL_DEFENSE   = BASE_IV_SPECIAL_ATTACK + 1
     BASE_IV_SPEED             = BASE_IV_SPECIAL_DEFENSE + 1
-    AB_ID                     = BASE_IV_SPEED + 1
+    WORTH                     = BASE_IV_SPEED + 1  # my side: price of its death, 100 = average (WORTH_PLAN.md). Foe 0
+    AB_ID                     = WORTH + 1
     AB_WHEN                   = AB_ID + 1
     AB_BREAKABLE              = AB_WHEN + 1
     """AB_CANT_SUPRESS           = AB_BREAKABLE + 1
@@ -255,6 +256,10 @@ class Item:
 
 ITEM_LEN      = Item.EFFECT_TYPE + 1 - Item.ID
 POK_LEN       = Pok.ITEM_ID + ITEM_LEN
+# Pok.WORTH of an average Pokemon of mine: a death at this worth costs today's 0.10 (WORTH_PLAN.md)
+DEFAULT_WORTH = 100
+# The highest worth: computed ones are capped here, and the API refuses more (WORTH_PLAN.md decision 7)
+WORTH_CAP = 400
 
 
 @dataclass(slots=True)

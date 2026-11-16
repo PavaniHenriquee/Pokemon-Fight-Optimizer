@@ -140,6 +140,7 @@ export interface PokemonConfig {
   item?: string;
   friendship?: number; // missing: 255 for mine, the species' base friendship for a trainer's
   exp?: number | null; // total exp, missing: unknown (and every trainer's)
+  worth?: number; // the price of its death, 0-400, mine only; missing: 100. Not saved in the box
 }
 
 export interface BaseStats {

@@ -17,7 +17,7 @@ from SearchEngine.models import (
 from SearchEngine import models as search_models
 from SearchEngine.mcts_eval import (
     evaluate_terminal, rollout_arr, rollout_pref, field_move_fails, status_move_blocked,
-    sleep_move_fails
+    sleep_move_fails, MIN_WIN_VALUE,
 )
 from SearchEngine.my_mcts import (
     _select_expand, _backprop, _evaluate_leaf, _rollout, mcts_loop, recursive_backup, print_best_path, wilson_lower_bound,
@@ -25,12 +25,13 @@ from SearchEngine.my_mcts import (
 from SearchEngine.helper import find_best_terminal_node, prune_dominated
 from Models.idx_const import (
     Pok, Move, Field, Item, ITEM_LEN, SIDE_WISH_TURNS, SIDE_FUTURE_TURNS, SIDE_FUTURE_DAMAGE, POK_LEN,
+    DEFAULT_WORTH,
 )
 from Models.item import ITEM_TABLE
 from Models.helper import (
     ActionType, BattlePhase, Status, VolStatus, VolStatus2, SideCondition, Types, Weather
 )
-from Models.constants import _POTIONS_POTION
+from Models.constants import _POTIONS_POTION, _FIELD_TURN
 from Models.trainer_ai import return_idx
 from DataBase.ItemDB import ItemNames
 from DataBase.AbilitiesDB import AbilityNames
@@ -672,6 +673,65 @@ def test_evaluate_terminal_outcomes(make_pokemon, make_battle):
     assert win_flag == 1 and dead == 1 and costly < clean
     my_active(arr)[Pok.CURRENT_HP] = 0
     assert evaluate_terminal(arr)[:2] == (0.0, 0)
+
+
+def _won_six(make_pokemon, make_battle, turn=0):
+    """A won battle with six of mine, all alive, at the given turn"""
+    team = [make_pokemon("Rattata", 10, "Run Away", ["Tackle"]) for _ in range(6)]
+    arr = make_battle(team, [make_pokemon("Rattata", 10, "Run Away", ["Tackle"])])
+    opp_active(arr)[Pok.CURRENT_HP] = 0
+    arr[_FIELD_TURN] = turn
+    return arr
+
+
+def test_worth_defaults(make_pokemon, make_battle):
+    """My Pokemon start at DEFAULT_WORTH, the foe's and empty slots at 0"""
+    team = [make_pokemon("Rattata", 10, "Run Away", ["Tackle"]) for _ in range(2)]
+    arr = make_battle(team, [make_pokemon("Rattata", 10, "Run Away", ["Tackle"])])
+    assert [pok_slice(arr, i)[Pok.WORTH] for i in range(12)] == [DEFAULT_WORTH] * 2 + [0] * 10
+
+
+@pytest.mark.parametrize("turn", (0, 7, 60, 500))
+def test_default_worth_keeps_old_values(make_pokemon, make_battle, turn):
+    """At worth 100 everywhere the value is bit for bit the old 0.67 - 0.1 * dead formula"""
+    arr = _won_six(make_pokemon, make_battle, turn)
+    penalty = min(0.10, turn * 0.0005)
+    for dead in range(6):
+        for i in range(dead):
+            pok_slice(arr, i + 1)[Pok.CURRENT_HP] = 0
+        old = (0.67 - (0.1 * dead) if dead else 1.0) - penalty
+        assert evaluate_terminal(arr) == (old, 1, dead)
+
+
+def test_ace_death_costs_more_than_two_fodder(make_pokemon, make_battle):
+    """One death at worth 300 scores below two at worth 20"""
+    ace = _won_six(make_pokemon, make_battle)
+    pok_slice(ace, 1)[Pok.WORTH] = 300
+    pok_slice(ace, 1)[Pok.CURRENT_HP] = 0
+    fodder = _won_six(make_pokemon, make_battle)
+    for i in (1, 2):
+        pok_slice(fodder, i)[Pok.WORTH] = 20
+        pok_slice(fodder, i)[Pok.CURRENT_HP] = 0
+    assert evaluate_terminal(ace)[0] < evaluate_terminal(fodder)[0]
+
+
+def test_any_death_costs_the_fixed_step(make_pokemon, make_battle):
+    """A death at worth 0 still scores 0.33 below a clean win"""
+    arr = _won_six(make_pokemon, make_battle)
+    clean = evaluate_terminal(arr)[0]
+    pok_slice(arr, 1)[Pok.WORTH] = 0
+    pok_slice(arr, 1)[Pok.CURRENT_HP] = 0
+    assert evaluate_terminal(arr)[0] <= clean - 0.33 + 1e-12
+
+
+def test_win_stays_above_loss_at_the_cap(make_pokemon, make_battle):
+    """Five deaths at worth 400 and the full turn penalty still score above a loss"""
+    arr = _won_six(make_pokemon, make_battle, turn=1000)
+    for i in range(1, 6):
+        pok_slice(arr, i)[Pok.WORTH] = 400
+        pok_slice(arr, i)[Pok.CURRENT_HP] = 0
+    value, win, dead = evaluate_terminal(arr)
+    assert win == 1 and dead == 5 and value == MIN_WIN_VALUE > 0.0
 
 
 @pytest.mark.parametrize("name", SCENARIOS)

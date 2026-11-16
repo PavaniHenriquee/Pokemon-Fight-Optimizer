@@ -17,7 +17,7 @@ from SearchEngine.my_mcts import mcts_loop
 from DataBase.AbilitiesDB import AbilityNames
 from DataBase.PkDB import PokemonName
 from Models.helper import Gender, Types, ActionType
-from Models.idx_const import Pok, POK_LEN, Move
+from Models.idx_const import Pok, POK_LEN, Move, DEFAULT_WORTH, WORTH_CAP
 from Engine.battle import turn_sim
 from battle_driver import build_scenario, pok_slice, move_slice
 
@@ -140,6 +140,25 @@ def test_build_battle_sets_giratina_form_by_its_item(name, item, ability, form, 
     ))
     assert battle[Pok.ID] == getattr(PokemonName, form.upper())
     assert battle[Pok.AB_ID] == getattr(AbilityNames, form_ability.upper())
+
+
+def test_build_battle_writes_my_worths():
+    """A worth sent for a party member lands in its slot, None keeps the default, the foe stays 0"""
+    mine = [main.PokemonConfig(name=n, ability="Sturdy", moves=["Tackle"], worth=w)
+            for n, w in (("Geodude", 250), ("Onix", None), ("Graveler", 0))]
+    foe = main.PokemonConfig(name="Geodude", ability="Sturdy", moves=["Tackle"], worth=300)
+    battle = main._build_battle(main.BattleConfig(  # pylint: disable=protected-access
+        my_team=mine, opp_team=[foe],
+    ))
+    assert [battle[i * POK_LEN + Pok.WORTH] for i in (0, 1, 2, 6)] == [250, DEFAULT_WORTH, 0, 0]
+
+
+@pytest.mark.parametrize("worth", (-1, WORTH_CAP + 1))
+def test_start_refuses_a_worth_out_of_range(client, worth):
+    """A worth below 0 or above the cap is a validation error, not a search"""
+    res = client.post("/start", json={"my_team": [{**TEAM_MEMBER, "worth": worth}],
+                                      "opp_team": [OPP_MEMBER]})
+    assert res.status_code == 422
 
 
 def test_box_keeps_the_death_box(client):

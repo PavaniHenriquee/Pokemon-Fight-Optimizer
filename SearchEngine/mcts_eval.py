@@ -4,10 +4,10 @@ import numpy as np
 from Utils.jit import njit
 from Utils.helper import get_type_effectiveness
 from Models.idx_const import(
-    Pok, POK_LEN, OFFSET_MOVE, MOVE_STRIDE, SIDE_TOXIC_SPIKES, SIDE_SPIKES
+    Pok, POK_LEN, OFFSET_MOVE, MOVE_STRIDE, SIDE_TOXIC_SPIKES, SIDE_SPIKES, DEFAULT_WORTH
 )
 from Models.constants import (
-    _FIELD_MY_POK, _FIELD_OPP_POK, _FIELD_WEATHER, _POK_CURRENT_HP, _POK_MAX_HP,
+    _FIELD_MY_POK, _FIELD_OPP_POK, _FIELD_WEATHER, _POK_CURRENT_HP, _POK_MAX_HP, _POK_ID, _POK_WORTH,
     _ACTIONTYPE_MOVE, _MOVECATEGORY_STATUS, _MOVE_CATEGORY,
     _POK_TYPE1, _POK_TYPE2, _MOVE_POWER, _SEC_CHANCE, _FIELD_TURN, _FIELD_PHASE,
     _BATTLEPHASE_TURN_START, _FIELD_MY_SIDE_COND, _FIELD_OPP_SIDE_COND, _MOVE_ID,
@@ -73,6 +73,21 @@ def count_fainted(battle_array, offset, maxp):
     return fallen
 
 
+# A win never scores below this, whatever the worths (WORTH_PLAN.md decision 5)
+MIN_WIN_VALUE = 0.05
+
+
+@njit
+def dead_worth(battle_array):
+    """Sum of Pok.WORTH over my fainted Pokemon"""
+    total = 0
+    for i in range(6):
+        start = i * POK_LEN
+        if battle_array[start + _POK_ID] != 0 and battle_array[start + _POK_CURRENT_HP] <= 0:
+            total += battle_array[start + _POK_WORTH]
+    return total
+
+
 @njit
 def evaluate_terminal(battle_array):
     """
@@ -93,14 +108,14 @@ def evaluate_terminal(battle_array):
         return 0.0, 0, dead
     opp_alive = count_party(opp_pty)
     if dead:
-        win_value = 0.67 - (0.1 * dead)
+        win_value = 0.67 - (0.1 * (dead_worth(battle_array) / DEFAULT_WORTH))
     else:
         win_value = 1.0
 
     if opp_alive == 0:
         turn = battle_array[_FIELD_TURN]
         turn_penalty = min(0.10, turn * 0.0005)
-        return win_value - turn_penalty, 1, dead
+        return max(MIN_WIN_VALUE, win_value - turn_penalty), 1, dead
 
     # Fallback to if the game haven't finished yet, but max depth reached
     opp_pty_count = count_Id(opp_pty)
