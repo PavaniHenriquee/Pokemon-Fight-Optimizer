@@ -16,6 +16,7 @@ from Models.constants import (
 from Models.idx_const import WORTH_CAP, POK_LEN
 from Models.move import MOVE_TABLE
 from Models.pokemon import Pokemon
+from Engine.engine_helper import SKETCH_FORBIDDEN
 from SearchEngine.helper import _truncate_subtree
 from SearchEngine.models import GameState, Node
 from SearchEngine.my_mcts import mcts_loop
@@ -120,14 +121,20 @@ SAME_TYPE_TIE = 0.5  # and a type already chosen counts half there, so backups s
 # Damage the score can't judge: they fail when hit, faint the user, need sleep or the other moves used first
 UNSCORED_MOVES = ("Focus Punch", "Explosion", "Selfdestruct", "Self-Destruct", "Dream Eater", "Snore",
                   "Last Resort")
+# (your call, 2026-11-16) Smeargle can Sketch any move for good, so its pool is every move but these
+SKETCH = "Sketch"
+SKETCH_FORBIDDEN_NAMES = tuple(m for m in moveDB
+                               if getattr(MoveName, moveDB[m]["name"].upper()) in SKETCH_FORBIDDEN)
 
 
 def move_pool(mon, species, old_level, level, split):
     """Every move the Pokemon can have by a split, all in MoveDB: its current moves, its level-up moves (all up
     to its level once the Move Relearner is reachable, before that only the new ones), the TMs picked up by
-    then, and the tutors once they open"""
+    then, and the tutors once they open. Smeargle: every move it can Sketch"""
     rank = _rank(split)
     pool = [m for m in mon["moves"] if m]
+    if species == "Smeargle":
+        return [m for m in dict.fromkeys(pool + list(moveDB)) if m in moveDB and m not in SKETCH_FORBIDDEN_NAMES]
     relearn = rank >= _rank(RELEARNER_SPLIT)
     pool += [m for lv, m in pkDB[species]["learnset"] if lv <= level and (relearn or lv > old_level)]
     pool += [m for m in pkDB[species]["tms"] if TM_RANK.get(m, len(SPLITS)) <= rank]
@@ -182,7 +189,7 @@ def choose_moves(mon, pool, foes):
     most to the coverage (the sum over foes of the best share of HP a chosen move takes), its own total share
     breaking ties so the slots fill. A move's worth is the share of that coverage lost without it; the status
     move's is None"""
-    status = next((m for m in mon["moves"] if m and m in moveDB and is_status(m)), None)
+    status = next((m for m in mon["moves"] if m and m in moveDB and m != SKETCH and is_status(m)), None)
     scores = _scores(mon, pool, foes)
     chosen = []
     while len(chosen) < 4 - (status is not None) and len(chosen) < len(scores):

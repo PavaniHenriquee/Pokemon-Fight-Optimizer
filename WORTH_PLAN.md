@@ -195,6 +195,16 @@ Volkner: Garchomp's worth went from 37 to 209 just by keeping it).
 
 Results go to `benchmarks/results/`. Wait for your call.
 
+**Run 2026-11-16** (`python -m benchmarks.run worthgate --long`, 76 minutes, `benchmarks/results/2026-11-16_2148.md`).
+D_REF isn't set yet, it waits for your call.
+- Calibration: 36 cost-sample teams, 141 members. Measured D_REF = 0.0228 (placeholder 0.05). At it: 3 at the
+  cap, 27 under 10, quantiles 10/25/50/75/90% = 4 / 18 / 59 / 164 / 235. Splits average 86-133, except the
+  Champion's at 5 (max 20): its sub-battles barely move with any one member.
+- Arena: 40 contested Roark scenarios x 4 seeds, 0.5 s per decision. Win 0.963 (worth 100) vs 0.931
+  (computed), paired -0.031 ± 0.037: not significantly lower, but leaning that way. Deaths per win 0.72 vs
+  0.87, worth lost per win 88 vs 77; paired worth lost when both won -6.7 ± 21.1, not significant.
+- Sacrifice and risk positions weren't built in this run.
+
 ### Step 6: data generation (before Stage B's data)
 
 - `NeuralNetwork/scenarios.py` draws a worth per team member from Step 5's measured spread (a sampler version

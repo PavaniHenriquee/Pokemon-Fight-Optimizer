@@ -1,0 +1,31 @@
+{
+ "stamp": "2026-11-16_2148",
+ "budget": "long",
+ "sections": [
+  "worthgate"
+ ],
+ "machine": {
+  "cpu": "AMD Ryzen 7 7800X3D 8-Core Processor",
+  "cores / threads": "8 / 16",
+  "llvm target": "znver4",
+  "ram": "31.2 GB, 17.0 GB free",
+  "gpu": "NVIDIA GeForce RTX 5070 Ti, 610.88, 16303 MiB, 2664 MiB",
+  "disk free": "947 GB",
+  "python": "3.15.2",
+  "packages": "numba 0.68.1, llvmlite 0.50.0, numpy 2.5.4, torch 2.15.0+cu132",
+  "power plan": "Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)",
+  "commit": "0f35614 with uncommitted changes",
+  "background load at start": "10%"
+ },
+ "metrics": {
+  "worth/d_ref": 0.022758370090582302,
+  "worth/worth 100/win": 0.9625,
+  "worth/worth 100/deaths_per_win": 0.7207792207792207,
+  "worth/worth 100/worth_lost_per_win": 88.00649350649351,
+  "worth/computed/win": 0.93125,
+  "worth/computed/deaths_per_win": 0.87248322147651,
+  "worth/computed/worth_lost_per_win": 76.57718120805369,
+  "worth/paired_win": -0.03125,
+  "worth/paired_lost": -6.673469387755102
+ }
+}

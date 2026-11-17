@@ -205,6 +205,11 @@
   only the weighted sum over the run is shown.
 - Worth: the Setup tooltip with later movesets and partners wasn't looked at in the running app (a cold run takes
   about 14 minutes); the type check passes.
+- Worth: the Champion split's members came out at 5 on average in Gate W1 (max 20, every other split 86-133),
+  so a run's last split adds almost nothing to anyone's worth. Not looked into yet.
+- Worth: Gate W1 didn't build its sacrifice and risk positions (WORTH_PLAN.md Step 5).
+- Worth: Gate W1's progress lines don't show while it runs when the output is piped through `grep` (it
+  buffers); use `grep --line-buffered`.
 - Worth: the cache key doesn't include the engine. After an engine or search change, bump
   `CACHE_VERSION` (`SearchEngine/worth.py`) or delete `worth_cache.json`.
 - Search: `ROOT_C` costs wins at very low budgets: Roark weak at 200 iterations wins 2.1%, against 8.7% with

@@ -11,7 +11,9 @@ requirements-train.txt) and quality. Extras, only when named: compile, quality25
 for the search's c, docs/NN_LOG.md Step 1a, about 2 hours) and baseline (the arena on the bench set,
 NN_PLAN Step 2: a few minutes, the full baseline with --long, about 20 minutes) and gate2 (the
 network against rollouts, NN_PLAN Step 7: a few minutes, the gate with --long, about 25 minutes) and gate2c
-(the same on the contested set, about 12 minutes with --long). quality uses
+(the same on the contested set, about 12 minutes with --long) and worthgate (WORTH_PLAN Step 5's Gate W1:
+D_REF's calibration and computed worth against worth 100, a few minutes, the gate with --long, about two
+hours). quality uses
 fixed seeds, so with no code change it repeats exactly. Reports go to benchmarks/results/ and only
 compare with runs of the same length. Keep the machine quiet for the timing sections.
 """
@@ -42,6 +44,7 @@ _SECTIONS = {
     "baseline": ("baseline", "run"),
     "gate2": ("gate2", "run"),
     "gate2c": ("gate2", "run_contested"),
+    "worthgate": ("worth_gate", "run"),
 }
 _PRESETS = {
     "quick": ("search", "network"),

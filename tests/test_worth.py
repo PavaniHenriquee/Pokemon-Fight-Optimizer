@@ -297,3 +297,13 @@ def test_worth_reports_plans_and_pairs():
         assert [p["split"] for p in d["plans"]] == ["Gardenia"]
         assert 1 <= len(d["plans"][0]["moves"]) <= 4
         assert set(d["pairs"]) <= set(range(len(SMALL))) - {i}
+
+
+def test_smeargle_can_sketch_any_move():
+    """Smeargle's pool is every move but Struggle, Sketch and Chatter, and Sketch isn't its kept status move"""
+    smeargle = _mon("Smeargle", 30, "Own Tempo", ["Sketch", "Spore"])
+    pool = move_pool(smeargle, "Smeargle", 30, 50, "Roark")
+    assert "Earthquake" in pool and not {"Struggle", "Sketch", "Chatter"} & set(pool)
+    moves = project_pokemon(smeargle, "Volkner", TRAINERS["Gym Leader Volkner 1"]["team"])["moves"]
+    assert "Spore" in moves and "Sketch" not in moves  # weak Attack: it picks Super Fang, Seismic Toss...
+    assert len(moves) == 4 and sum(not is_status(m) for m in moves) == 3
