@@ -28,6 +28,7 @@ forced, and whether a risk of losing this one is worth taking.
 | 2    | Manual worth in Setup and the API                      | [x]    |
 | 3    | Fight list and party projection                        | [x]    |
 | 4    | Worth estimator, `/worth` endpoint, Compute button     | [x]    |
+| 4b   | Sets by split: TrainerDB packages, judged by search    | [ ]    |
 | 5    | Calibration, risk positions and arena (Gate W1)        | [ ]    |
 | 6    | Data generation: worth drawn, `dead_mask` in shards    | [ ]    |
 | 7    | Network: worth as input, per-slot death outputs        | [ ]    |
@@ -163,35 +164,81 @@ sub-battle.
   Cyrus 2), Gyarados 51 (Bertha, Wake), Roserade 43 (Roark, Bertha), Onix 35. The Gyarados bait (drawing an
   Electric move for a free switch) didn't show against Volkner with this party; it may with a real Ground type.
 
-**Moves by split and pair effects (your call, 2026-11-16).** A later split's party fights with the best moves
-it can have by then, not the newest level-up ones (that rule dropped Earthquake from Garchomp and Mamoswine for
-Volkner: Garchomp's worth went from 37 to 209 just by keeping it).
-- Pool (`move_pool`): current moves, level-up moves (all up to the level from Wake's split on, the Move
+**Moves and items by split (2026-11-16; the choice is replaced 2026-11-17 by Step 4b).** A later split's party
+fights with the best set it can have by then, not the newest level-up moves (that rule dropped Earthquake from
+Garchomp and Mamoswine for Volkner: Garchomp's worth went from 37 to 209 just by keeping it). What stays:
+- Move pool (`move_pool`): current moves, level-up moves (all up to the level from Wake's split on, the Move
   Relearner in Pastoria; before that only the new ones), TMs picked up by the split (RP's are unlimited), tutors
   from Wake's split (they open after Maylene).
-- Choice (`choose_moves`): one slot keeps the first status move it knows (your call: one per Pokemon), the rest
-  are picked greedily for coverage of the split's boss Pokemon: the engine's damage estimate
-  (`NeuralNetwork/models._estimate_move`) as a share of HP, capped at 1, times accuracy, half for charge or
-  recharge moves, 0.75 for Outrage, Thrash and Petal Dance. Total damage breaks ties, a new type first. Moves the
-  score can't judge are left out (`UNSCORED_MOVES`: Focus Punch, Explosion, Dream Eater...).
-- Move worth: the share of coverage lost without each move. The tooltip shows each later split's species and
-  moves, the most needed move starred.
+- Item pool (`item_pool`): the party's own held items and every one reachable by the split, by the sampler's
+  ITEM_RANK and UNLIMITED rules, one copy otherwise.
 - Pair effects: from the same sub-battles, mean(both) - mean(only one) - mean(only the other) + mean(neither).
   The tooltip shows the two best partners. The bait shows up here: Gyarados + Steelix (immune to Electric) was
   the strongest pair, +0.20 to +0.23, in both parties without a Garchomp. With Garchomp, worth 308 with
   Earthquake against Volkner, Gyarados's best partner became Staraptor.
 
-**Held items by split (your call, 2026-11-16).** After the moves, `choose_items` hands out held items for each
-later split: the party's own and every held item reachable by then (`item_pool`, the sampler's ITEM_RANK and
-UNLIMITED rules, one copy otherwise).
-- Score: 1v1 duels against the split's boss Pokemon from full HP, holding the item in the engine's damage
-  estimate (type boosters, Choice Band and Specs, Life Orb with its recoil, Expert Belt, resist berries), the
-  speed order (Choice Scarf) and Focus Sash's survived hit. A won duel counts 1, a lost one half the share of
-  the foe's HP taken. Leftovers and Black Sludge (Poison types) get a fixed 0.05 per foe (your call). A Choice
-  item's gain counts 0.75 (it locks the move). A consumable (Sash, berries) counts on its best duel only.
-- Greedy over (member, item) by gain; a member with no gain keeps its own item. Item worth: the share of its
-  duel score lost without the item. The tooltip shows it after the moves ("@ Choice Scarf").
-- Against Volkner, Gyarados (Earthquake, Waterfall) gets the Scarf (0.64) and Staraptor a Life Orb (0.47).
+### Step 4b: sets by split (decided 2026-11-17)
+
+Replaces Step 4's move choice (`choose_moves`: the coverage score, one status slot, `UNSCORED_MOVES`) and item
+choice (`choose_items`: 1v1 duels on the damage estimate). The estimate only sees one hit's damage, and picking
+moves one at a time, then items, can't build a set whose parts are worth nothing alone. So it never finds
+Recover + Toxic, Wish + Protect, Rest + Sleep Talk, Fake Out + Last Resort only, Toxic Orb + Facade + Guts,
+Power Herb + SolarBeam.
+
+- **(your call) One set per member per split:** up to four moves and a held item chosen together, from Step 4's
+  pools. Fewer than four moves is allowed (Last Resort). The ability stays as it is, but it decides which
+  packages make sense (Guts, Poison Heal, Natural Cure, Early Bird, Technician, Skill Link, Serene Grace, Simple,
+  Swift Swim).
+- **(your call) Candidates come from TrainerDB plus a short hand-written list.** Showdown's sets are left out:
+  they assume the whole game's moves and items, not what an early or mid split reaches.
+  - Mining: across TrainerDB's Pokemon, the (move, move), (move, item) and (move, ability) pairs that appear
+    together more often than chance (lift) become packages. The designer's sets are curated Gen IV sets from
+    this game.
+  - Hand list: only what mining misses. Sleep (Rest + Sleep Talk, Chesto Berry, Natural Cure, Shed Skin, Early
+    Bird), stall (Recover, Roost, Wish with Protect, Toxic, Leech Seed), setup (a boost with Substitute or
+    recovery), turn-locked (Endure + Salac Berry + Flail or Reversal, Substitute + Focus Punch, Fake Out + Last
+    Resort), Toxic and Flame Orb, Power Herb, Trick with a Choice item or Iron Ball.
+  - A package is tried only if every part is in the split's pools and the engine runs it (`DataBase/support.py`).
+- **Search over sets:** start from a coverage set and try swaps: one move, the item, or a whole package. A swap
+  stays when the judge scores it higher. The list only says what to try. Whether it's good is up to the search
+  (no hand-written preferences, as with the rollout's randomness).
+- **(your call) The judge depends on the split:**
+  - Roark's, Gardenia's and Fantina's splits: a gauntlet. One member against the boss's whole team in the AI's
+    send order, scored by foes taken down and HP left. Early on one setup Pokemon can sweep a gym, because the
+    Gen IV AI rarely switches, and hazards hit every new foe.
+  - From Maylene's split on: 1v1 duels against each of the split's boss Pokemon from full HP, since one
+    Pokemon no longer sweeps a team there.
+  - Support sets (screens, Baton Pass, Healing Wish, a weather setter for a partner, Trick Room, hazards outside
+    a gauntlet) only show at team level, so they're judged in the 3v3 sub-battles, after each member has its
+    own set.
+  - Gauntlets and duels are played by MCTS, not by the damage estimate.
+- **Move and item worth** in the tooltip: the judge's score lost when that move or item is swapped for its best
+  replacement. Settle at the step.
+- **(your call) No time budget at first:** run it, measure the cold and warm times on the home PC, then decide.
+  The content cache covers gauntlets and duels too.
+- **(your call, 2026-11-17) Stored sets: a precomputed table plus the cache.**
+  - A set table, built once on the home PC and kept in `DataBase/`: for each species, ability and split, the
+    best few sets from the gauntlet or the duels. The table doesn't depend on the party. From Wake's split on
+    the pool doesn't depend on current moves either; before it, a run's current moves can add to the table's
+    sets.
+  - Each set says what it needs to stay the best: the nature (grouped by its effect on the stat that matters:
+    +, neutral, -) and an IV range. Proposal: the ranges come from breakpoints, not samples. The split's boss
+    stats are fixed, so the IVs where a speed order or a KO flips can be computed exactly. Between two
+    breakpoints the set's results don't change.
+  - The app looks up the member's row by its real nature and IVs, judges only that shortlist, and caches the
+    result by content. The party-level parts (one-copy items, support sets in the 3v3s) are still worked out
+    for each party.
+  - The table is large, and that's fine. It's also useful on its own: Setup or the Tracker could show a split's
+    best set (which TM to teach).
+  - (your call) The engine is considered final, so the table has no engine version.
+- Watch for:
+  - Short searches lean on rollouts, and random rollouts (0.48) waste a stall set's turns, so stall can score
+    low. Duels may need more iterations than the 3v3s (search tuning: your call).
+  - The rollout gaps in `KNOWN_GAPS.md` carry over: Sleep Talk while asleep with nothing it can call, Trick Room
+    weighed like any status move, Baton Pass and Healing Wish on the last Pokemon.
+  - A noisier set choice makes worth jump (Garchomp 37 to 209 with one move): seed it and cache it.
+- Gate W1's D_REF (0.0228) was measured with the old choice. Whether Step 5's calibration runs again after this
+  step: your call.
 
 ### Step 5: Gate W1
 
