@@ -951,7 +951,9 @@ def test_worth_runs_and_reports_by_name(client, monkeypatch):
         seen.update(names=[m["name"] for m in team], trainer=trainer, starter=starter, player=player)
         cache["some sub-battle"] = 0.5
         progress(3, 3)
-        return [150, 40], [{"now": 100.4, "later": 49.6, "drops": []}, {"now": 40, "later": 0, "drops": []}]
+        plan = [{"split": "Wake", "name": "Charizard", "level": 44, "moves": [["Flamethrower", 0.5], ["Roar", None]]}]
+        return [150, 40], [{"now": 100.4, "later": 49.6, "drops": [], "plans": plan, "pairs": {1: 0.02}},
+                           {"now": 40, "later": 0, "drops": [], "plans": [], "pairs": {0: -0.01}}]
     monkeypatch.setattr(main, "compute_worth_values", fake)
     res = client.post("/worth", json=WORTH_REQ).json()
     assert res["status"] == "started"
@@ -959,8 +961,11 @@ def test_worth_runs_and_reports_by_name(client, monkeypatch):
     assert seen == {"names": ["Charmander", "Squirtle"], "trainer": "Gym Leader Roark 1",
                     "starter": "Chimchar", "player": "Male"}  # the starter's line, by its first stage
     assert status["running"] is False and status["error"] is None and (status["done"], status["total"]) == (3, 3)
-    assert status["result"] == {"Charmander": {"worth": 150, "now": 100, "later": 50},
-                                "Squirtle": {"worth": 40, "now": 40, "later": 0}}
+    assert status["result"] == {
+        "Charmander": {"worth": 150, "now": 100, "later": 50, "partners": [["Squirtle", 40]],
+                       "plans": [{"split": "Wake", "name": "Charizard", "level": 44,
+                                  "moves": [["Flamethrower", 0.5], ["Roar", None]]}]},
+        "Squirtle": {"worth": 40, "now": 40, "later": 0, "partners": [], "plans": []}}  # a negative pair isn't one
 
 
 def test_worth_cache_is_saved_next_to_the_box_and_read_back(client, monkeypatch, tmp_path):
@@ -970,7 +975,7 @@ def test_worth_cache_is_saved_next_to_the_box_and_read_back(client, monkeypatch,
     def fake(team, trainer, starter, player, cache, progress, stop):
         seen.append(dict(cache))
         cache["sub-battle %d" % len(seen)] = 0.25
-        return [1, 1], [{"now": 1, "later": 0, "drops": []}] * 2
+        return [1, 1], [{"now": 1, "later": 0, "drops": [], "plans": [], "pairs": {}}] * 2
     monkeypatch.setattr(main, "compute_worth_values", fake)
     client.post("/worth", json=WORTH_REQ)
     _wait_worth()
@@ -1016,7 +1021,7 @@ def _until_stopped(team, trainer, starter, player, cache, progress, stop):
         if stop():
             return None
         time.sleep(0.01)
-    return [1, 1], [{"now": 1, "later": 0, "drops": []}] * 2
+    return [1, 1], [{"now": 1, "later": 0, "drops": [], "plans": [], "pairs": {}}] * 2
 
 
 def test_starting_a_search_stops_worth(client, monkeypatch):
@@ -1045,7 +1050,7 @@ def test_a_new_worth_request_replaces_the_running_one(client, monkeypatch):
 def test_websocket_sends_worth_status(client, monkeypatch):
     """The websocket's status carries the worth job"""
     monkeypatch.setattr(main, "compute_worth_values",
-                        lambda *a, **k: ([7, 8], [{"now": 7, "later": 0, "drops": []}] * 2))
+                        lambda *a, **k: ([7, 8], [{"now": 7, "later": 0, "drops": [], "plans": [], "pairs": {}}] * 2))
     client.post("/worth", json=WORTH_REQ)
     _wait_worth()
     with client.websocket_connect("/ws") as ws:

@@ -163,6 +163,24 @@ sub-battle.
   Cyrus 2), Gyarados 51 (Bertha, Wake), Roserade 43 (Roark, Bertha), Onix 35. The Gyarados bait (drawing an
   Electric move for a free switch) didn't show against Volkner with this party; it may with a real Ground type.
 
+**Moves by split and pair effects (your call, 2026-11-16).** A later split's party fights with the best moves
+it can have by then, not the newest level-up ones (that rule dropped Earthquake from Garchomp and Mamoswine for
+Volkner: Garchomp's worth went from 37 to 209 just by keeping it).
+- Pool (`move_pool`): current moves, level-up moves (all up to the level from Wake's split on, the Move
+  Relearner in Pastoria; before that only the new ones), TMs picked up by the split (RP's are unlimited), tutors
+  from Wake's split (they open after Maylene).
+- Choice (`choose_moves`): one slot keeps the first status move it knows (your call: one per Pokemon), the rest
+  are picked greedily for coverage of the split's boss Pokemon: the engine's damage estimate
+  (`NeuralNetwork/models._estimate_move`) as a share of HP, capped at 1, times accuracy, half for charge or
+  recharge moves, 0.75 for Outrage, Thrash and Petal Dance. Total damage breaks ties, a new type first. Moves the
+  score can't judge are left out (`UNSCORED_MOVES`: Focus Punch, Explosion, Dream Eater...).
+- Move worth: the share of coverage lost without each move. The tooltip shows each later split's species and
+  moves, the most needed move starred.
+- Pair effects: from the same sub-battles, mean(both) - mean(only one) - mean(only the other) + mean(neither).
+  The tooltip shows the two best partners. The bait shows up here: Gyarados + Steelix (immune to Electric) was
+  the strongest pair, +0.20 to +0.23, in both parties without a Garchomp. With Garchomp, worth 308 with
+  Earthquake against Volkner, Gyarados's best partner became Staraptor.
+
 ### Step 5: Gate W1
 
 - **Calibration.** Compute `d_i` for the bench set's teams (`NN_PLAN.md` Step 2) and set `D_REF` to their mean,

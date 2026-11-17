@@ -1,14 +1,16 @@
 """Pokemon worth (WORTH_PLAN.md): the fight list and the party projection"""
 import pytest
 from SearchEngine.worth import (
-    fight_list, project, project_pokemon, worth, _samples, REGULARS_PER_SPLIT, D_REF,
+    fight_list, project, project_pokemon, worth, _samples, move_pool, choose_moves, is_status,
+    REGULARS_PER_SPLIT, D_REF,
 )
 from Models.idx_const import WORTH_CAP
 from NeuralNetwork.scenarios import (
-    TRAINERS, SPLITS, SPLIT_TOP, LEADER_WEIGHT, ITEM_RANK, is_boss, knows_by, top_level, trainers_of,
+    TRAINERS, SPLITS, SPLIT_TOP, LEADER_WEIGHT, ITEM_RANK, TM_RANK, is_boss, knows_by, top_level,
+    trainers_of,
     _rank,
 )
-from DataBase.loader import pkDB
+from DataBase.loader import pkDB, moveDB
 
 
 def _mon(name, level, ability, moves, gender="Male", **kw):
@@ -149,8 +151,10 @@ def test_projected_party_builds():
 
 # ─── the estimator ──────────────────────────────────────────────────────────────
 
-SMALL = [_mon("Machop", 14, "Guts", ["Low Kick", "Karate Chop"]), _mon("Smeargle", 14, "Own Tempo", ["Sketch"]),
-         _mon("Starly", 14, "Keen Eye", ["Tackle", "Quick Attack"]), _mon("Bidoof", 14, "Simple", ["Tackle"])]
+SMALL = [_mon("Machop", 14, "Guts", ["Low Kick", "Karate Chop"]),
+         _mon("Smeargle", 14, "Own Tempo", ["Sketch"]),
+         _mon("Starly", 14, "Keen Eye", ["Tackle", "Quick Attack"]),
+         _mon("Bidoof", 14, "Simple", ["Tackle"])]
 ONE_FIGHT = [("Gym Leader Roark 1", 1)]
 FAST = {"samples": 4, "iterations": 20}  # JIT is off in the suite: a few tiny searches
 
@@ -178,24 +182,19 @@ def test_sub_battles_are_three_against_three():
     picks = _samples(4, 6, "Gym Leader Roark 1", 60)
     assert all(len(mine) == 3 and len(foes) == 3 for mine, foes in picks)
     assert all(any(i not in mine for mine, _ in picks) for i in range(4))
-    assert _samples(2, 1, "Gym Leader Roark 1", 5)[0][0].__len__() == 1  # a party of 2 plays 1 at a time
+    assert len(_samples(2, 1, "Gym Leader Roark 1", 5)[0][0]) == 1  # a party of 2 plays 1 at a time
 
 
-def test_cache_is_filled_and_reused():
+def test_cache_is_filled_and_reused(monkeypatch):
     """A rerun reads every sub-battle from the cache: no search, the same answer"""
     cache = {}
     first = worth(SMALL, "Gym Leader Roark 1", "Chimchar", "Male", fights=ONE_FIGHT, cache=cache, **FAST)
     assert 0 < len(cache) <= FAST["samples"]
-    import SearchEngine.worth as worth_module  # pylint: disable=import-outside-toplevel
 
     def no_search(*_args):
         raise AssertionError("searched a cached sub-battle")
-    original = worth_module._search_value
-    worth_module._search_value = no_search
-    try:
-        again = worth(SMALL, "Gym Leader Roark 1", "Chimchar", "Male", fights=ONE_FIGHT, cache=cache, **FAST)
-    finally:
-        worth_module._search_value = original
+    monkeypatch.setattr("SearchEngine.worth._search_value", no_search)
+    again = worth(SMALL, "Gym Leader Roark 1", "Chimchar", "Male", fights=ONE_FIGHT, cache=cache, **FAST)
     assert again == first
 
 
@@ -235,3 +234,66 @@ def test_fight_list_refuses_an_unknown_starter():
     """A starter outside the three would silently drop every rival fight"""
     with pytest.raises(ValueError):
         fight_list("Gym Leader Roark 1", "Pikachu", "Male")
+
+
+# ─── moves by a later split ─────────────────────────────────────────────────────
+
+GYARADOS = _mon("Gyarados", 19, "Intimidate", ["Bite", "Water Gun", "Leer", "Protect"])
+
+
+def test_move_pool_follows_the_splits():
+    """TMs only once picked up, every level-up move only from the Relearner's split, tutors from Wake's"""
+    early = move_pool(GIBLE, "Gabite", 20, 26, "Gardenia")
+    late = move_pool(GIBLE, "Garchomp", 20, 62, "Volkner")
+    assert all(TM_RANK.get(m, 99) <= _rank("Gardenia") for m in early
+               if m in pkDB["Gabite"]["tms"] and m not in GIBLE["moves"]
+               and m not in [x for _, x in pkDB["Gabite"]["learnset"]])
+    assert "Tackle" in early  # a current move always stays possible
+    relearned = [m for lv, m in pkDB["Garchomp"]["learnset"] if lv <= 20]
+    assert set(relearned) & set(moveDB) <= set(late)
+    tutors = set(pkDB["Garchomp"]["tutor"]) & set(moveDB)
+    assert tutors <= set(late)
+    assert not (tutors - set(pkDB["Gabite"]["tms"]) - {m for _, m in pkDB["Gabite"]["learnset"]}
+                - set(GIBLE["moves"])) & set(early)
+
+
+def test_volkner_brings_out_earthquake():
+    """Against Volkner's Electric team a Gyarados and a Garchomp both keep Earthquake"""
+    foes = TRAINERS["Gym Leader Volkner 1"]["team"]
+    for mon in (GYARADOS, GIBLE):
+        assert "Earthquake" in project_pokemon(mon, "Volkner", foes)["moves"]
+
+
+def test_choose_moves_keeps_one_status_move_and_fills_four():
+    """Four moves: the first status move it knows, then damaging ones; each damaging move has a worth"""
+    foes = TRAINERS["Gym Leader Wake 1"]["team"]
+    out = project_pokemon(GYARADOS, "Wake", foes)
+    moves, worth_of = out["moves"], out["move_worth"]
+    assert len(moves) == 4 and len(set(moves)) == 4
+    status = [m for m in moves if is_status(m)]
+    assert len(status) == 1 and worth_of[status[0]] is None
+    assert all(0.0 <= worth_of[m] <= 1.0 for m in moves if m not in status)
+
+
+def test_no_status_move_known_means_four_attacks():
+    """A Pokemon that knows no status move gets four damaging moves"""
+    attacker = dict(GIBLE, moves=["Tackle", "Dragon Breath", "Bulldoze"])
+    moves, _ = choose_moves(attacker, move_pool(attacker, "Garchomp", 16, 62, "Volkner"),
+                            TRAINERS["Gym Leader Volkner 1"]["team"])
+    assert len(moves) == 4 and not any(is_status(m) for m in moves)
+
+
+def test_projection_without_foes_keeps_the_old_rule():
+    """No foes: the level-up moves push out the oldest, no move worth"""
+    out = project_pokemon(GIBLE, "Champion")
+    assert "move_worth" not in out and set(out["moves"]) <= set(knows_by("Garchomp", out["level"]))
+
+
+def test_worth_reports_plans_and_pairs():
+    """Later splits give a plan per member with chosen moves, and every other member has a pair effect"""
+    _, details = worth(SMALL, "Gym Leader Roark 1", "Chimchar", "Male", fights=[("Gym Leader Gardenia 1", 1)],
+                       **FAST)
+    for i, d in enumerate(details):
+        assert [p["split"] for p in d["plans"]] == ["Gardenia"]
+        assert 1 <= len(d["plans"][0]["moves"]) <= 4
+        assert set(d["pairs"]) <= set(range(len(SMALL))) - {i}

@@ -21,7 +21,7 @@ import { spriteBox, type CardFit, type CardSize } from "@/lib/cardFit";
 import { frontStatic, itemIcon, pokIcon } from "@/lib/sprites";
 import { displayName } from "@/lib/format";
 import { moveInfoFor } from "@/lib/hiddenPower";
-import type { PokemonConfig, IVs, PokemonData, MoveInfo, BaseStats, WorthResult } from "../types";
+import type { PokemonConfig, IVs, PokemonData, MoveInfo, BaseStats, WorthPlan, WorthResult } from "../types";
 import { Sprite } from "./common/Sprite";
 import { ItemIcon } from "./common/ItemIcon";
 import { Chip, GenderMark, TypeBadges, TypeIcon } from "./common/Badges";
@@ -79,6 +79,32 @@ export function LevelStepper({
 const DEFAULT_WORTH = 100;
 const WORTH_CAP = 400;
 
+// Later splits where it fights as the same species with the same moves, as one line ("Wake-Byron")
+function planRuns(plans: WorthPlan[]) {
+  const runs: { label: string; plan: WorthPlan; lastLevel: number; first: string; last: string }[] = [];
+  for (const plan of plans) {
+    const prev = runs[runs.length - 1];
+    const same =
+      prev &&
+      prev.plan.name === plan.name &&
+      prev.plan.moves.map((m) => m[0]).join() === plan.moves.map((m) => m[0]).join();
+    if (same) {
+      prev.last = plan.split;
+      prev.lastLevel = plan.level;
+      prev.label = `${prev.first}-${plan.split}`;
+    } else {
+      runs.push({ label: plan.split, plan, lastLevel: plan.level, first: plan.split, last: plan.split });
+    }
+  }
+  return runs;
+}
+
+// The moves, the one whose loss costs the most coverage starred
+function movesLine(moves: [string, number | null][]) {
+  const top = Math.max(...moves.map(([, w]) => w ?? -1));
+  return moves.map(([m, w]) => (w !== null && w === top && top > 0 ? `${m} ★` : m)).join(", ");
+}
+
 export function WorthInput({
   value,
   onChange,
@@ -120,6 +146,25 @@ export function WorthInput({
             <span className="num">{computed.now}</span> from this split's fights,{" "}
             <span className="num">{computed.later}</span> from later splits
           </p>
+        )}
+        {computed && computed.partners.length > 0 && (
+          <p className="mt-1">
+            Works best with{" "}
+            {computed.partners.map(([name, v]) => `${displayName(name)} (+${v})`).join(", ")}
+          </p>
+        )}
+        {computed && computed.plans.length > 0 && (
+          <div className="mt-1 space-y-0.5">
+            <p>Later, with the best moves it can have (★ the one it can least do without):</p>
+            {planRuns(computed.plans).map((run) => (
+              <p key={run.label}>
+                <span className="text-muted-foreground">{run.label}:</span>{" "}
+                {displayName(run.plan.name)} {run.plan.level === run.lastLevel ? "" : "Lv "}
+                {run.plan.level === run.lastLevel ? `Lv ${run.plan.level}` : `${run.plan.level}-${run.lastLevel}`}{" "}
+                · {movesLine(run.plan.moves)}
+              </p>
+            ))}
+          </div>
         )}
       </TooltipContent>
     </Tooltip>

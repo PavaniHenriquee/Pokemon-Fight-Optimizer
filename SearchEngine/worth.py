@@ -9,17 +9,25 @@ import json
 import random
 import numpy as np
 from DataBase.loader import pkDB, moveDB
-from Models.idx_const import WORTH_CAP
+from DataBase.MoveDB import MoveName
+from Models.constants import (
+    _MOVE_CATEGORY, _MOVE_TYPE, _MOVE_ACCURACY, _MOVE_CHARGE_RECHARGE, _FLAGS_CHARGE, _MOVECATEGORY_STATUS, _POK_MAX_HP,
+)
+from Models.idx_const import WORTH_CAP, POK_LEN
+from Models.move import MOVE_TABLE
+from Models.pokemon import Pokemon
 from SearchEngine.helper import _truncate_subtree
 from SearchEngine.models import GameState, Node
 from SearchEngine.my_mcts import mcts_loop
 from Utils.build import build_battle
 from Utils.exp_tables import EXP_TABLE, MAX_LEVEL
 from NeuralNetwork.arena import seed_all
+from NeuralNetwork.models import _estimate_move
 from NeuralNetwork.scenarios import (
-    TRAINERS, SPLITS, SPLIT_TOP, LEADER_WEIGHT, AVAILABILITY, GENDERS, _ENCOUNTERS, _LV, _USE,
+    TRAINERS, SPLITS, SPLIT_TOP, LEADER_WEIGHT, AVAILABILITY, GENDERS, TM_RANK, _ENCOUNTERS, _LV, _USE,
     trainers_of, is_boss, top_level, fight_name, evolution_works, _rank,
 )
+from Utils.build import make_pokemon
 
 REGULARS_PER_SPLIT = 3  # K in WORTH_PLAN.md decision 8
 
@@ -90,7 +98,7 @@ def _evolve_projected(species, level, gender, rank):
 
 def _projected_moves(moves, species, old_level, new_level):
     """The current moves, with each level-up move the species learns above old_level and up to new_level
-    (in the order learned) pushing out the oldest one"""
+    (in the order learned) pushing out the oldest one. What it knows without choosing: no foes to choose for"""
     out = [m for m in moves if m]
     for lv, move in pkDB[species]["learnset"]:
         if old_level < lv <= new_level and move not in out and move in moveDB:
@@ -98,6 +106,102 @@ def _projected_moves(moves, species, old_level, new_level):
                 out.pop(0)
             out.append(move)
     return out
+
+
+# (your call, 2026-11-16) RP's TMs and the Move Relearner have no limit. The Relearner is in Pastoria City,
+# the move tutors open after Maylene: both from Wake's split
+RELEARNER_SPLIT = AVAILABILITY["locations"]["Pastoria City"]
+TUTOR_SPLIT = "Wake"
+CHARGE_FACTOR = 0.5  # a two-turn or recharging move's damage counts half
+RAMPAGE_FACTOR = 0.75  # Outrage and the like lock the user in and confuse it
+RAMPAGE_MOVES = ("Outrage", "Thrash", "Petal Dance")
+TIE_BREAK = 0.1  # a pick that adds no coverage still goes by its total damage, so 4 slots fill
+SAME_TYPE_TIE = 0.5  # and a type already chosen counts half there, so backups spread over types
+# Damage the score can't judge: they fail when hit, faint the user, need sleep or the other moves used first
+UNSCORED_MOVES = ("Focus Punch", "Explosion", "Selfdestruct", "Self-Destruct", "Dream Eater", "Snore",
+                  "Last Resort")
+
+
+def move_pool(mon, species, old_level, level, split):
+    """Every move the Pokemon can have by a split, all in MoveDB: its current moves, its level-up moves (all up
+    to its level once the Move Relearner is reachable, before that only the new ones), the TMs picked up by
+    then, and the tutors once they open"""
+    rank = _rank(split)
+    pool = [m for m in mon["moves"] if m]
+    relearn = rank >= _rank(RELEARNER_SPLIT)
+    pool += [m for lv, m in pkDB[species]["learnset"] if lv <= level and (relearn or lv > old_level)]
+    pool += [m for m in pkDB[species]["tms"] if TM_RANK.get(m, len(SPLITS)) <= rank]
+    if rank >= _rank(TUTOR_SPLIT):
+        pool += list(pkDB[species]["tutor"])
+    return [m for m in dict.fromkeys(pool) if m in moveDB]
+
+
+def _move_row(name):
+    return MOVE_TABLE[getattr(MoveName, moveDB[name]["name"].upper())]
+
+
+def is_status(name):
+    """A status move: it deals no damage"""
+    return _move_row(name)[_MOVE_CATEGORY] == _MOVECATEGORY_STATUS
+
+
+def _scores(mon, pool, foes):
+    """{move: [share of each foe's HP it takes, at most 1]} for the damaging moves of the pool. Fixed roll, no
+    crit, times accuracy; a two-turn or recharging move counts half"""
+    att = make_pokemon(dict(mon, moves=[], item=mon.get("item"))).to_np()
+    party = np.zeros(6 * POK_LEN, dtype=np.int32)
+    party[:POK_LEN] = att
+    defenders = [make_pokemon(f).to_np() for f in foes]
+    out = {}
+    for name in pool:
+        row = _move_row(name)
+        if row[_MOVE_CATEGORY] == _MOVECATEGORY_STATUS or name in UNSCORED_MOVES:
+            continue
+        acc = row[_MOVE_ACCURACY]
+        factor = (acc / 100 if 0 < acc < 100 else 1.0)
+        if row[_MOVE_CHARGE_RECHARGE] or row[_FLAGS_CHARGE]:
+            factor *= CHARGE_FACTOR
+        if name in RAMPAGE_MOVES:
+            factor *= RAMPAGE_FACTOR
+        shares = []
+        for dfn in defenders:
+            dmg = _estimate_move(att, dfn, row, 0, False, 0, 0, party)[3]
+            shares.append(min(1.0, float(factor * dmg / max(1, dfn[_POK_MAX_HP]))))
+        out[name] = shares
+    return out
+
+
+def _coverage(chosen, scores, n_foes):
+    """Sum over foes of the best share any chosen move takes"""
+    return sum(max((scores[m][f] for m in chosen), default=0.0) for f in range(n_foes))
+
+
+def choose_moves(mon, pool, foes):
+    """(moves, move worth): up to 4 moves from the pool against these foes. One slot keeps the first status
+    move it knows (your call: one per Pokemon); the rest are damaging moves picked greedily, each adding the
+    most to the coverage (the sum over foes of the best share of HP a chosen move takes), its own total share
+    breaking ties so the slots fill. A move's worth is the share of that coverage lost without it; the status
+    move's is None"""
+    status = next((m for m in mon["moves"] if m and m in moveDB and is_status(m)), None)
+    scores = _scores(mon, pool, foes)
+    chosen = []
+    while len(chosen) < 4 - (status is not None) and len(chosen) < len(scores):
+        types = {_move_row(c)[_MOVE_TYPE] for c in chosen}
+
+        def gain(m, types=types):
+            tie = TIE_BREAK * (SAME_TYPE_TIE if _move_row(m)[_MOVE_TYPE] in types else 1.0)
+            return _coverage(chosen + [m], scores, len(foes)) + tie * sum(scores[m])
+        best = max((m for m in scores if m not in chosen), key=gain)
+        chosen.append(best)
+    total = _coverage(chosen, scores, len(foes)) or 1.0
+    worth_of = {m: float((total - _coverage([c for c in chosen if c != m], scores, len(foes))) / total)
+                for m in chosen}
+    moves = chosen + ([status] if status else [])
+    if not moves:
+        moves = [m for m in mon["moves"] if m][:4]
+    if status:
+        worth_of[status] = None
+    return moves, worth_of
 
 
 def _projected_ability(ability, old_species, new_species):
@@ -108,9 +212,11 @@ def _projected_ability(ability, old_species, new_species):
     return new[min(slot, len(new) - 1)]
 
 
-def project_pokemon(mon, split):
-    """One Pokemon dict raised to a split: its level cap (never lowered), the evolutions that work by then,
-    the level-up moves learned on the way, at full HP. Ability slot, item, IVs, nature and gender stay"""
+def project_pokemon(mon, split, foes=None):
+    """One Pokemon dict raised to a split: its level cap (never lowered), the evolutions that work by then, at
+    full HP. Moves: with foes (Pokemon dicts), the best 4 of what it can have by then against them
+    (choose_moves), and "move_worth" says what each one adds; without, the level-up moves learned on the way
+    push out the oldest. Ability slot, item, IVs, nature and gender stay"""
     old_level = mon.get("level", 5)
     level = min(MAX_LEVEL, max(old_level, SPLIT_TOP[split]))
     gender = mon.get("gender")
@@ -129,13 +235,16 @@ def project_pokemon(mon, split):
     )
     if level != old_level and mon.get("exp") is not None:
         out["exp"] = int(EXP_TABLE[pkDB[species]["growth"], level])  # the new level's start
+    if foes:
+        out["moves"], out["move_worth"] = choose_moves(
+            out, move_pool(mon, species, old_level, level, split), foes)
     return out
 
 
-def project(party, split):
-    """The party as it would be by a later split (WORTH_PLAN.md decision 9). The caller keeps the current
-    split's fights on the party as it is"""
-    return [project_pokemon(mon, split) for mon in party]
+def project(party, split, foes=None):
+    """The party as it would be by a later split (WORTH_PLAN.md decision 9), its moves chosen against foes when
+    given. The caller keeps the current split's fights on the party as it is"""
+    return [project_pokemon(mon, split, foes) for mon in party]
 
 
 # ─── the estimator (Step 4) ─────────────────────────────────────────────────────
@@ -148,7 +257,7 @@ CACHE_MAX = 200_000  # cached sub-battles kept, the oldest go first
 # The effect that counts as an average Pokemon (worth 100). PLACEHOLDER until Step 5 measures it on the
 # bench set's teams
 D_REF = 0.05
-_KEYS = ("name", "gender", "level", "ability", "nature", "moves", "ivs", "item", "friendship", "exp")
+_KEYS = ("name", "gender", "level", "ability", "nature", "moves", "ivs", "item", "friendship", "exp")  # no move_worth
 
 
 def _mini_key(mine, foes, terrain, iterations):
@@ -192,13 +301,16 @@ def _mean(values):
 
 
 def _fight_effects(team, trainer, samples, iterations, cache, stop, tick):
-    """Each member's effect in a fight: the mean value of the sampled sub-battles it is in, less the mean of
-    those it sits out of (a party of one: less a loss). None when stop() said so"""
+    """(effects, pairs) in a fight. A member's effect: the mean value of the sampled sub-battles it is in, less
+    the mean of those it sits out of (a party of one: less a loss). A pair's: what the two add together beyond
+    what each adds alone, mean(both) - mean(only i) - mean(only j) + mean(neither), 0 when a group has no
+    sub-battle. None when stop() said so"""
     entry = TRAINERS[trainer]
     terrain = entry.get("terrain", "plain")
     order = sorted(range(len(team)), key=lambda i: team[i]["name"])  # party order doesn't change the samples
     inside = [[] for _ in team]
     outside = [[] for _ in team]
+    played = []  # (slots, value)
     for mine_idx, foe_idx in _samples(len(team), len(entry["team"]), trainer, samples):
         if stop is not None and stop():
             return None
@@ -211,8 +323,16 @@ def _fight_effects(team, trainer, samples, iterations, cache, stop, tick):
             value = cache[key] = _search_value(mine, foes, terrain, iterations, int(key[:7], 16))
         for i in range(len(team)):
             (inside[i] if i in slots else outside[i]).append(value)
+        played.append((set(slots), value))
         tick()
-    return [_mean(inside[i]) - _mean(outside[i]) for i in range(len(team))]
+    pairs = {}
+    for i in range(len(team)):
+        for j in range(i + 1, len(team)):
+            groups = [[v for got, v in played if (i in got, j in got) == key]
+                      for key in ((True, True), (True, False), (False, True), (False, False))]
+            if all(groups):
+                pairs[(i, j)] = _mean(groups[0]) - _mean(groups[1]) - _mean(groups[2]) + _mean(groups[3])
+    return [_mean(inside[i]) - _mean(outside[i]) for i in range(len(team))], pairs
 
 
 def worth(party, trainer, starter, player, samples=SAMPLES, iterations=ITERATIONS, k=REGULARS_PER_SPLIT,
@@ -221,8 +341,9 @@ def worth(party, trainer, starter, player, samples=SAMPLES, iterations=ITERATION
     Every fight left in the run is sampled as short searches of sub-battles (three of mine against three of
     the foe's), later splits with the party projected to them. w: one int per member, in party order, 0 to
     WORTH_CAP. details: per member, "now" and "later" (its worth from this split's fights and from later
-    splits', on the same scale, so they add up to w before rounding and the cap) and "drops" (its effect in
-    each fight). cache is a dict of sub-battle values, read and filled, so a rerun only searches what
+    splits', on the same scale, so they add up to w before rounding and the cap), "drops" (its effect in
+    each fight), "plans" (per later split: the species, level and moves it fights as, with each move's worth)
+    and "pairs" ({other member's index: their weighted pair effect}, how much the two add together). cache is a dict of sub-battle values, read and filled, so a rerun only searches what
     changed. progress(done, total) is called after each sub-battle; stop() returning True ends early with
     None. fights replaces fight_list's (trainer, weight) pairs, for tests"""
     if fights is None:
@@ -240,14 +361,29 @@ def worth(party, trainer, starter, player, samples=SAMPLES, iterations=ITERATION
             progress(done[0], jobs)
     now, later = [0.0] * n, [0.0] * n
     drops = [[] for _ in range(n)]
+    pairs = [{} for _ in range(n)]
+    plans = [[] for _ in range(n)]
     projected = {}
     for foe, weight in fights:
         split = TRAINERS[foe]["split"]
         if split not in projected:
-            projected[split] = list(party) if split == current else project(party, split)
-        effects = _fight_effects(projected[split], foe, samples, iterations, cache, stop, tick)
-        if effects is None:
+            if split == current:
+                projected[split] = list(party)
+            else:
+                # Moves are chosen against every boss Pokemon of the split's fights on the list
+                foes = [p for t, _ in fights if TRAINERS[t]["split"] == split for p in TRAINERS[t]["team"]]
+                projected[split] = project(party, split, foes)
+                for i, mon in enumerate(projected[split]):
+                    plans[i].append({"split": split, "name": mon["name"], "level": mon["level"],
+                                     "moves": [[m, mon.get("move_worth", {}).get(m)] for m in mon["moves"]]})
+        out = _fight_effects(projected[split], foe, samples, iterations, cache, stop, tick)
+        if out is None:
             return None
+        effects, fight_pairs = out
+        for (i, j), effect in fight_pairs.items():
+            share = weight * effect / total_weight
+            pairs[i][j] = pairs[i].get(j, 0.0) + share
+            pairs[j][i] = pairs[j].get(i, 0.0) + share
         for i, effect in enumerate(effects):
             drops[i].append((foe, effect))
             share = weight * max(0.0, effect) / total_weight
@@ -259,5 +395,6 @@ def worth(party, trainer, starter, player, samples=SAMPLES, iterations=ITERATION
         del cache[next(iter(cache))]
     scale = 100 / D_REF
     w = [min(WORTH_CAP, round(scale * (now[i] + later[i]))) for i in range(n)]
-    details = [{"now": scale * now[i], "later": scale * later[i], "drops": drops[i]} for i in range(n)]
+    details = [{"now": scale * now[i], "later": scale * later[i], "drops": drops[i], "plans": plans[i],
+                "pairs": pairs[i]} for i in range(n)]
     return w, details

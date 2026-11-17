@@ -112,6 +112,17 @@ export interface WorthResult {
   worth: number;
   now: number;
   later: number;
+  plans: WorthPlan[]; // per later split, what it fights as
+  partners: [string, number][]; // party members it adds the most with, and how much (worth scale)
+}
+
+// A party member projected to a later split, its moves chosen against that split's bosses: each move with
+// the share of its damage coverage lost without it, null for the kept status move
+export interface WorthPlan {
+  split: string;
+  name: string;
+  level: number;
+  moves: [string, number | null][];
 }
 
 // The backend's worth computation, on the websocket

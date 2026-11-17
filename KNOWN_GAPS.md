@@ -198,6 +198,13 @@
 - Worth: the noise floor. A member's effect in a fight is a difference of two means over about 30 sub-battles
   each, and `max(0, effect)` keeps the positive half, so a member that doesn't matter still gets a small
   positive worth over 48 fights. Step 5 should measure how much.
+- Worth's move choice scores damage only. The status slot is simply the first status move the Pokemon knows,
+  so it can be a weak one (Torment, Leer) while Dragon Dance or Stealth Rock were possible. Priority, recoil,
+  stat drops after use (Leaf Storm, Close Combat) and setup aren't valued.
+- Worth: pair effects rest on about 12 sub-battles per group of a fight, so a single fight's pair is noisy;
+  only the weighted sum over the run is shown.
+- Worth: the Setup tooltip with later movesets and partners wasn't looked at in the running app (a cold run takes
+  about 14 minutes); the type check passes.
 - Worth: the cache key doesn't include the engine. After an engine or search change, bump
   `CACHE_VERSION` (`SearchEngine/worth.py`) or delete `worth_cache.json`.
 - Search: `ROOT_C` costs wins at very low budgets: Roark weak at 200 iterations wins 2.1%, against 8.7% with

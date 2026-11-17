@@ -31,7 +31,7 @@ from SearchEngine.helper import prune_dominated, _truncate_subtree
 from Utils.jit import njit
 from Utils.memory import physical_memory
 from Utils.build import build_battle, MY_FRIENDSHIP
-from SearchEngine.worth import worth as compute_worth_values, fight_list
+from SearchEngine.worth import worth as compute_worth_values, fight_list, D_REF as WORTH_D_REF
 from NeuralNetwork.scenarios import TRAINERS as SCENARIO_TRAINERS, base_form
 from Utils.loader import natures
 from Utils.exp_tables import EXP_TABLE
@@ -632,8 +632,16 @@ def _worth_worker(job: WorthJob, team: list[dict], req: WorthRequest) -> None:
                                    cache=_load_worth_cache(), progress=progress, stop=job.stop_event.is_set)
         if out is not None:
             values, details = out
+            scale = 100 / WORTH_D_REF
             job.result = {
-                name: {"worth": w, "now": round(d["now"]), "later": round(d["later"])}
+                name: {
+                    "worth": w, "now": round(d["now"]), "later": round(d["later"]),
+                    "plans": d["plans"],
+                    # The members it adds the most with (WORTH_PLAN.md: pair effects), on the worth scale
+                    "partners": [[job.names[j], round(scale * e)]
+                                 for j, e in sorted(d["pairs"].items(), key=lambda x: -x[1])[:2]
+                                 if round(scale * e) > 0],
+                }
                 for name, w, d in zip(job.names, values, details)
             }
     except Exception:
