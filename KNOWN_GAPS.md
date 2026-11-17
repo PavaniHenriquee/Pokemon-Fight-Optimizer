@@ -212,6 +212,11 @@
 - Worth: Gate W1 didn't build its sacrifice and risk positions (WORTH_PLAN.md Step 5).
 - Worth: Gate W1's progress lines don't show while it runs when the output is piped through `grep` (it
   buffers); use `grep --line-buffered`.
+- Worth's item choice judges 1v1 duels from full HP only: Quick Claw, King's Rock, Scope Lens, Bright Powder,
+  Wide and Zoom Lens, Sitrus and status berries, Lum, White Herb and the like score 0 (kept only when already
+  held). Priority moves aren't in the duel, Focus Sash still counts against multi-hit moves, and the Choice
+  lock is a flat 0.75. The current split's fights keep the party's real items.
+- Worth: a party's later-split sub-battles changed with items, so the first Compute after this takes a cold run.
 - Worth: the cache key doesn't include the engine. After an engine or search change, bump
   `CACHE_VERSION` (`SearchEngine/worth.py`) or delete `worth_cache.json`.
 - Search: `ROOT_C` costs wins at very low budgets: Roark weak at 200 iterations wins 2.1%, against 8.7% with

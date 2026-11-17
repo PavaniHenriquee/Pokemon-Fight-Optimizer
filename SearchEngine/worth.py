@@ -6,9 +6,10 @@ short searches of sampled sub-battles. A party is a list of Pokemon dicts with P
 """
 import hashlib
 import json
+import math
 import random
 import numpy as np
-from DataBase.loader import pkDB, moveDB
+from DataBase.loader import pkDB, moveDB, itemDB
 from DataBase.MoveDB import MoveName
 from Models.constants import (
     _MOVE_CATEGORY, _MOVE_TYPE, _MOVE_ACCURACY, _MOVE_CHARGE_RECHARGE, _FLAGS_CHARGE, _MOVECATEGORY_STATUS, _POK_MAX_HP,
@@ -17,6 +18,7 @@ from Models.idx_const import WORTH_CAP, POK_LEN
 from Models.move import MOVE_TABLE
 from Models.pokemon import Pokemon
 from Engine.engine_helper import SKETCH_FORBIDDEN
+from Engine.speed import _speed
 from SearchEngine.helper import _truncate_subtree
 from SearchEngine.models import GameState, Node
 from SearchEngine.my_mcts import mcts_loop
@@ -25,7 +27,9 @@ from Utils.exp_tables import EXP_TABLE, MAX_LEVEL
 from NeuralNetwork.arena import seed_all
 from NeuralNetwork.models import _estimate_move
 from NeuralNetwork.scenarios import (
-    TRAINERS, SPLITS, SPLIT_TOP, LEADER_WEIGHT, AVAILABILITY, GENDERS, TM_RANK, _ENCOUNTERS, _LV, _USE,
+    TRAINERS, SPLITS, SPLIT_TOP, LEADER_WEIGHT, AVAILABILITY, GENDERS, TM_RANK, ITEM_RANK, UNLIMITED,
+    HELD_ITEMS,
+    _ENCOUNTERS, _LV, _USE,
     trainers_of, is_boss, top_level, fight_name, evolution_works, _rank,
 )
 from Utils.build import make_pokemon
@@ -248,10 +252,152 @@ def project_pokemon(mon, split, foes=None):
     return out
 
 
+# ─── held items by a later split ────────────────────────────────────────────────
+# An item is scored by 1v1 duels against the split's boss Pokemon, holding it in the engine's damage estimate
+# (type boosters, Choice Band and Specs, Life Orb, Expert Belt and resist berries are in there), the speed
+# order (Choice Scarf) and Focus Sash's one survived hit. A duel won counts 1, a lost one LOSS_CREDIT times
+# the share of the foe's HP taken before falling.
+LOSS_CREDIT = 0.5
+LEFTOVERS_VALUE = 0.05  # (your call, 2026-11-16) per foe: Leftovers' healing, which a duel doesn't see
+CHOICE_LOCK_FACTOR = 0.75  # a Choice item's gain counts this much: it locks the user into one move
+LIFE_ORB_RECOIL = 0.1  # of max HP, per attack
+_HEAL_EFFECTS = ("hp_restore_gradual", "hp_restore_psn_type")  # Leftovers, Black Sludge (Poison types only)
+_RESIST_EFFECTS = ("weaken_se", "weaken_normal")
+_CHOICE_EFFECTS = ("choice_atk", "choice_spatk", "choice_speed")
+_ONCE_TYPES = ("consumable", "berry")  # itemDB types used up in a battle
+
+
+def _move_factor(name, row):
+    """Accuracy, half for a charge or recharge move, RAMPAGE_FACTOR for Outrage and the like"""
+    acc = row[_MOVE_ACCURACY]
+    factor = acc / 100 if 0 < acc < 100 else 1.0
+    if row[_MOVE_CHARGE_RECHARGE] or row[_FLAGS_CHARGE]:
+        factor *= CHARGE_FACTOR
+    if name in RAMPAGE_MOVES:
+        factor *= RAMPAGE_FACTOR
+    return factor
+
+
+def _damaging(moves):
+    return [(m, _move_row(m)) for m in moves
+            if m and m in moveDB and not is_status(m) and m not in UNSCORED_MOVES]
+
+
+def _best_hit(att, dfn, moves, party):
+    """Best expected share of dfn's max HP one of these (move, row) pairs takes in a turn"""
+    best = 0.0
+    for name, row in moves:
+        dmg = _estimate_move(att, dfn, row, 0, False, 0, 0, party)[3]
+        best = max(best, _move_factor(name, row) * dmg / max(1, dfn[_POK_MAX_HP]))
+    return best
+
+
+def item_pool(party, split):
+    """{item: copies} my side can hand out by a split: the party's held items (one copy each held) and every
+    held item reachable by then (NeuralNetwork/scenarios.py ITEM_RANK), endless for UNLIMITED ones"""
+    copies = {}
+    for mon in party:
+        if mon.get("item"):
+            copies[mon["item"]] = copies.get(mon["item"], 0) + 1
+    for item in HELD_ITEMS:
+        if ITEM_RANK[item] <= _rank(split):
+            copies[item] = len(party) if item in UNLIMITED else max(1, copies.get(item, 0))
+    return {i: c for i, c in copies.items() if i in itemDB}
+
+
+def _relevant(item, my_types, foe_types):
+    """Whether an item can change a duel: a type booster needs a move of its type, a resist berry a foe's"""
+    entry = itemDB[item]
+    effect = entry["hold_effect"]
+    if effect == "type_boost":
+        return entry.get("effect_type") in my_types
+    if effect == "weaken_se":
+        return entry.get("effect_type") in foe_types
+    if effect == "weaken_normal":
+        return "Normal" in foe_types
+    return True
+
+
+def _duels(mon, item, foes, base):
+    """mon's 1v1 duel score holding item against each of foes [(array, damaging moves)], plus Leftovers' fixed
+    value. base: mon's array without an item and its damaging moves"""
+    me = make_pokemon(dict(mon, item=item)).to_np()
+    party = np.zeros(6 * POK_LEN, dtype=np.int32)
+    party[:POK_LEN] = me
+    plain = base[0]
+    effect = itemDB[item]["hold_effect"] if item else "none"
+    heal = effect == _HEAL_EFFECTS[0] or (effect == _HEAL_EFFECTS[1] and "Poison" in pkDB[mon["name"]]["type"])
+    recoil = LIFE_ORB_RECOIL if effect == "hp_drain_on_atk" else 0.0
+    foe_party = np.zeros(6 * POK_LEN, dtype=np.int32)
+    scores = []
+    for foe, foe_moves in foes:
+        mine = _best_hit(me, foe, base[1], party)
+        foe_party[:POK_LEN] = foe
+        first = _best_hit(foe, me, foe_moves, foe_party) + recoil
+        # A resist berry only halves the first hit
+        rest = first if effect not in _RESIST_EFFECTS else _best_hit(foe, plain, foe_moves, foe_party) + recoil
+        left = 1.0 - first
+        if effect == "endure" and left <= 0:
+            left = 1.0 / max(1, me[_POK_MAX_HP])  # Focus Sash: hangs on at 1 HP from full
+        foe_turns = 1 if left <= 0 else (1 + math.ceil(left / rest) if rest > 0 else math.inf)
+        my_turns = math.ceil(1.0 / mine) if mine > 0 else math.inf
+        mine_speed, foe_speed = _speed(me, 0), _speed(foe, 0)
+        win_first = 1.0 if my_turns <= foe_turns else LOSS_CREDIT * min(1.0, mine * foe_turns)
+        win_second = 1.0 if my_turns < foe_turns else LOSS_CREDIT * min(1.0, mine * (foe_turns - 1))
+        score = win_first if mine_speed > foe_speed else win_second if mine_speed < foe_speed else \
+            (win_first + win_second) / 2
+        scores.append(score + (LEFTOVERS_VALUE if heal else 0.0))
+    return scores
+
+
+def choose_items(party, pool, foes):
+    """(item per member, item worth per member) for a projected party against foes (Pokemon dicts). Greedy:
+    the member and item with the biggest duel gain over holding nothing go first, until no gain is left; an
+    item runs out after its copies. A consumable (Focus Sash, a berry) works once a battle, so its gain is its
+    best single duel's. A member with no gain keeps its current item if still free. Item worth: the share of
+    its duel score lost without the item, None for no item"""
+    foe_data = [(make_pokemon(f).to_np(), _damaging(f["moves"])) for f in foes]
+    foe_types = {moveDB[m]["type"] for f in foes for m, _ in _damaging(f["moves"])}
+    copies = dict(pool)
+    bases, gains = [], {}
+    for i, mon in enumerate(party):
+        base = (make_pokemon(dict(mon, item=None)).to_np(), _damaging(mon["moves"]))
+        plain = _duels(mon, None, foe_data, base)
+        bases.append(sum(plain))
+        my_types = {moveDB[m]["type"] for m, _ in base[1]}
+        for item in copies:
+            if _relevant(item, my_types, foe_types):
+                held = _duels(mon, item, foe_data, base)
+                if itemDB[item]["type"] in _ONCE_TYPES:
+                    gain = max(0.0, max(h - p for h, p in zip(held, plain)))
+                else:
+                    gain = sum(held) - bases[i]
+                locked = itemDB[item]["hold_effect"] in _CHOICE_EFFECTS
+                gains[(i, item)] = gain * (CHOICE_LOCK_FACTOR if locked else 1)
+    items, worth_of = [None] * len(party), [None] * len(party)
+    for (i, item), gain in sorted(gains.items(), key=lambda kv: -kv[1]):
+        if gain <= 0:
+            break
+        if items[i] is None and copies[item] > 0:
+            items[i], copies[item] = item, copies[item] - 1
+            worth_of[i] = float(gain / (bases[i] + gain))
+    for i, mon in enumerate(party):
+        current = mon.get("item")
+        if items[i] is None and current and copies.get(current, 0) > 0:
+            items[i], copies[current], worth_of[i] = current, copies[current] - 1, 0.0
+    return items, worth_of
+
+
 def project(party, split, foes=None):
-    """The party as it would be by a later split (WORTH_PLAN.md decision 9), its moves chosen against foes when
-    given. The caller keeps the current split's fights on the party as it is"""
-    return [project_pokemon(mon, split, foes) for mon in party]
+    """The party as it would be by a later split (WORTH_PLAN.md decision 9). With foes, its moves are chosen
+    against them, then its held items (choose_items, "item_worth" says what each adds). The caller keeps the
+    current split's fights on the party as it is"""
+    out = [project_pokemon(mon, split, foes) for mon in party]
+    if foes:
+        items, worth_of = choose_items(out, item_pool(party, split), foes)
+        for mon, item, item_worth in zip(out, items, worth_of):
+            mon["item"], mon["item_worth"] = item, item_worth
+    return out
 
 
 # ─── the estimator (Step 4) ─────────────────────────────────────────────────────
@@ -382,7 +528,8 @@ def worth(party, trainer, starter, player, samples=SAMPLES, iterations=ITERATION
                 projected[split] = project(party, split, foes)
                 for i, mon in enumerate(projected[split]):
                     plans[i].append({"split": split, "name": mon["name"], "level": mon["level"],
-                                     "moves": [[m, mon.get("move_worth", {}).get(m)] for m in mon["moves"]]})
+                                     "moves": [[m, mon.get("move_worth", {}).get(m)] for m in mon["moves"]],
+                                     "item": [mon.get("item"), mon.get("item_worth")]})
         out = _fight_effects(projected[split], foe, samples, iterations, cache, stop, tick)
         if out is None:
             return None

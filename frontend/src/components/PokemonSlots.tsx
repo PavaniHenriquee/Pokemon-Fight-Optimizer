@@ -87,7 +87,8 @@ function planRuns(plans: WorthPlan[]) {
     const same =
       prev &&
       prev.plan.name === plan.name &&
-      prev.plan.moves.map((m) => m[0]).join() === plan.moves.map((m) => m[0]).join();
+      prev.plan.moves.map((m) => m[0]).join() === plan.moves.map((m) => m[0]).join() &&
+      prev.plan.item?.[0] === plan.item?.[0];
     if (same) {
       prev.last = plan.split;
       prev.lastLevel = plan.level;
@@ -162,6 +163,7 @@ export function WorthInput({
                 {displayName(run.plan.name)} {run.plan.level === run.lastLevel ? "" : "Lv "}
                 {run.plan.level === run.lastLevel ? `Lv ${run.plan.level}` : `${run.plan.level}-${run.lastLevel}`}{" "}
                 · {movesLine(run.plan.moves)}
+                {run.plan.item?.[0] ? ` @ ${run.plan.item[0]}` : ""}
               </p>
             ))}
           </div>

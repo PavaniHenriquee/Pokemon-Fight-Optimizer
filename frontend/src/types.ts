@@ -123,6 +123,7 @@ export interface WorthPlan {
   name: string;
   level: number;
   moves: [string, number | null][];
+  item?: [string | null, number | null]; // the held item it gets, with the share of its duel score lost without it
 }
 
 // The backend's worth computation, on the websocket

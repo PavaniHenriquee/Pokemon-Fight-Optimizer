@@ -1,8 +1,8 @@
 """Pokemon worth (WORTH_PLAN.md): the fight list and the party projection"""
 import pytest
 from SearchEngine.worth import (
-    fight_list, project, project_pokemon, worth, _samples, move_pool, choose_moves, is_status,
-    REGULARS_PER_SPLIT, D_REF,
+    fight_list, project, project_pokemon, worth, _samples, move_pool, choose_moves, is_status, choose_items,
+    item_pool, REGULARS_PER_SPLIT, D_REF, LEFTOVERS_VALUE,
 )
 from Models.idx_const import WORTH_CAP
 from NeuralNetwork.scenarios import (
@@ -307,3 +307,64 @@ def test_smeargle_can_sketch_any_move():
     moves = project_pokemon(smeargle, "Volkner", TRAINERS["Gym Leader Volkner 1"]["team"])["moves"]
     assert "Spore" in moves and "Sketch" not in moves  # weak Attack: it picks Super Fang, Seismic Toss...
     assert len(moves) == 4 and sum(not is_status(m) for m in moves) == 3
+
+
+# ─── held items by a later split ────────────────────────────────────────────────
+
+VOLKNER = TRAINERS["Gym Leader Volkner 1"]["team"]
+
+
+def _volkner_party():
+    return project([GIBLE, GYARADOS], "Volkner", VOLKNER)
+
+
+def test_items_follow_the_split_and_run_out():
+    """The pool holds only items reachable by the split, and a one-copy item goes to one member"""
+    early, late = item_pool([GIBLE], "Roark"), item_pool([GIBLE], "Volkner")
+    assert "Choice Band" not in early and late["Choice Band"] == 1
+    party = [project_pokemon(m, "Volkner", VOLKNER) for m in (GIBLE, GYARADOS, GIBLE)]
+    items, _ = choose_items(party, {"Choice Band": 1, "Leftovers": 3}, VOLKNER)
+    assert items.count("Choice Band") <= 1 and all(i in ("Choice Band", "Leftovers") for i in items)
+
+
+def test_projected_items_have_a_worth():
+    """Projection to a later split hands out items with their worth, a share between 0 and 1"""
+    for mon in _volkner_party():
+        assert mon["item"] and 0.0 <= mon["item_worth"] <= 1.0
+
+
+def test_leftovers_is_worth_its_fixed_value():
+    """With only Leftovers on offer, its gain is LEFTOVERS_VALUE per foe"""
+    party = _volkner_party()[:1]
+    items, worth_of = choose_items(party, {"Leftovers": 1}, VOLKNER)
+    assert items == ["Leftovers"]
+    gain = LEFTOVERS_VALUE * len(VOLKNER)
+    base = gain / worth_of[0] - gain  # worth = gain / (base + gain)
+    _, worth_twice = choose_items(party, {"Leftovers": 1}, VOLKNER * 2)
+    assert worth_twice[0] == pytest.approx(2 * gain / (2 * base + 2 * gain))
+
+
+def test_a_consumable_counts_once():
+    """Focus Sash's gain is one duel's however many foes, so its worth's share falls as foes are added"""
+    gyarados = _volkner_party()[1:]
+    _, once = choose_items(gyarados, {"Focus Sash": 1}, VOLKNER)
+    _, thrice = choose_items(gyarados, {"Focus Sash": 1}, VOLKNER * 3)
+    assert once[0] > 0 and thrice[0] < once[0]
+    gain = once[0] / (1 - once[0])  # in units of the base score of one pass
+    assert thrice[0] == pytest.approx(gain / (3 + gain))
+
+
+def test_a_member_with_no_gain_keeps_its_item():
+    """No item on offer helps: the member keeps what it holds, worth 0"""
+    held = dict(_volkner_party()[0], item="Soothe Bell")
+    items, worth_of = choose_items([held], {"Soothe Bell": 1}, VOLKNER)
+    assert items == ["Soothe Bell"] and worth_of == [0.0]
+
+
+def test_plans_carry_the_item():
+    """Each plan lists the projected item and its worth"""
+    _, details = worth(SMALL, "Gym Leader Roark 1", "Chimchar", "Male", fights=[("Gym Leader Gardenia 1", 1)],
+                       **FAST)
+    for d in details:
+        item, item_worth = d["plans"][0]["item"]
+        assert item is None or item_worth is None or 0.0 <= item_worth <= 1.0

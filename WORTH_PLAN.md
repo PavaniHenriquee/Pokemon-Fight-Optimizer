@@ -181,6 +181,18 @@ Volkner: Garchomp's worth went from 37 to 209 just by keeping it).
   the strongest pair, +0.20 to +0.23, in both parties without a Garchomp. With Garchomp, worth 308 with
   Earthquake against Volkner, Gyarados's best partner became Staraptor.
 
+**Held items by split (your call, 2026-11-16).** After the moves, `choose_items` hands out held items for each
+later split: the party's own and every held item reachable by then (`item_pool`, the sampler's ITEM_RANK and
+UNLIMITED rules, one copy otherwise).
+- Score: 1v1 duels against the split's boss Pokemon from full HP, holding the item in the engine's damage
+  estimate (type boosters, Choice Band and Specs, Life Orb with its recoil, Expert Belt, resist berries), the
+  speed order (Choice Scarf) and Focus Sash's survived hit. A won duel counts 1, a lost one half the share of
+  the foe's HP taken. Leftovers and Black Sludge (Poison types) get a fixed 0.05 per foe (your call). A Choice
+  item's gain counts 0.75 (it locks the move). A consumable (Sash, berries) counts on its best duel only.
+- Greedy over (member, item) by gain; a member with no gain keeps its own item. Item worth: the share of its
+  duel score lost without the item. The tooltip shows it after the moves ("@ Choice Scarf").
+- Against Volkner, Gyarados (Earthquake, Waterfall) gets the Scarf (0.64) and Staraptor a Life Orb (0.47).
+
 ### Step 5: Gate W1
 
 - **Calibration.** Compute `d_i` for the bench set's teams (`NN_PLAN.md` Step 2) and set `D_REF` to their mean,
