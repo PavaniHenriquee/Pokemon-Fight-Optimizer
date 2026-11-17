@@ -196,7 +196,7 @@ Volkner: Garchomp's worth went from 37 to 209 just by keeping it).
 Results go to `benchmarks/results/`. Wait for your call.
 
 **Run 2026-11-16** (`python -m benchmarks.run worthgate --long`, 76 minutes, `benchmarks/results/2026-11-16_2148.md`).
-D_REF isn't set yet, it waits for your call.
+D_REF set to 0.0228 (your call).
 - Calibration: 36 cost-sample teams, 141 members. Measured D_REF = 0.0228 (placeholder 0.05). At it: 3 at the
   cap, 27 under 10, quantiles 10/25/50/75/90% = 4 / 18 / 59 / 164 / 235. Splits average 86-133, except the
   Champion's at 5 (max 20): its sub-battles barely move with any one member.
@@ -204,6 +204,11 @@ D_REF isn't set yet, it waits for your call.
   (computed), paired -0.031 ± 0.037: not significantly lower, but leaning that way. Deaths per win 0.72 vs
   0.87, worth lost per win 88 vs 77; paired worth lost when both won -6.7 ± 21.1, not significant.
 - Sacrifice and risk positions weren't built in this run.
+- The Champion split's 5: its bench teams can't win. Full battles at 0.5 s per decision won 0 of 12 for the 4
+  Champion teams (and 0 of 9 for 3 of the 4 Volkner ones), rollouts 0%. Cynthia's 3v3 sub-battles all came out
+  as losses (values 0 to 0.037). When everything is lost no member changes the result, so every effect is near
+  0. Not a worth bug: the bench set's late teams are too weak for RP. Leaving the Champion teams out would give
+  D_REF = 0.0255 (worths about 11% lower).
 
 ### Step 6: data generation (before Stage B's data)
 

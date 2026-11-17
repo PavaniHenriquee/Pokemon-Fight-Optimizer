@@ -261,9 +261,9 @@ SAMPLES = 60       # sub-battles per fight
 ITERATIONS = 3000  # search iterations per sub-battle (10,000 agreed within 0.06, at three times the cost)
 CACHE_VERSION = 1  # bump when a sub-battle's value means something else (the engine or the search changed it)
 CACHE_MAX = 200_000  # cached sub-battles kept, the oldest go first
-# The effect that counts as an average Pokemon (worth 100). PLACEHOLDER until Step 5 measures it on the
-# bench set's teams
-D_REF = 0.05
+# The effect that counts as an average Pokemon (worth 100). Gate W1 (2026-11-16) measured it on the bench
+# set's cost-sample teams: the mean raw effect of 141 members (your call)
+D_REF = 0.0228
 _KEYS = ("name", "gender", "level", "ability", "nature", "moves", "ivs", "item", "friendship", "exp")  # no move_worth
 
 

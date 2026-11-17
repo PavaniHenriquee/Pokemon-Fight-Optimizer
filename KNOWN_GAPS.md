@@ -205,8 +205,10 @@
   only the weighted sum over the run is shown.
 - Worth: the Setup tooltip with later movesets and partners wasn't looked at in the running app (a cold run takes
   about 14 minutes); the type check passes.
-- Worth: the Champion split's members came out at 5 on average in Gate W1 (max 20, every other split 86-133),
-  so a run's last split adds almost nothing to anyone's worth. Not looked into yet.
+- Worth: a party that loses every sub-battle of a fight gets about 0 from it for every member (Gate W1's
+  Champion split averaged 5). The bench set's Champion and most Volkner teams can't win their full battle
+  either, so they also pull D_REF down (0.0228 with them, 0.0255 without). A real party that can't beat a
+  later boss yet, because it's underleveled now, gets nothing from that boss's fight.
 - Worth: Gate W1 didn't build its sacrifice and risk positions (WORTH_PLAN.md Step 5).
 - Worth: Gate W1's progress lines don't show while it runs when the output is piped through `grep` (it
   buffers); use `grep --line-buffered`.

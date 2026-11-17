@@ -962,7 +962,7 @@ def test_worth_runs_and_reports_by_name(client, monkeypatch):
                     "starter": "Chimchar", "player": "Male"}  # the starter's line, by its first stage
     assert status["running"] is False and status["error"] is None and (status["done"], status["total"]) == (3, 3)
     assert status["result"] == {
-        "Charmander": {"worth": 150, "now": 100, "later": 50, "partners": [["Squirtle", 40]],
+        "Charmander": {"worth": 150, "now": 100, "later": 50, "partners": [["Squirtle", round(100 * 0.02 / main.WORTH_D_REF)]],
                        "plans": [{"split": "Wake", "name": "Charizard", "level": 44,
                                   "moves": [["Flamethrower", 0.5], ["Roar", None]]}]},
         "Squirtle": {"worth": 40, "now": 40, "later": 0, "partners": [], "plans": []}}  # a negative pair isn't one
