@@ -178,8 +178,9 @@ Read the matching section before engine, AI or search work. Moved out of `CLAUDE
   capped at 100 ms, and the foe's PP is arithmetic (the root's minus what each picked move paid).
 - The search has no risk term on purpose. A CVaR penalty was tested and removed (`README.md`,
   `NN_PLAN.md` Step 1a); risk comes from the price of a death in `evaluate_terminal`: a win with deaths D is
-  `max(0.05, 0.67 - Σ_D 0.10 · WORTH / 100 - turn penalty)`, so worth 100 for all is the old `0.67 - 0.1 · dead`
-  (`WORTH_PLAN.md`). `Pok.WORTH` is mine only (foe 0), set at array build, never written by the engine. `ROOT_C` is a
+  `max(0.05, 0.90 - Σ_D 0.33 · WORTH / 100 - turn penalty)` since 2026-11-19 (`WORTH_PLAN.md` decision 5: a
+  death costs its worth after a 0.10 step; before, `0.67 - Σ_D 0.10 · WORTH / 100`, the old `0.67 - 0.1 · dead`
+  at worth 100). `Pok.WORTH` is mine only (foe 0), set at array build, never written by the engine. `ROOT_C` is a
   larger `c` for the root only. `quality`'s CVaR15 column only reports battle results.
 
 ## Search / rollout constraints

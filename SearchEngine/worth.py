@@ -16,7 +16,6 @@ from Models.constants import (
 )
 from Models.idx_const import WORTH_CAP, POK_LEN
 from Models.move import MOVE_TABLE
-from Models.pokemon import Pokemon
 from Engine.engine_helper import SKETCH_FORBIDDEN
 from Engine.speed import _speed
 from SearchEngine.helper import _truncate_subtree
@@ -52,7 +51,8 @@ def fight_list(trainer, starter, player, k=REGULARS_PER_SPLIT):
     """(trainer, weight) pairs for the rest of the run, from the trainer to the Champion, in split then
     TrainerDB order. The trainer itself, then its split's bosses and k strongest regular trainers that come
     after it, then every boss of the later splits. Rival variants for this starter and player only. A fight
-    met in several variants (the Elite Four's and Cynthia's 1-1 to 1-4) shares its weight between them. An
+    met in several variants (the Elite Four's and Cynthia's 1-1 to 1-4) shares its weight between them,
+    except the trainer's own fight: the trainer is the variant met, so it keeps the whole weight. An
     unknown starter or player raises"""
     if starter not in _ENCOUNTERS["starters"] or player not in GENDERS:
         raise ValueError(f"Not a run's starter and player: {starter}, {player}")
@@ -63,7 +63,8 @@ def fight_list(trainer, starter, player, k=REGULARS_PER_SPLIT):
         names = trainers_of(split, starter, player)
         if split == SPLITS[first]:
             # Fights already behind me are out. The trainer stays even as another run's rival variant
-            names = [t for t in names if order.index(t) > order.index(trainer)]
+            names = [t for t in names
+                     if order.index(t) > order.index(trainer) and fight_name(t) != fight_name(trainer)]
             regular = _regulars(names, k)
             names.insert(0, trainer)
             if not is_boss(trainer):
@@ -407,9 +408,9 @@ SAMPLES = 60       # sub-battles per fight
 ITERATIONS = 3000  # search iterations per sub-battle (10,000 agreed within 0.06, at three times the cost)
 CACHE_VERSION = 1  # bump when a sub-battle's value means something else (the engine or the search changed it)
 CACHE_MAX = 200_000  # cached sub-battles kept, the oldest go first
-# The effect that counts as an average Pokemon (worth 100). Gate W1 (2026-11-16) measured it on the bench
+# The effect that counts as an average Pokemon (worth 100). Gate W1 (2026-11-19) measured it on the bench
 # set's cost-sample teams: the mean raw effect of 141 members (your call)
-D_REF = 0.0228
+D_REF = 0.0290
 _KEYS = ("name", "gender", "level", "ability", "nature", "moves", "ivs", "item", "friendship", "exp")  # no move_worth
 
 

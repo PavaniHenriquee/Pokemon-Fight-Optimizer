@@ -22,7 +22,8 @@ Rows are built most expensive first (_cost), so the last ones to finish are shor
 --redo rebuilds rows already built, after a rule or budget change: each row's judge cache is filled from its
 trial log line (_cache_from), so what the new rules play the same way costs no battle and only the new part is
 played. The slowest rows go first; finished ones go to <log>.redo, so a stopped redo picks up where it was,
-and the log takes their lines when every row is done.
+and the log takes their lines when every row is done. The line's judged sets are seeds (build_row): a rule
+that sends the search another way can't leave a row below a set it already had, when the rules still allow it.
 """
 import argparse
 import json
@@ -33,7 +34,7 @@ from DataBase.loader import pkDB
 from NeuralNetwork.scenarios import TRAINERS, SPLITS, SPLIT_TOP, SPECIES_RANK, AVAILABILITY, _rank
 from SearchEngine.sets import (
     BUDGET, TABLE_PATH, split_fights, targets, candidate_parts, search, part_worths, as_set, row_key, judge,
-    judge_key, with_set, _order,
+    judge_key, with_set, _order, _sensible, _full,
 )
 from SearchEngine.packages import lucky, fill_moves
 from SearchEngine.worth import move_pool, item_pool, choose_moves, _evolve_projected
@@ -80,11 +81,14 @@ def _item_alternatives(base, best, full, screened, last, tgts, budget, cache):
             full[c] = judge(with_set(base, c), tgts, budget, cache)
 
 
-def build_row(species, ability, split, budget=BUDGET, cache=None, record=None):
+def build_row(species, ability, split, budget=BUDGET, cache=None, record=None, seeds=()):
     """A row's entries: the search's best set with its move and item worth (sets.part_worths), the best judged
     set of each of the Budget.item_alts best other items, then the other judged sets by score, up to
-    Budget.shortlist. When a set judged after the search (a worth's replacement, an item alternative) beats
-    the best by Budget.min_gain, the search goes on from it. record (a dict) gets the trial log line"""
+    Budget.shortlist. When a set judged after the search (a worth's replacement, an item alternative, a seed)
+    beats the best by Budget.min_gain, the search goes on from it. seeds: sets judged after the search when
+    the pool and item candidates still allow them (a redo's last build, so a rule change that sends the
+    search another way doesn't lose a better set it had). Only sets with as many moves as the pool allows
+    (sets._full) are the best, a seed or an entry. record (a dict) gets the trial log line"""
     cache = {} if cache is None else cache
     base = reference(species, ability, split)
     pool = [m for m in move_pool(base, species, 0, base["level"], split) if not lucky(m)]
@@ -96,20 +100,25 @@ def build_row(species, ability, split, budget=BUDGET, cache=None, record=None):
     start = as_set(base["moves"], None)
     singles, packages, item_cands = candidate_parts(base, pool, items, foes, budget)
     fill = fill_moves(pool)
+    size = min(4, len(fill))
     log = {}
     best, full, screened = search(base, start, singles, packages, item_cands, tgts, budget, cache, log=log,
                                   fill=fill)
+    for s in seeds:
+        if (s not in full and _full(s, size) and s[1] in item_cands and all(m in pool for m in s[0])
+                and _sensible(s)):
+            full[s] = judge(with_set(base, s), tgts, budget, cache)
     while True:
         move_worth, item_worth = part_worths(base, best, full, screened, tgts, budget, cache)
         _item_alternatives(base, best, full, screened, log.get("last", {}), tgts, budget, cache)
-        top = max(full, key=lambda c: (full[c], _order(c)))
+        top = max((c for c in full if _full(c, size)), key=lambda c: (full[c], _order(c)), default=best)
         if full[top] <= full[best] + budget.min_gain:
             break
         best, more, scr = search(base, top, singles, packages, item_cands, tgts, budget, cache, log=log,
                                  fill=fill)
         full.update(more)
         screened.update(scr)
-    by_score = sorted((c for c in full if c != best), key=lambda c: (-full[c], _order(c)))
+    by_score = sorted((c for c in full if c != best and _full(c, size)), key=lambda c: (-full[c], _order(c)))
     per_item = {}
     for c in by_score:
         if c[1] != best[1]:
@@ -187,14 +196,16 @@ def _cache_from(record, budget=BUDGET):
 
 
 def _redo(task):
-    """A row rebuilt with its trial log line as the judge cache. Its record's seconds add up both builds"""
+    """A row rebuilt with its trial log line as the judge cache and the line's judged sets as seeds
+    (build_row). Its record's seconds add up both builds"""
     species, ability, split, line = task
     old = json.loads(line)
     cache = _cache_from(old)
     known = len(cache)
+    seeds = [as_set(moves, item) for moves, item, _ in old["judged"]]
     t0 = time.perf_counter()
     record = {}
-    entries = build_row(species, ability, split, cache=cache, record=record)
+    entries = build_row(species, ability, split, cache=cache, record=record, seeds=seeds)
     record["redo_seconds"] = round(time.perf_counter() - t0, 1)
     record["seconds"] = round(old.get("seconds", 0.0) + record["redo_seconds"], 1)
     record["new_judgments"] = len(cache) - known
@@ -222,7 +233,7 @@ def _merge_log(path, redone):
         for row, line in redone.items():
             if row not in old:
                 f.write(line + "\n")
-    os.replace(path + ".tmp", path)
+    _replace(path + ".tmp", path)
 
 
 def _redo_rows(args, tasks_of, data):
@@ -261,10 +272,22 @@ def _load():
         return {}
 
 
+def _replace(src, dst):
+    """os.replace, tried again for a few seconds: on Windows another process reading dst (git, an editor, a
+    virus scan) makes it fail for a moment, and an hours-long build shouldn't stop for that"""
+    for wait in (0.2, 0.5, 1.0, 2.0, 5.0):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            time.sleep(wait)
+    os.replace(src, dst)
+
+
 def _save(data):
     with open(TABLE_PATH + ".tmp", "w", encoding="utf-8") as f:
         json.dump(data, f, indent=0, sort_keys=True)
-    os.replace(TABLE_PATH + ".tmp", TABLE_PATH)
+    _replace(TABLE_PATH + ".tmp", TABLE_PATH)
 
 
 def _cost(task):

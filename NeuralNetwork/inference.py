@@ -34,6 +34,7 @@ from NeuralNetwork.models import (
     encode, write_move_static,
 )
 from NeuralNetwork.weights import CLASSES, ID_KINDS, engine_rows, load
+from SearchEngine.mcts_eval import DEATH_STEP, DEATH_COST, MIN_WIN_VALUE
 
 ALIVE = POK_NAMES.index('alive')
 HALF = SLOTS // 2
@@ -261,18 +262,19 @@ def evaluate(battle_array, w, dims, feats, ids, slot_map, scratch, probs):
 def leaf_value(battle_array, w, dims, feats, ids, slot_map, scratch, probs):
     """(value, win, dead) for the search's backprop from the class probabilities: win is P(win), dead the
     expected deaths summed over the win classes (so dead / win is the deaths per win), value
-    evaluate_terminal's per class (a win 1.0, 0.67 - 0.1 per death), less its turn penalty at the
-    current turn times P(win), the least that penalty can still be"""
+    evaluate_terminal's per class at worth 100 (a win 1.0, less DEATH_STEP and DEATH_COST per death), less
+    its turn penalty at the current turn, the least that penalty can still be, floored at MIN_WIN_VALUE"""
     evaluate(battle_array, w, dims, feats, ids, slot_map, scratch, probs)
     win = 0.0
     dead = 0.0
     value = 0.0
+    turn_penalty = min(0.10, battle_array[_FIELD_TURN] * 0.0005)
     for d in range(CLASSES - 1):
         p = float(probs[1 + d])
         win += p
         dead += p * d
-        value += p * (1.0 if d == 0 else 0.67 - 0.1 * d)
-    value -= win * min(0.10, battle_array[_FIELD_TURN] * 0.0005)
+        class_value = 1.0 if d == 0 else 1.0 - DEATH_STEP - DEATH_COST * d
+        value += p * max(MIN_WIN_VALUE, class_value - turn_penalty)
     return value, win, dead
 
 

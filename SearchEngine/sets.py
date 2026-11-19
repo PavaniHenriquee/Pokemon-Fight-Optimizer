@@ -34,7 +34,7 @@ from SearchEngine.helper import _truncate_subtree
 from SearchEngine.models import GameState, Node
 from SearchEngine.my_mcts import mcts_loop
 from SearchEngine.packages import (
-    Package, packages_for, single_moves, support_for, lucky, fill_moves, CHOICE, LUCK_ITEMS,
+    Package, packages_for, single_moves, support_for, lucky, fill_moves, CHOICE, LUCK_ITEMS, HAND,
 )
 from SearchEngine.worth import (
     move_pool, item_pool, project_pokemon, _scores, _relevant, _move_row, _weight, _KEYS, _samples, _mini_key,
@@ -246,6 +246,16 @@ def _sensible(s):
     return s[1] not in CHOICE or not any(is_status(m) for m in s[0])
 
 
+# The move lists of the `only` packages (Fake Out + Last Resort): a set that is short on purpose
+ONLY_SETS = tuple(tuple(sorted(p.moves)) for p in HAND if p.only)
+
+
+def _full(s, size):
+    """s has as many moves as a set can (size: min(4, the moves it can use)), or is an `only` package's. A
+    Pokemon has no reason to fight with a free slot, and no moves at all is impossible"""
+    return len(s[0]) >= size or s[0] in ONLY_SETS
+
+
 def _no_luck(s):
     """s without the moves and item that leave a battle to luck (packages.lucky, LUCK_ITEMS)"""
     return as_set([m for m in s[0] if not lucky(m)], None if s[1] in LUCK_ITEMS else s[1])
@@ -255,21 +265,27 @@ def search(mon, start, singles, packages, items, tgts, budget, cache, stop=None,
     """Swaps from start, round by round: every candidate (or the best Budget.prescreen of a cheaper first look,
     when set) is screened on the first Budget.screen targets once, the best Budget.keep are judged on all of
     them, and the best judged set stays when it beats the current one by Budget.min_gain. fill: the moves a
-    free slot tries (packages.fill_moves). Returns (best, full, screened): {set: score} of the full judgments
-    and screens. log (a dict) gets "last": the last round's {candidate: swap}, "from": the set that round
-    started from, "rounds": [(from, {candidate: swap})] of every round, and "quick": {set: score} of the
-    prescreens"""
+    free slot tries (packages.fill_moves, every move it can use), so a set has min(4, len(fill)) moves
+    (`_full`): while the current one has a free slot, a round only tries sets with more moves and takes the
+    best of them even with no gain, and only a full set becomes the best. Returns (best, full, screened):
+    {set: score} of the full judgments and screens. log (a dict) gets "last": the last round's {candidate:
+    swap}, "from": the set that round started from, "rounds": [(from, {candidate: swap})] of every round, and
+    "quick": {set: score} of the prescreens"""
+    size = min(4, len(fill))
     screen = tgts[:budget.screen]
     full = {start: judge(with_set(mon, start), tgts, budget, cache, stop=stop)}
     screened = {}
     best = start
     for _ in range(budget.rounds):
+        grow = not _full(best, size)
         swaps = _candidates(best, singles, packages, items, fill)
+        if grow:
+            swaps = {c: sw for c, sw in swaps.items() if len(c[0]) > len(best[0])}
         if log is not None:
             log["last"], log["from"] = swaps, best
             log.setdefault("rounds", []).append((best, swaps))
         cands = [c for c in swaps if c not in full]
-        if not cands:
+        if not cands and not grow:
             break
         if 0 < budget.prescreen < len(cands):
             first = tgts[:budget.prescreen_targets]
@@ -282,7 +298,13 @@ def search(mon, start, singles, packages, items, tgts, budget, cache, stop=None,
                 screened[c] = judge(with_set(mon, c), screen, budget, cache, repeats=1, stop=stop)
         for c in sorted(cands, key=lambda c: (-screened[c], _order(c)))[:budget.keep]:
             full[c] = judge(with_set(mon, c), tgts, budget, cache, stop=stop)
-        challenger = max(full, key=lambda c: (full[c], _order(c)))
+        if grow:
+            grown = [c for c in swaps if c in full]
+            if not grown:
+                break
+            best = max(grown, key=lambda c: (full[c], _order(c)))
+            continue
+        challenger = max((c for c in full if _full(c, size)), key=lambda c: (full[c], _order(c)))
         if full[challenger] <= full[best] + budget.min_gain:
             break
         best = challenger
@@ -386,6 +408,8 @@ def choose_set(mon, split, fights, items, budget=BUDGET, cache=None, stop=None, 
     base.pop("move_worth", None)
     pool = move_pool(mon, base["name"], mon.get("level", 5), base["level"], split)
     usable = [m for m in pool if not lucky(m)]
+    fill = fill_moves(usable)
+    size = min(4, len(fill))
     tgts = targets(fights, split)
     start = _no_luck(as_set(base["moves"], mon.get("item") if mon.get("item") in items else None))
     row = rows.get(row_key(base["name"], base["ability"], split))
@@ -396,14 +420,14 @@ def choose_set(mon, split, fights, items, budget=BUDGET, cache=None, stop=None, 
         full = {c: judge(with_set(base, c), tgts, budget, cache, stop=stop)
                 for c in dict.fromkeys(shortlist + [start])}
         screened = {}
-        best = max(full, key=lambda c: (full[c], _order(c)))
+        best = max([c for c in full if _full(c, size)] or full, key=lambda c: (full[c], _order(c)))
         if _rank(split) < _rank(RELEARNER_SPLIT):
             # Before the Move Relearner the table's pool has no current moves: try those in the best set
             table_pool = set(move_pool({"moves": []}, base["name"], 0, base["level"], split))
             extra = [m for m in mon["moves"] if m and m in pool_set and m not in table_pool]
             if extra:
                 best, more, screened = search(base, best, extra, [], [], tgts, _one_round(budget), cache,
-                                              stop)
+                                              stop, fill=fill)
                 full.update(more)
         entry = next((e for e in row if as_set(e["moves"], e.get("item")) == best and "move_worth" in e), None)
         if entry:
@@ -415,10 +439,11 @@ def choose_set(mon, split, fights, items, budget=BUDGET, cache=None, stop=None, 
     else:
         singles, packages, item_cands = candidate_parts(base, usable, items, foes, budget)
         best, full, screened = search(base, start, singles, packages, item_cands, tgts, budget, cache, stop,
-                                      fill=fill_moves(usable))
+                                      fill=fill)
         move_worth, item_worth = part_worths(base, best, full, screened, tgts, budget, cache, stop)
         source = "search"
-    ranked = sorted(((s, c) for c, s in full.items()), key=lambda x: (-x[0], _order(x[1])))
+    whole = [c for c in full if _full(c, size)] or list(full)
+    ranked = sorted(((full[c], c) for c in whole), key=lambda x: (-x[0], _order(x[1])))
     return {"mon": with_set(base, best), "ranked": ranked, "move_worth": move_worth, "item_worth": item_worth,
             "pool": pool, "source": source}
 

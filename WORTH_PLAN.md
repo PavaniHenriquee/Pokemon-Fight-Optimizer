@@ -29,7 +29,7 @@ forced, and whether a risk of losing this one is worth taking.
 | 3    | Fight list and party projection                        | [x]    |
 | 4    | Worth estimator, `/worth` endpoint, Compute button     | [x]    |
 | 4b   | Sets by split: TrainerDB packages, judged by search    | [x]    |
-| 5    | Calibration, risk positions and arena (Gate W1)        | [ ]    |
+| 5    | Calibration, risk positions and arena (Gate W1)        | [x]    |
 | 6    | Data generation: worth drawn, `dead_mask` in shards    | [ ]    |
 | 7    | Network: worth as input, per-slot death outputs        | [ ]    |
 
@@ -57,8 +57,8 @@ it can't tell a risk to the ace from a risk to fodder.
      network's data has to be generated again after Step 1.
 4. **(your call) Worth keeps its real size, and an ace can cost more than two fodder deaths.** It isn't
    normalized to the party's best. A 10% chance of losing the ace can outweigh a 30% chance of losing fodder.
-5. **(your call) The step for the first death stays fixed.** Any death is a big loss, so even fodder is worth
-   keeping alive. The cost is
+5. **(replaced 2026-11-19, your call: the new cost is below)** **(your call) The step for the first death stays
+   fixed.** Any death is a big loss, so even fodder is worth keeping alive. The cost is
 
    `cost(D) = 0.33 · [D not empty] + Σ_{i in D} 0.10 · w_i / 100`
 
@@ -68,6 +68,20 @@ it can't tell a risk to the ace from a risk to fodder.
      seeded tree and comparable benchmarks.
    - The 0.05 floor keeps any win above a loss, whatever the worths.
    - The loss, the turn penalty and the unfinished-battle heuristic don't change.
+
+   **Since 2026-11-19 (your call, Step 5): a death costs its own worth, after a small fixed step.** Under the
+   cost above decision 4 couldn't hold: a worth-0 death cost the 0.33 step and the floor caps a death at 0.95,
+   so an ace cost at most 2.9 fodder, and "10% against 30%" needs more than 3. Now
+
+   `cost(D) = 0.10 · [D not empty] + Σ_{i in D} 0.33 · w_i / 100`
+
+   with the same floor, loss, turn penalty and unfinished-battle heuristic.
+   - One death at worth 100 still costs 0.43 (a win of 0.57). Two cost 0.76 (0.24, was 0.47); three or more
+     reach the 0.05 floor (was 0.37 and down). So the default search changed for wins with two deaths or more.
+   - The calibration's 90% (235) costs 0.88 and its 25% (18) 0.16: a 10% chance of losing that ace (0.088)
+     outweighs a 30% chance of losing that fodder (0.048).
+   - Still a fixed step plus a plain sum, so Step 7's per-Pokemon head works the same.
+   - A win where a 235 ace dies (about 0.12) scores below what a depth-capped unfinished battle can (up to 0.35).
 6. **`dead` stays a count** for `_backprop`, `dead_avg`, the UI and the benchmarks. Only `value` sees worth.
 
 The rest are proposals until you OK them.
@@ -109,7 +123,7 @@ The rest are proposals until you OK them.
     It isn't saved to `box.json`, because it depends on the party and on how far the run has got.
 12. **The network's outcome changes.** Loss / win with 0-5 deaths says how many died, not who, so it can't
     price a death by worth. The cost is a plain sum over the dead Pokemon, so the expected value needs only:
-    the chance of a win, the chance of a win with at least one death (the fixed 0.33), and for each of my
+    the chance of a win, the chance of a win with at least one death (the fixed 0.10), and for each of my
     Pokemon the chance of a win with that one dead. Proposed head (Step 7): 3 classes (loss, clean win, win
     with deaths) plus one "wins and this one is dead" output per Pokemon. Predicting every combination of who
     died (64 classes) isn't needed. The only inexact spot is the 0.05 floor. Until Step 7 lands, the network
@@ -125,7 +139,7 @@ The rest are proposals until you OK them.
 `Pok.WORTH` sits after `BASE_IV_SPEED`; `to_battle_array` writes `DEFAULT_WORTH` (100, `idx_const.py`) into each
 of my Pokemon, the foe's stay 0. `evaluate_terminal` uses `dead_worth` and `MIN_WIN_VALUE` (0.05), written as
 `0.67 - 0.1 · Σw / 100` so worth 100 is bit-identical to the old values (tested); golden moved only in hashes.
-Step 2's override writes the slot after the array is built. Every old shard and weights file is refused.
+Since 2026-11-19 (decision 5) it is `0.90 - 0.33 · Σw / 100`. Step 2's override writes the slot after the array is built. Every old shard and weights file is refused.
 
 ### Step 2: manual worth in Setup and the API (done 2026-11-16)
 
@@ -137,7 +151,8 @@ so worth carries over. Step 4's Compute fills `worth` on the party members.
 ### Step 3: fight list and party projection (done 2026-11-16)
 
 `SearchEngine/worth.py`: `fight_list` (78 fights from Roark for a Chimchar / Male run; a fight met in variants,
-like the Elite Four's and Cynthia's 1-1 to 1-4, shares its weight between them) and `project`. A branching line is
+like the Elite Four's and Cynthia's 1-1 to 1-4, shares its weight between them; since 2026-11-19 the trainer's own
+fight keeps only the trainer, the variant met, at the whole weight) and `project`. A branching line is
 one with more than one evolution its gender could take, so a female Kirlia still becomes Gardevoir. Exp moves to
 the new level's start. RP's Onix evolves with a Metal Coat, so it waits for the split that reaches one.
 
@@ -177,7 +192,7 @@ Garchomp and Mamoswine for Volkner: Garchomp's worth went from 37 to 209 just by
   the strongest pair, +0.20 to +0.23, in both parties without a Garchomp. With Garchomp, worth 308 with
   Earthquake against Volkner, Gyarados's best partner became Staraptor.
 
-### Step 4b: sets by split (code done 2026-11-17, table built 2026-11-18)
+### Step 4b: sets by split (code done 2026-11-17, table built 2026-11-18, redone 2026-11-19)
 
 `SearchEngine/packages.py` (mining with lift ≥ 3 on ≥ 3 distinct sets and ≥ 2 species, a (move, move) pair needs a
 status move, triangles merge; the hand list; `SUPPORT`), `SearchEngine/sets.py` (judge, search, party level),
@@ -194,9 +209,12 @@ status move, triangles merge; the hand list; `SUPPORT`), `SearchEngine/sets.py` 
   the best 6 on all, and takes the best when it beats the set by 0.01; 8 rounds at most (4 until 2026-11-18, your
   call). Singles: the estimate's best two damaging moves per type (12), frequent TrainerDB status moves (≥ 8 sets),
   boosts, recovery, hazards, the ability's own (Technician, Skill Link, Serene Grace, Simple, Guts). A set with a
-  free slot also tries every move of the pool in it (`packages.fill_moves`, your call 2026-11-18). When a set judged
-  after the search (a move worth's replacement, an item alternative) beats its best by 0.01, the search goes on
-  from it (`set_table.build_row`).
+  free slot also tries every move of the pool in it (`packages.fill_moves`, your call 2026-11-18). (your call,
+  2026-11-19) A set has as many moves as it can, up to 4 (`sets._full`): no moves is impossible and a free slot
+  has no point, so a start set with one fills it first, taking each round's best even with no gain, and a shorter
+  set (a move worth's fallback) is never a row's best, one of its sets or the app's pick. The Fake Out + Last
+  Resort package is the one short set. When a set judged after the search (a move worth's replacement, an item
+  alternative) beats its best by 0.01, the search goes on from it (`set_table.build_row`).
 - (your call, 2026-11-17) Never proposed: what leaves a battle to luck, since a run is one battle and not the
   average (`packages.LUCK_MOVES`, `LUCK_ITEMS`, `lucky`): evasion (Double Team, Minimize, Bright Powder, Lax
   Incense), the foe's accuracy (Sand Attack, Smokescreen, Flash, Kinesis), one-hit KOs, and (your call,
@@ -262,23 +280,30 @@ status move, triangles merge; the hand list; `SUPPORT`), `SearchEngine/sets.py` 
 - (your call, 2026-11-18) Redo: `python -m SearchEngine.set_table --redo` rebuilds every row with the rules
   above, its judge cache filled from its trial log line, so only what changed is played (the judge is
   deterministic: re-judged sets gave the logged scores).
+- Redo, 2026-11-18/19 (8 rounds, the free slot, the continuation, Quick Claw and Focus Band out): about 4 hours
+  on 8 workers (29 CPU-hours, 0.19x the first build); 1734 rows played something new (150k judgments). Seeds
+  (`build_row(seeds=)`): a redo judges the row's last-build sets again after the search, the ones the rules
+  still allow (from the cache, so free), and goes on from one that beats the best by 0.01. They came after the
+  first 342 rows, where Lanturn (Champion) and Lucario (Fantina) had lost their first-build best: a Quick Claw
+  candidate had held a prescreen slot, so the search took another path to a lower peak. Those 342 got a second
+  pass with both builds' lines (0.7 CPU-hours: Lanturn and Lucario back, Sudowoodo at Maylene 0.52 to 0.59).
+  Against the first build: 264 rows up (mean +0.10, median +0.07; 91 had used all 4 old rounds), 2808 the
+  same, 63 down (mean -0.07), 62 of them from a Quick Claw (92 rows) or Focus Band (17) best; the other, Eevee
+  at Wake, by 0.004, under min_gain. No row is below a first-build set the rules still allow by over 0.01.
+  Median best per split moved -0.005 (Maylene) to +0.019 (Champion). Ditto has Transform in 8 of its 9 rows
+  (Wake: `KNOWN_GAPS.md`). The redo stopped once at row 342 on a PermissionError replacing `SetTable.json`
+  (another process reading it); `set_table._replace` now tries again for a few seconds. Log:
+  `benchmarks/results/set_redo.log`.
 - Sample sets (before chains): Garchomp at Volkner Earthquake / Outrage / Aerial Ace / Stealth Rock @ Choice Band; Byron's
   Gyarados Aqua Tail / Earthquake / Iron Head / Thrash @ Choice Band; Fantina's Luxray Thunderbolt / Crunch /
   Facade / Double Team @ Chesto Berry. Fillers and weak items come out of noise (`KNOWN_GAPS.md`).
 
-### Step 5: Gate W1
+### Step 5: Gate W1 (done 2026-11-19)
 
-- **Calibration.** Compute `d_i` for the bench set's teams (`NN_PLAN.md` Step 2) and set `D_REF` to their mean,
-  so an average Pokemon is worth 100. Report the spread: how often the 400 cap is hit, how many land near 0.
-- **Sacrifice positions.** A sacrifice is forced and the right one is known (an ace plus fodder). With computed
-  worth the search should give up the fodder in most played-out battles.
-- **Risk positions.** Two lines with the same win chance: one risks the ace a little, the other risks fodder
-  more. The search should take the fodder line. And one where a clean line exists: it must still take it, for
-  fodder too.
-- **Arena.** Win rate, deaths per win and worth lost per win, computed worth against worth 100. The win rate
-  must not be significantly lower.
-
-Results go to `benchmarks/results/`. Wait for your call.
+`benchmarks/worth_gate.py` (`python -m benchmarks.run worthgate --long`): calibration, the sacrifice, risk and
+clean-line positions (`benchmarks/worth_positions.py`) and the arena. Passed 2026-11-19 (your call), D_REF 0.0290.
+Step 6 draws from its spread: the 141 raw effects are in `benchmarks/results/arena/2026-11-19_1455.json`
+(gitignored, home PC only), the quantiles in the run below.
 
 **Run 2026-11-16** (`python -m benchmarks.run worthgate --long`, 76 minutes, `benchmarks/results/2026-11-16_2148.md`).
 D_REF set to 0.0228 (your call).
@@ -294,6 +319,27 @@ D_REF set to 0.0228 (your call).
   as losses (values 0 to 0.037). When everything is lost no member changes the result, so every effect is near
   0. Not a worth bug: the bench set's late teams are too weak for RP. Leaving the Champion teams out would give
   D_REF = 0.0255 (worths about 11% lower).
+
+**Run 2026-11-19** (`python -m benchmarks.run worthgate --long`, 216 minutes, `benchmarks/results/2026-11-19_1455.md`),
+with Step 4b's full-set table and decision 5's new cost. D_REF set to 0.0290, the Champion teams included (your
+call). Gate W1 passed (your call).
+- Calibration: the same 36 teams and 141 members. Measured D_REF = 0.0290 (`worth.py` has 0.0228). At it: 2 at
+  the cap (Wake, Candice), 26 under 10 (15 of them Champion), quantiles 10/25/50/75/90% = 3 / 20 / 70 / 146 /
+  243. Splits average 85-159, the Champion's 2 (max 10), for the same reason as on 2026-11-16. Without the
+  Champion teams D_REF = 0.0327. Two things changed since 0.0228, the new cost (two deaths at worth 100: 0.24,
+  was 0.47) and the sets; the run doesn't tell them apart.
+- Positions (`benchmarks/worth_positions.py`), 50 seeds per position and arm, 0.5 s per decision, ace 243 and
+  fodder 20: right in 50 of 50 everywhere. Sacrifice: at worth 100 it stays in and loses the ace every time,
+  with the worths it loses the fodder every time (the ace attacks once first, then switches out). Risk: worth
+  100 keeps the ace in front (dies 10%, the rolls give 12.5%), the worths switch the fodder in (dies 30%, rolls
+  31.25%). Clean: Protect in both arms, no HP lost.
+- Arena: 40 contested Roark scenarios x 4 seeds, 0.5 s per decision, at D_REF 0.0290. Win 0.925 (worth 100) vs
+  0.944 (computed), paired +0.019 ± 0.041: not lower. Deaths per win 0.63 vs 0.70, worth lost per win 82 vs 43;
+  paired worth lost when both won -40.1 ± 21.1, significant: more deaths, but of cheaper Pokemon.
+- By the gate's criteria every part passes: the fodder given up in the sacrifice, the fodder line and the clean
+  line taken, a win rate not significantly lower.
+- The worth 100 arm won 0.925, below 2026-11-16's 0.963 (outside today's CI, 0.873-0.957). Not looked into; the
+  new cost is one candidate, since a win with two deaths at worth 100 is now worth much less.
 
 ### Step 6: data generation (before Stage B's data)
 
@@ -317,7 +363,7 @@ rewrite that decision in `NN_PLAN.md`.
   the network, so it can't be an output per slot position.
 - **Known cases are fixed, not predicted:** a Pokemon already dead gets the win chance itself, an empty slot
   gets 0. This replaces `inference.mask_classes`' masking of impossible death counts.
-- **Value:** `P(win) - 0.33 · P(win with deaths) - Σ 0.10 · w_i / 100 · P(win and i dead)`, computed at run
+- **Value:** `P(win) - 0.10 · P(win with deaths) - Σ 0.33 · w_i / 100 · P(win and i dead)`, computed at run
   time from the outputs, so changing the numbers still needs no retraining. `dead` for `_backprop` and the
   app's average deaths is the sum of the per-Pokemon outputs.
 - **Labels:** both come from Step 6's `dead_mask` and `outcome`. `trainset.CLASS_VALUES`, `soft_target`,

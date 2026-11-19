@@ -17,7 +17,7 @@ from SearchEngine.models import (
 from SearchEngine import models as search_models
 from SearchEngine.mcts_eval import (
     evaluate_terminal, rollout_arr, rollout_pref, field_move_fails, status_move_blocked,
-    sleep_move_fails, MIN_WIN_VALUE,
+    sleep_move_fails, MIN_WIN_VALUE, DEATH_STEP, DEATH_COST,
 )
 from SearchEngine.my_mcts import (
     _select_expand, _backprop, _evaluate_leaf, _rollout, mcts_loop, recursive_backup, print_best_path, wilson_lower_bound,
@@ -692,15 +692,18 @@ def test_worth_defaults(make_pokemon, make_battle):
 
 
 @pytest.mark.parametrize("turn", (0, 7, 60, 500))
-def test_default_worth_keeps_old_values(make_pokemon, make_battle, turn):
-    """At worth 100 everywhere the value is bit for bit the old 0.67 - 0.1 * dead formula"""
+def test_default_worth_values(make_pokemon, make_battle, turn):
+    """At worth 100 everywhere (WORTH_PLAN.md decision 5 since 2026-11-19): one death 0.57 as before, two 0.24,
+    three or more the floor, less the turn penalty"""
     arr = _won_six(make_pokemon, make_battle, turn)
     penalty = min(0.10, turn * 0.0005)
     for dead in range(6):
         for i in range(dead):
             pok_slice(arr, i + 1)[Pok.CURRENT_HP] = 0
-        old = (0.67 - (0.1 * dead) if dead else 1.0) - penalty
-        assert evaluate_terminal(arr) == (old, 1, dead)
+        win = 1.0 - DEATH_STEP - DEATH_COST * dead if dead else 1.0
+        value, won, counted = evaluate_terminal(arr)
+        assert np.isclose(value, max(MIN_WIN_VALUE, win - penalty)) and (won, counted) == (1, dead)
+    assert np.isclose(1.0 - DEATH_STEP - DEATH_COST, 0.57)
 
 
 def test_ace_death_costs_more_than_two_fodder(make_pokemon, make_battle):
@@ -716,12 +719,24 @@ def test_ace_death_costs_more_than_two_fodder(make_pokemon, make_battle):
 
 
 def test_any_death_costs_the_fixed_step(make_pokemon, make_battle):
-    """A death at worth 0 still scores 0.33 below a clean win"""
+    """A death at worth 0 still scores the fixed step (0.10) below a clean win"""
     arr = _won_six(make_pokemon, make_battle)
     clean = evaluate_terminal(arr)[0]
     pok_slice(arr, 1)[Pok.WORTH] = 0
     pok_slice(arr, 1)[Pok.CURRENT_HP] = 0
-    assert evaluate_terminal(arr)[0] <= clean - 0.33 + 1e-12
+    assert np.isclose(evaluate_terminal(arr)[0], clean - DEATH_STEP)
+
+
+def test_a_small_ace_risk_outweighs_a_bigger_fodder_risk(make_pokemon, make_battle):
+    """WORTH_PLAN.md decision 4: a 10% chance of losing an ace at 235 (the calibration's 90%) costs more than a
+    30% chance of losing fodder at 18 (its 25%)"""
+    def lost(worth):
+        arr = _won_six(make_pokemon, make_battle)
+        clean = evaluate_terminal(arr)[0]
+        pok_slice(arr, 1)[Pok.WORTH] = worth
+        pok_slice(arr, 1)[Pok.CURRENT_HP] = 0
+        return clean - evaluate_terminal(arr)[0]
+    assert 0.1 * lost(235) > 0.3 * lost(18)
 
 
 def test_win_stays_above_loss_at_the_cap(make_pokemon, make_battle):

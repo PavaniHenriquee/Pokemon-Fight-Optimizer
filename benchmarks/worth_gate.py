@@ -1,16 +1,20 @@
 """WORTH_PLAN.md Step 5's Gate W1: calibrate D_REF, then play computed worth against worth 100 in the arena.
 
-Two parts, one section:
+Three parts, one section:
 - Calibration. Worth for the bench set's cost-sample teams (every split, two members or more), on raw effects:
   a member's weighted effect summed over the run's fights, before D_REF. D_REF is their mean, so an average
   member is worth 100. Reports the spread at that D_REF: how many hit the cap, how many land near 0.
+- Positions (benchmarks/worth_positions.py): a forced sacrifice, a risk to the ace against a bigger risk to
+  fodder, and a clean line, each played at worth 100 and with the spread's 90% and 25% as the ace and the
+  fodder.
 - Arena. The contested Roark scenarios (three members or more), each played with every worth at 100 and with
   the worth computed at the measured D_REF, same seeds. Win rate, deaths per win and worth lost per win (the
   computed worths of the slots that died, for both arms), paired.
 
 Worth runs one team per worker process, each search single-threaded, like the arena's battles. The default
-run takes a few minutes and only checks things work (short searches, few teams). --long is the gate: about two
-hours on 8 pinned workers. Keep the machine quiet, the arena's budgets are wall clock.
+run only checks things work (short searches, few teams), but since Step 4b's sets it takes about an hour
+(2026-11-19: 67 minutes, one calibration team 50 of them). --long is the gate: several hours on 8 pinned
+workers. Keep the machine quiet, the arena's budgets are wall clock.
 """
 import json
 import time
@@ -19,13 +23,15 @@ from NeuralNetwork.scenarios import load_bench_set, load_contested_set
 from SearchEngine.worth import D_REF, SAMPLES, ITERATIONS, worth
 from Models.idx_const import WORTH_CAP
 from benchmarks.baseline import _progress, _save_raw
+from benchmarks import worth_positions
 
 _SEED = 6_000_000
-# (calibration teams per split, worth samples, worth iterations, arena scenarios, seeds each, seconds per decision)
+# (calibration teams per split, worth samples, worth iterations, arena scenarios, seeds each, seconds per
+# decision, seeds per position and arm)
 _PLANS = {
-    "smoke": (1, 4, 50, 2, 1, 0.05),
-    "default": (1, 12, 500, 6, 1, 0.2),
-    "long": (4, SAMPLES, ITERATIONS, 40, 4, 0.5),
+    "smoke": (1, 4, 50, 2, 1, 0.05, 1),
+    "default": (1, 12, 500, 6, 1, 0.2, 4),
+    "long": (4, SAMPLES, ITERATIONS, 40, 4, 0.5, 50),
 }
 NEAR_ZERO = 10  # a worth this low counts as "near 0" in the spread
 
@@ -69,9 +75,9 @@ def run(report, budget):
     """Gate W1: calibration, then the arena"""
     report.heading("Gate W1: Pokemon worth (WORTH_PLAN.md Step 5)")
     plan = _plan(budget)
-    per_split, samples, iterations, n_arena, seeds, seconds = _PLANS[plan]
+    per_split, samples, iterations, n_arena, seeds, seconds, position_seeds = _PLANS[plan]
     if plan == "long":
-        print("Gate W1: about two hours on every core. Keep the machine quiet.", flush=True)
+        print("Gate W1: several hours on every core. Keep the machine quiet.", flush=True)
     workers = min(8, len(core_cpus()))
 
     # ── calibration ──
@@ -103,12 +109,26 @@ def run(report, budget):
     report.table(("Split", "members", "mean worth", "max"),
                  [(s, str(len(ws)), f"{sum(ws) / len(ws):.0f}", str(max(ws))) for s, ws in by_split.items()])
 
+    # ── positions ──
+    ace, fodder = quantile(0.9), quantile(0.25)
+    agent = Agent(f"{seconds:g} s", seconds)
+    played = worth_positions.play_all(ace, fodder, agent, position_seeds, workers, warm,
+                                      _progress("positions"))
+    report.text(f"Positions (benchmarks/worth_positions.py): {position_seeds} seed(s) per position and arm, "
+                f"{seconds:g} s per decision. \"worths\": the ace at the spread's 90% ({ace}), the fodder at "
+                f"its 25% ({fodder}). Right: the sacrifice loses the fodder with the worths; the risk hits "
+                "the fodder with the worths and the ace at worth 100; the clean line loses no HP in either "
+                "arm.")
+    report.table(("Position", "arm", "battles", "win", "ace dead", "fodder dead", "ace hit", "fodder hit",
+                  "right"), worth_positions.summary(played))
+    report.metric("worth/position_ace", ace)
+    report.metric("worth/position_fodder", fodder)
+
     # ── arena ──
     contested = _teams(load_contested_set()["roark"], n_arena, 3)
     tasks = [(sid, scn, samples, iterations) for sid, scn in contested.items()]
     arena_worth = _map(_worth_task, tasks, workers, warm, _progress("worth, arena teams"))
     worths = {sid: _scale(arena_worth[sid]["raw"], d_ref) for sid in contested}
-    agent = Agent(f"{seconds:g} s", seconds)
     battle_tasks = []
     for k in range(seeds):
         for i, (sid, scn) in enumerate(contested.items()):
@@ -153,6 +173,8 @@ def run(report, budget):
     _save_raw(report, {"gate": "worth", "d_ref": d_ref,
                        "calibration": {k: dict(v, split=teams[k]["split"]) for k, v in calib.items()},
                        "arena_worth": {k: {"raw": v["raw"], "worth": worths[k]} for k, v in arena_worth.items()},
+                       "positions": [{"position": k[0], "arm": k[1], "seed_index": k[2], **v}
+                                     for k, v in played.items()],
                        "battles": [{"scenario": k[0], "arm": k[1], "seed_index": k[2], **v}
                                    for k, v in results.items()]})
     print(json.dumps({"d_ref": d_ref}), flush=True)

@@ -11,11 +11,14 @@ from NeuralNetwork.datagen import DATA_DIR, read_shard
 from NeuralNetwork.inference import mask_classes
 from NeuralNetwork.models import FEATS_LEN, IDS_LEN, SLOTS, encode
 from NeuralNetwork.weights import CLASSES
+from SearchEngine.mcts_eval import DEATH_STEP, DEATH_COST, MIN_WIN_VALUE
 
 VAL_SHARE = 10  # one scenario in ten is held out
 _HASH = np.uint64(0x9E3779B97F4A7C15)
-# evaluate_terminal's value per class, without its turn penalty: loss 0, a win 1.0, or 0.67 - 0.1 per death
-CLASS_VALUES = np.array([0.0, 1.0] + [0.67 - 0.1 * d for d in range(1, CLASSES - 1)])
+# evaluate_terminal's value per class at worth 100, without its turn penalty: loss 0, a win 1.0, or less
+# DEATH_STEP and DEATH_COST per death, floored at MIN_WIN_VALUE
+CLASS_VALUES = np.array([0.0, 1.0] + [max(MIN_WIN_VALUE, 1.0 - DEATH_STEP - DEATH_COST * d)
+                                      for d in range(1, CLASSES - 1)])
 ROW_KEYS = ("states", "counts", "outcome", "seed", "decision", "split")
 
 

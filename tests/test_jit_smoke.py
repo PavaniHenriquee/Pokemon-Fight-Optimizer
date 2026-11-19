@@ -21,6 +21,7 @@ from NeuralNetwork import inference as nn_inference, weights as nn_weights
 from NeuralNetwork.scenarios import scenario, scenario_battle, SPLITS
 from Utils.jit_cache import cache_dir
 from Models.constants import _FIELD_TURN
+from SearchEngine.mcts_eval import DEATH_STEP, DEATH_COST, MIN_WIN_VALUE
 
 pytestmark = pytest.mark.jit
 
@@ -201,16 +202,18 @@ def test_compiled_inference_matches_reference(jit_results):
 
 
 def test_compiled_leaf_value_follows_the_probabilities(jit_results):
-    """The compiled leaf value is the class values of the compiled probabilities, less the turn penalty"""
+    """The compiled leaf value is each win class's value less the turn penalty, floored like evaluate_terminal's,
+    weighted by the compiled probabilities"""
     assert jit_results["network_search"] == "ok", jit_results["network_search"]
-    values = np.array([0.0, 1.0] + [0.67 - 0.1 * d for d in range(1, 6)])
     for key in SCENARIOS:
         probs = np.array(jit_results["probs"][key])
         value, win, dead = jit_results["leaf"][key]
         turn_penalty = min(0.10, build_scenario(key)[_FIELD_TURN] * 0.0005)
+        classes = [1.0] + [1.0 - DEATH_STEP - DEATH_COST * d for d in range(1, 6)]
+        expected = sum(probs[1 + d] * max(MIN_WIN_VALUE, classes[d] - turn_penalty) for d in range(6))
         assert np.isclose(win, 1 - probs[0], atol=1e-5)
         assert np.isclose(dead, sum(probs[1 + d] * d for d in range(6)), atol=1e-5)
-        assert np.isclose(value, probs @ values - win * turn_penalty, atol=1e-5)
+        assert np.isclose(value, expected, atol=1e-5)
 
 
 def test_compiled_worth_orders_the_party(jit_results):

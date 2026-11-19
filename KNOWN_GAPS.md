@@ -191,13 +191,19 @@
   first (it hit the move before) the 4 PP land on the wrong move until edited. A Spite Metronome calls isn't seen.
 - Search: a death is priced by `Pok.WORTH`. The network path prices every death at 100 until
   `WORTH_PLAN.md` Step 7.
-- Worth (`SearchEngine/worth.py`): `D_REF` is a placeholder (0.05) until `WORTH_PLAN.md` Step 5 measures it.
+- Search: since decision 5's new cost (2026-11-19), a win where a high-worth Pokemon dies can score below an
+  unfinished battle at the depth cap: about 0.10 for a 243 ace (the 0.05 floor from about 258 on), against up
+  to 0.35 for `evaluate_terminal`'s HP heuristic. The search could then prefer a line that doesn't finish over
+  a win that loses the ace. Not measured.
+- Worth: Gate W1's worth 100 arm won 0.925 on 2026-11-19, against 0.963 on 2026-11-16 (outside the new run's
+  CI). Not looked into (`WORTH_PLAN.md` Step 5).
 - Worth: the first computation for a party takes about 14 minutes (820 s for 6 members from Roark). Later ones
   reuse the cache (seconds). The projection only uses level-up moves, so a projected member that would learn a
   TM or hold an item is undervalued.
 - Worth: the noise floor. A member's effect in a fight is a difference of two means over about 30 sub-battles
   each, and `max(0, effect)` keeps the positive half, so a member that doesn't matter still gets a small
-  positive worth over 48 fights. Step 5 should measure how much.
+  positive worth over 48 fights. Gate W1 didn't measure it on its own (26 of its 141 members landed under 10,
+  2026-11-19).
 - Worth's coverage move choice (`choose_moves`) scores damage only. Since Step 4b it is only the set search's
   start set, and the projection without foes; the set search judges by MCTS-played battles.
 - Worth: pair effects rest on about 12 sub-battles per group of a fight, so a single fight's pair is noisy;
@@ -205,10 +211,20 @@
 - Worth: the Setup tooltip with later movesets and partners wasn't looked at in the running app (a cold run takes
   about 14 minutes); the type check passes.
 - Worth: a party that loses every sub-battle of a fight gets about 0 from it for every member (Gate W1's
-  Champion split averaged 5). The bench set's Champion and most Volkner teams can't win their full battle
-  either, so they also pull D_REF down (0.0228 with them, 0.0255 without). A real party that can't beat a
-  later boss yet, because it's underleveled now, gets nothing from that boss's fight.
-- Worth: Gate W1 didn't build its sacrifice and risk positions (WORTH_PLAN.md Step 5).
+  Champion split averaged 2 on 2026-11-19). The bench set's Champion and most Volkner teams can't win their full
+  battle either, so they also pull D_REF down (0.0290 with them, kept, your call; 0.0327 without). A real party
+  that can't beat a later boss yet, because it's underleveled now, gets nothing from that boss's fight.
+- Worth: a sub-battle's value (one 3000-iteration search's root value) is well below what the search gets by
+  playing it out. Cynthia 1-3's 60 sub-battles (2026-11-19): a strong level-78 team 0.43, played out at 1 s per
+  decision 0.83 (60 of 60 won); bench team cost-Champion-002 0.005, played out 0.06 (6 of 60 won). The root
+  value is about what a greedy player gets (0.43). Near 0 it flattens every member's effect. Not measured on
+  early splits, so whether D_REF's one scale fits every split is open.
+- Worth / Gate W1: the bench set's cost sample is drawn for the network's data, not like a player's team. 15% of
+  slots are unevolved species from all of PkDB, an evolution is skipped 10% of the time, a held item ignores its
+  holder (Power Weight, which only halves Speed without EVs; Metal Powder and Quick Powder off Ditto; Adamant Orb
+  off Dialga; Choice Specs on four status moves), a team's level follows the drawn trainer rather than its
+  split's bosses, and a two-member team plays 1v3 sub-battles. The Champion split's 4 teams (worth 2 on average)
+  are all of that; a strong team from the same first Victory Road trainer gets 25 to 400 at levels 64-78.
 - Worth: Gate W1's progress lines don't show while it runs when the output is piped through `grep` (it
   buffers); use `grep --line-buffered`.
 - Worth's estimate item choice (`choose_items`) is no longer called by `worth()` since Step 4b; it stays for
@@ -217,9 +233,12 @@
   sets for every later split, 2-60 s each on the 7800X3D (two members measured, 2026-11-18), about 4 minutes a
   member from an early split on top of the sub-battles. A member with no row (one that evolves past what its
   split's cap allows, say over-leveled) still runs the full set search, about 1-10 minutes each. A fresh table
-  build took 154 CPU-hours (19 hours on 8 workers); `--redo` replays it from the trial log instead.
+  build took 154 CPU-hours (19 hours on 8 workers); `--redo` replays it from the trial log instead (the
+  2026-11-18/19 redo: 29 CPU-hours, about 4 hours on 8 workers).
 - Worth sets: `--redo` replays scores the trial log keeps to 4 decimals, so a near tie can take another path than
-  a fresh build would.
+  a fresh build would. A redo seeds each row with its line's judged sets (`build_row(seeds=)`), so another path
+  can't leave a row below a set it had; a fresh build has no seeds, and the greedy search can end on a lower
+  peak after a rule change (Lanturn and Lucario did in the redo before seeds).
 - Worth sets: the luck list (`packages.LUCK_MOVES`) leaves Swagger, Flatter, Confuse Ray, Attract and
   low-accuracy sleep (Hypnosis, Sing, Grass Whistle) in, and a row's ability can still be Sand Veil or Snow
   Cloak. Damaging moves that may lower accuracy (Mud-Slap, Muddy Water) stay too. (your call, 2026-11-18: they
@@ -254,6 +273,17 @@
   the row's best gets its worths judged with the member.
 - Worth sets: Transform is on no list the search tries, so the first build gave Ditto's 9 rows no moves. The
   free-slot rule (2026-11-18) tries it; the app judges a real Ditto's own Transform next to the row anyway.
+  Since the redo 8 rows have Transform. Wake's still had none: there Transform judges 0.019-0.043 against
+  Struggle with Metal Powder's 0.056, since Wake's three heavy chains knock Ditto out right after it transforms.
+  Since the full-set rule (2026-11-19) all 9 rows are Transform, Wake's with Wide Lens at 0.058.
+- Worth sets: the judge's MCTS misuses a fourth move in some rows. Before the full-set rule (2026-11-19) 14
+  rows whose first-build best had 4 moves had 3, because the set without its weakest move judged over 0.01
+  higher and no fill won it back: Rotom at Wake (Choice Scarf) by 0.10, Ariados at Wake by 0.085, Swellow at
+  Byron (Choice Band) by 0.067, likely a Choice lock into a weak move. Now every set is full (only Ditto's
+  Transform and Fake Out + Last Resort are shorter): the 158 rows with a short set were rebuilt, 93 the same,
+  15 up, 50 down, mostly Burmy, Wurmple and Combee (under 0.12) with a do-nothing fourth move (Splash, String
+  Shot, Snore, Sweet Scent). Biggest drops: Wobbuffet at Wake 0.755 to 0.621, Swellow at Byron 0.683 to 0.616.
+  The scores still carry the judge's misplay of that move.
 - Worth sets: Step 4b's files (`sets.py`, `set_table.py`, `packages.py`, `tests/test_sets.py`) have lines over
   pylint's 110 characters, most from before 2026-11-18.
 - Worth: a party's later-split sub-battles changed with items, so the first Compute after this takes a cold run.

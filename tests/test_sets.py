@@ -1,5 +1,6 @@
 """Sets by split (WORTH_PLAN.md Step 4b): packages, the judge, the set search, the table, the party level"""
 import json
+from dataclasses import replace
 import pytest
 import SearchEngine.sets as S
 import SearchEngine.set_table as T
@@ -10,10 +11,12 @@ from SearchEngine.packages import (
 from SearchEngine.sets import (
     Budget, apply, as_set, judge, search, part_worths, targets, split_fights, choose_set, share_items,
     add_support, check_items, project_sets, row_key, GAUNTLET_SPLITS, CHAIN, _for_species, _candidates,
-    candidate_parts,
+    candidate_parts, _full,
 )
-from SearchEngine.set_table import rows_of, reference, build_row, _sample, _cost, _cache_from, _merge_log
-from SearchEngine.worth import is_status, worth, item_pool
+from SearchEngine.set_table import (
+    rows_of, reference, build_row, _sample, _cost, _cache_from, _merge_log, _replace,
+)
+from SearchEngine.worth import is_status, worth, item_pool, move_pool
 from DataBase.loader import moveDB, itemDB, abDB, pkDB
 from NeuralNetwork.scenarios import TRAINERS, SPLITS, is_boss
 
@@ -424,16 +427,57 @@ def three_moves_battle(mon, _target, _iterations, _seed):
     return 1.0 if len(mon["moves"]) == 3 else 0.1 * len(mon["moves"])
 
 
-def test_build_row_goes_on_from_a_better_set_judged_after_the_search(monkeypatch):
-    """With nothing to swap, the move worths judge the set without each move; a three-move set beats it, so the
-    search goes on from there, and the row's best is the best judged set"""
+def test_a_shorter_set_judged_for_a_worth_never_becomes_the_best(monkeypatch):
+    """The move worths judge the set without each move; a three-move set scores higher but has a free slot, so
+    the row's best keeps four moves and no entry is shorter, though the log keeps the three-move judgments"""
     monkeypatch.setattr(S, "_battle", three_moves_battle)
     monkeypatch.setattr(T, "candidate_parts", lambda *_args: ([], [], [None]))
     record = {}
     entries = build_row("Garchomp", "Sand Veil", "Gardenia", TINY, record=record)
-    assert len(entries[0]["moves"]) == 3 and entries[0]["score"] == max(j[2] for j in record["judged"])
+    assert all(len(e["moves"]) == 4 for e in entries)
     assert set(entries[0]["move_worth"]) == set(entries[0]["moves"])
-    assert len(record["rounds"][0]["from"][0]) == 4 and record["rounds"][-1]["from"][0] == entries[0]["moves"]
+    assert any(len(j[0]) == 3 and j[2] > entries[0]["score"] for j in record["judged"])
+
+
+def fewer_moves_battle(mon, _target, _iterations, _seed):
+    """A judge score every added move lowers, so no swap that adds one ever gains"""
+    return 1.0 - 0.2 * len(mon["moves"])
+
+
+def test_a_short_start_set_fills_every_slot(monkeypatch):
+    """A start set with free slots takes a move into each, the best of each round, though every one costs
+    score"""
+    monkeypatch.setattr(S, "_battle", fewer_moves_battle)
+    monkeypatch.setattr(T, "choose_moves", lambda mon, pool, foes: (pool[:1], None))
+    entries = build_row("Garchomp", "Sand Veil", "Gardenia", replace(TINY, rounds=4))
+    assert len(entries[0]["moves"]) == 4 and all(len(e["moves"]) == 4 for e in entries)
+
+
+def test_ditto_always_knows_transform(monkeypatch):
+    """No moves at all is impossible: Ditto's only move is in its set even when the judge likes Struggle
+    more"""
+    monkeypatch.setattr(S, "_battle", fewer_moves_battle)
+    entries = build_row("Ditto", "Limber", "Wake", TINY)
+    assert entries and all(e["moves"] == ["Transform"] for e in entries)
+
+
+def test_fake_out_last_resort_is_short_on_purpose():
+    """Last Resort needs every other move used, so its package's two-move set counts as full"""
+    assert _full((("Fake Out", "Last Resort"), None), 4)
+    assert not _full((("Fake Out", "Tackle"), None), 4) and _full((("Transform",), None), 1)
+
+
+def test_choose_set_takes_a_full_set_over_a_shorter_one(monkeypatch):
+    """The member's own two moves score higher than the row's four-move set, but a set with free slots isn't
+    chosen, nor handed out to the item sharing"""
+    monkeypatch.setattr(S, "_battle", fewer_moves_battle)
+    gible = _mon("Gible", 20, "Sand Veil", ["Tackle", "Dragon Rage"])
+    four = {"moves": ["Crunch", "Earthquake", "Outrage", "Rock Climb"], "item": None,
+            "move_worth": {"Crunch": 0.1, "Earthquake": 0.5, "Outrage": 0.3, "Rock Climb": 0.1},
+            "item_worth": None}
+    rows = {row_key("Garchomp", "Sand Veil", "Volkner"): [four]}
+    c = choose_set(gible, "Volkner", [("Gym Leader Volkner 1", 3)], {}, TINY, {}, rows=rows)
+    assert set(c["mon"]["moves"]) == set(four["moves"]) and all(len(s[0]) == 4 for _, s in c["ranked"])
 
 
 @pytest.mark.usefixtures("fake")
@@ -447,6 +491,32 @@ def test_a_row_replays_from_its_trial_log_line(monkeypatch):
     again = {}
     assert build_row("Garchomp", "Sand Veil", "Gardenia", TINY, cache=cache, record=again) == entries
     assert again["judged"] == record["judged"]
+
+
+def test_a_seed_the_search_cant_reach_still_wins(monkeypatch):
+    """A seed (a set the last build judged) that beats the search's best is where the search goes on from, so
+    a rule change that sends the search another way keeps the better set; a seed the rules now forbid (an item
+    that isn't a candidate, like a luck item) isn't judged"""
+    monkeypatch.setattr(T, "candidate_parts", lambda *_args: ([], [], [None]))
+    monkeypatch.setattr(S, "_battle", lambda mon, *_args: 0.1 * len(mon["moves"]))
+    record = {}
+    build_row("Garchomp", "Sand Veil", "Gardenia", TINY, record=record)
+    start = record["rounds"][0]["from"][0]
+    base = reference("Garchomp", "Sand Veil", "Gardenia")
+    extra = next(m for m in move_pool(base, "Garchomp", 0, base["level"], "Gardenia")
+                 if m not in start and not lucky(m))
+    better = as_set(start[:3] + [extra], None)
+
+    def battle(mon, *_args):
+        if mon.get("item") == "Quick Claw":
+            return 2.0
+        return 1.5 if extra in mon["moves"] else 0.1 * len(mon["moves"])
+    monkeypatch.setattr(S, "_battle", battle)
+    again = {}
+    entries = build_row("Garchomp", "Sand Veil", "Gardenia", TINY, record=again,
+                        seeds=[better, as_set(start, "Quick Claw")])
+    assert record["judged"][0][2] == 0.4 and entries[0]["moves"] == list(better[0])
+    assert entries[0]["score"] == 1.5 and all(j[1] != "Quick Claw" for j in again["judged"])
 
 
 @pytest.mark.usefixtures("fake")
@@ -474,3 +544,22 @@ def test_a_redo_takes_each_rows_old_line_place(tmp_path):
     with open(path, "r", encoding="utf-8") as f:
         got = [json.loads(line) for line in f]
     assert [(r["row"], r["v"]) for r in got] == [("a", 1), ("b", 2), ("c", 1)]
+
+
+def test_a_save_waits_out_a_file_held_for_a_moment(monkeypatch, tmp_path):
+    """Windows refuses to replace a file another process is reading (git, an editor): the replace is tried
+    again instead of stopping the build"""
+    real, calls = T.os.replace, []
+
+    def held_once(src, dst):
+        calls.append(dst)
+        if len(calls) == 1:
+            raise PermissionError(5, "Access is denied")
+        real(src, dst)
+    monkeypatch.setattr(T.os, "replace", held_once)
+    monkeypatch.setattr(T.time, "sleep", lambda _s: None)
+    src, dst = tmp_path / "a.tmp", tmp_path / "a"
+    src.write_text("new", encoding="utf-8")
+    dst.write_text("old", encoding="utf-8")
+    _replace(str(src), str(dst))
+    assert len(calls) == 2 and dst.read_text(encoding="utf-8") == "new"

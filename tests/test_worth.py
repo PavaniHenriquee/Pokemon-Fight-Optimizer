@@ -83,6 +83,17 @@ def test_a_regular_trainer_starts_its_own_list():
     assert [t for t, _ in fights].count("Youngster Jonathon 1") == 1
 
 
+def test_the_trainers_own_fight_keeps_only_its_variant():
+    """The trainer is the variant met: its fight's other variants drop out and it keeps the whole weight.
+    Later fights still share theirs"""
+    assert fight_list("Champion Cynthia 1-3", "Chimchar", "Male") == [("Champion Cynthia 1-3", LEADER_WEIGHT)]
+    fights = dict(fight_list("Elite Four Aaron 2-1", "Chimchar", "Male"))
+    assert [t for t in fights if t.startswith("Elite Four Aaron 2-")] == ["Elite Four Aaron 2-1"]
+    assert fights["Elite Four Aaron 2-1"] == 1
+    bertha = [w for t, w in fights.items() if t.startswith("Elite Four Bertha 1-")]
+    assert len(bertha) == 4 and sum(bertha) == 1
+
+
 @pytest.mark.parametrize("starter,player", [("Chimchar", "Male"), ("Piplup", "Female"), ("Turtwig", "Male")])
 def test_fight_list_rival_variants_match_the_run(starter, player):
     """Only the rival variants for this starter and player"""

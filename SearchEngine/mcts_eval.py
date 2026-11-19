@@ -75,6 +75,9 @@ def count_fainted(battle_array, offset, maxp):
 
 # A win never scores below this, whatever the worths (WORTH_PLAN.md decision 5)
 MIN_WIN_VALUE = 0.05
+# A win with deaths costs DEATH_STEP, plus DEATH_COST per DEFAULT_WORTH of each Pokemon that died (decision 5)
+DEATH_STEP = 0.10
+DEATH_COST = 0.33
 
 
 @njit
@@ -95,8 +98,8 @@ def evaluate_terminal(battle_array):
     - Loss => 0
     - draw => 0
     - Win starts at 1
-    - Win value gets reduced value for each death, where 1 its a heavy penalty and each death
-    after that is a linear small value
+    - A win with deaths loses DEATH_STEP, plus DEATH_COST per DEFAULT_WORTH of each fainted Pokemon's worth
+    (WORTH_PLAN.md decision 5), never below MIN_WIN_VALUE
     - Win values gets a small penalty for larger number of turns, so it don't stall unnecessarily
     """
     my_pty = battle_array[0:(6 * POK_LEN)]
@@ -108,7 +111,7 @@ def evaluate_terminal(battle_array):
         return 0.0, 0, dead
     opp_alive = count_party(opp_pty)
     if dead:
-        win_value = 0.67 - (0.1 * (dead_worth(battle_array) / DEFAULT_WORTH))
+        win_value = 1.0 - DEATH_STEP - DEATH_COST * (dead_worth(battle_array) / DEFAULT_WORTH)
     else:
         win_value = 1.0
 
