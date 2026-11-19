@@ -489,7 +489,7 @@ def _fight_effects(team, trainer, samples, iterations, cache, stop, tick):
 
 
 def worth(party, trainer, starter, player, samples=SAMPLES, iterations=ITERATIONS, k=REGULARS_PER_SPLIT,
-          cache=None, progress=None, stop=None, fights=None):
+          cache=None, progress=None, stop=None, fights=None, set_budget=None, set_rows=None):
     """(w, details) for a party of my Pokemon dicts, before a fight with trainer (WORTH_PLAN.md decision 7).
     Every fight left in the run is sampled as short searches of sub-battles (three of mine against three of
     the foe's), later splits with the party projected to them. w: one int per member, in party order, 0 to
@@ -498,7 +498,10 @@ def worth(party, trainer, starter, player, samples=SAMPLES, iterations=ITERATION
     each fight), "plans" (per later split: the species, level and moves it fights as, with each move's worth)
     and "pairs" ({other member's index: their weighted pair effect}, how much the two add together). cache is a dict of sub-battle values, read and filled, so a rerun only searches what
     changed. progress(done, total) is called after each sub-battle; stop() returning True ends early with
-    None. fights replaces fight_list's (trainer, weight) pairs, for tests"""
+    None. fights replaces fight_list's (trainer, weight) pairs, for tests. A later split's sets come from
+    SearchEngine/sets.py (Step 4b): set_budget is its Budget (None: sets.BUDGET), set_rows its table (None:
+    DataBase/SetTable.json)"""
+    from SearchEngine.sets import project_sets, BUDGET, Stopped
     if fights is None:
         fights = fight_list(trainer, starter, player, k)
     if cache is None:
@@ -506,7 +509,8 @@ def worth(party, trainer, starter, player, samples=SAMPLES, iterations=ITERATION
     current = TRAINERS[trainer]["split"]
     total_weight = sum(wt for _, wt in fights)
     n = len(party)
-    jobs, done = len(fights) * samples, [0]
+    later_splits = {TRAINERS[t]["split"] for t, _ in fights} - {current}
+    jobs, done = len(fights) * samples + n * len(later_splits), [0]  # a sub-battle, or a member's set
 
     def tick():
         done[0] += 1
@@ -523,13 +527,18 @@ def worth(party, trainer, starter, player, samples=SAMPLES, iterations=ITERATION
             if split == current:
                 projected[split] = list(party)
             else:
-                # Moves are chosen against every boss Pokemon of the split's fights on the list
-                foes = [p for t, _ in fights if TRAINERS[t]["split"] == split for p in TRAINERS[t]["team"]]
-                projected[split] = project(party, split, foes)
+                # Sets are chosen against the split's fights on the list (Step 4b)
+                split_fights = [(t, wt) for t, wt in fights if TRAINERS[t]["split"] == split]
+                try:
+                    projected[split] = project_sets(party, split, split_fights, set_budget or BUDGET, cache, stop,
+                                                    tick, set_rows, samples, iterations)
+                except Stopped:
+                    return None
                 for i, mon in enumerate(projected[split]):
                     plans[i].append({"split": split, "name": mon["name"], "level": mon["level"],
                                      "moves": [[m, mon.get("move_worth", {}).get(m)] for m in mon["moves"]],
-                                     "item": [mon.get("item"), mon.get("item_worth")]})
+                                     "item": [mon.get("item"), mon.get("item_worth")],
+                                     "source": mon.get("set_source")})
         out = _fight_effects(projected[split], foe, samples, iterations, cache, stop, tick)
         if out is None:
             return None

@@ -134,6 +134,8 @@ sources>`, `NUMBA_CACHE_ON=0` opts out; the installed app uses `%LOCALAPPDATA%`)
   the party, trainer, starter or player changes and after a search ends; Recompute worth forces it. It runs in
   its own thread only while no search does, a search stops it, and a new request replaces it. Only the job this
   page started fills the party, and a worth typed by hand (`worth_manual`) stays until the box is cleared.
-  Sub-battle values are cached in `worth_cache.json` next to the box.
+  Sub-battle values are cached in `worth_cache.json` next to the box, and so are the set search's judgments
+  (`set:` keys). A later split's sets come from `DataBase/SetTable.json` (`python -m SearchEngine.set_table`,
+  shipped with `DataBase/`) when it has the member's row, else from a full search (`SearchEngine/sets.py`).
 - Types for backend payloads live in `frontend/src/types.ts`. Keep them in sync with
   `backend/serializer.py` and `backend/main.py`.

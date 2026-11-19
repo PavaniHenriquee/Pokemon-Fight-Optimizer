@@ -136,7 +136,11 @@ try:
              mon("Gyarados", "Male", 19, "Intimidate", "Careful", ["Bite", "Water Gun", "Leer", "Protect"]),
              mon("Onix", "Male", 15, "Rock Head", "Impish", ["Rock Throw", "Bind", "Screech", "Harden"])]
     # Gardenia's Grass team from Roark's split: a later split, so the party is projected to it
-    w, details = worth(party, "Gym Leader Roark 1", "Chimchar", "Male", fights=[("Gym Leader Gardenia 1", 1)])
+    from SearchEngine.sets import Budget
+    # A small set search (Step 4b), real judge battles and support step, no table
+    w, details = worth(party, "Gym Leader Roark 1", "Chimchar", "Male", fights=[("Gym Leader Gardenia 1", 1)],
+                       set_budget=Budget(iterations=50, repeats=1, screen=1, keep=2, rounds=1, damaging=4,
+                                         support_samples=2), set_rows={})
     results["worth_values"] = {"w": w, "now": [d["now"] for d in details], "later": [d["later"] for d in details]}
     results["worth"] = "ok"
 except Exception as exc:

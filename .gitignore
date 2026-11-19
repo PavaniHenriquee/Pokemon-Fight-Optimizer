@@ -27,3 +27,6 @@ logs/
 
 # Network training data (NeuralNetwork/make_data.py)
 .nn_data/
+
+# Benchmark reports, trial logs and samples: measured on this machine only
+benchmarks/results/

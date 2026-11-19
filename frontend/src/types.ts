@@ -116,14 +116,16 @@ export interface WorthResult {
   partners: [string, number][]; // party members it adds the most with, and how much (worth scale)
 }
 
-// A party member projected to a later split, its moves chosen against that split's bosses: each move with
-// the share of its damage coverage lost without it, null for the kept status move
+// A party member projected to a later split, its set chosen against that split's bosses (WORTH_PLAN.md
+// Step 4b): each move with the share of its judge score lost when swapped for its best replacement, null when
+// not measured (a table set other than the row's best, a support move)
 export interface WorthPlan {
   split: string;
   name: string;
   level: number;
   moves: [string, number | null][];
-  item?: [string | null, number | null]; // the held item it gets, with the share of its duel score lost without it
+  item?: [string | null, number | null]; // the held item it gets, with the share of its judge score lost without it
+  source?: "table" | "search"; // the set came from DataBase/SetTable.json's shortlist or a full set search
 }
 
 // The backend's worth computation, on the websocket

@@ -198,9 +198,8 @@
 - Worth: the noise floor. A member's effect in a fight is a difference of two means over about 30 sub-battles
   each, and `max(0, effect)` keeps the positive half, so a member that doesn't matter still gets a small
   positive worth over 48 fights. Step 5 should measure how much.
-- Worth's move choice scores damage only. The status slot is simply the first status move the Pokemon knows,
-  so it can be a weak one (Torment, Leer) while Dragon Dance or Stealth Rock were possible. Priority, recoil,
-  stat drops after use (Leaf Storm, Close Combat) and setup aren't valued.
+- Worth's coverage move choice (`choose_moves`) scores damage only. Since Step 4b it is only the set search's
+  start set, and the projection without foes; the set search judges by MCTS-played battles.
 - Worth: pair effects rest on about 12 sub-battles per group of a fight, so a single fight's pair is noisy;
   only the weighted sum over the run is shown.
 - Worth: the Setup tooltip with later movesets and partners wasn't looked at in the running app (a cold run takes
@@ -212,10 +211,51 @@
 - Worth: Gate W1 didn't build its sacrifice and risk positions (WORTH_PLAN.md Step 5).
 - Worth: Gate W1's progress lines don't show while it runs when the output is piped through `grep` (it
   buffers); use `grep --line-buffered`.
-- Worth's item choice judges 1v1 duels from full HP only: Quick Claw, King's Rock, Scope Lens, Bright Powder,
-  Wide and Zoom Lens, Sitrus and status berries, Lum, White Herb and the like score 0 (kept only when already
-  held). Priority moves aren't in the duel, Focus Sash still counts against multi-hit moves, and the Choice
-  lock is a flat 0.75. The current split's fights keep the party's real items.
+- Worth's estimate item choice (`choose_items`) is no longer called by `worth()` since Step 4b; it stays for
+  `project(party, split, foes)`. The current split's fights keep the party's real items.
+- Worth sets (Step 4b, `SearchEngine/sets.py`): with the table built, a cold Compute judges each member's row
+  sets for every later split, 2-60 s each on the 7800X3D (two members measured, 2026-11-18), about 4 minutes a
+  member from an early split on top of the sub-battles. A member with no row (one that evolves past what its
+  split's cap allows, say over-leveled) still runs the full set search, about 1-10 minutes each. A fresh table
+  build took 154 CPU-hours (19 hours on 8 workers); `--redo` replays it from the trial log instead.
+- Worth sets: `--redo` replays scores the trial log keeps to 4 decimals, so a near tie can take another path than
+  a fresh build would.
+- Worth sets: the luck list (`packages.LUCK_MOVES`) leaves Swagger, Flatter, Confuse Ray, Attract and
+  low-accuracy sleep (Hypnosis, Sing, Grass Whistle) in, and a row's ability can still be Sand Veil or Snow
+  Cloak. Damaging moves that may lower accuracy (Mud-Slap, Muddy Water) stay too. (your call, 2026-11-18: they
+  stay; 348 of the first build's best sets had one, Swagger 147.) Items that add a chance but never cost one,
+  a critical hit or a flinch (Scope Lens, Razor Claw, King's Rock, Razor Fang), stay; Quick Claw and Focus
+  Band are out.
+- Worth sets: nothing reads the trial log's rounds yet: what a package adds across species (by ability,
+  physical / special, split) and the pruning of the lists it was kept for aren't done.
+- Worth / MCTS (measured 2026-11-17, 180 played-out 3v3 battles of later splits, same seeds): rollout MCTS
+  switches on 11.4% of decisions with my active standing at 3000 iterations and 11.5% at 30000, and out of a
+  Choice lock 30% of the time at both. 30000 won 60.6% against 53.9% (30 battles gained, 18 lost). In the item
+  check's sub-battles a Choice set led its other-item set by +0.029 at 3000 and +0.050 at 30000, the verdict the
+  same for 49 of 50 rows. So switching isn't under-searched; the 10x win gain is only the search's general strength.
+- Worth sets: judge noise. The sets just behind the best are often within 0.03 of it (scores 0 to 2, 3 seeds
+  per target), and `min_gain` is 0.01, so filler moves (Captivate, Swagger, Rock Climb, Cut) and items with
+  little effect (Chesto Berry with no Rest, King's Rock) come out of luck. Facade got picked without a status
+  orb or Guts' boost.
+- Worth sets: a table row carries no nature or IV conditions (the plan's breakpoint ranges). Rows are judged at
+  Hardy and IVs 15, and the app re-judges a row's shortlist with the real member, so only a set outside the
+  shortlist can be missed.
+- Worth sets: before Wake's split a row's set with a level-up move the member has forgotten is dropped. When
+  none survive, the app runs the full search.
+- Worth sets: a one-copy item taken by another member leaves the loser its best judged set with another item;
+  with none judged it keeps its moves and holds nothing, not a re-searched set.
+- Worth sets: the item check compares only one other item, its moves as judged with that item, on 12
+  sub-battles of the main fight. A row's other items can be ones that change nothing (tied with no item).
+- Worth sets: chains pair a boss's team in its order (1-2, 3-4, 5-6), so a foe always meets me second or
+  always first.
+- Worth sets: support sets are judged on the split's main fight only (12 sub-battles with the member), and they
+  replace the least worth moves. A set with no worths keeps its moves in name order instead: since 2026-11-18
+  only a set the item sharing or the item check gave other moves (`sets._take`), since a table set other than
+  the row's best gets its worths judged with the member.
+- Worth sets: Transform is on no list the search tries, so the first build gave Ditto's 9 rows no moves. The
+  free-slot rule (2026-11-18) tries it; the app judges a real Ditto's own Transform next to the row anyway.
+- Worth sets: Step 4b's files (`sets.py`, `set_table.py`, `packages.py`, `tests/test_sets.py`) have lines over
+  pylint's 110 characters, most from before 2026-11-18.
 - Worth: a party's later-split sub-battles changed with items, so the first Compute after this takes a cold run.
 - Worth: the cache key doesn't include the engine. After an engine or search change, bump
   `CACHE_VERSION` (`SearchEngine/worth.py`) or delete `worth_cache.json`.

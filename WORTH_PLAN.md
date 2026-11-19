@@ -28,7 +28,7 @@ forced, and whether a risk of losing this one is worth taking.
 | 2    | Manual worth in Setup and the API                      | [x]    |
 | 3    | Fight list and party projection                        | [x]    |
 | 4    | Worth estimator, `/worth` endpoint, Compute button     | [x]    |
-| 4b   | Sets by split: TrainerDB packages, judged by search    | [ ]    |
+| 4b   | Sets by split: TrainerDB packages, judged by search    | [x]    |
 | 5    | Calibration, risk positions and arena (Gate W1)        | [ ]    |
 | 6    | Data generation: worth drawn, `dead_mask` in shards    | [ ]    |
 | 7    | Network: worth as input, per-slot death outputs        | [ ]    |
@@ -177,68 +177,94 @@ Garchomp and Mamoswine for Volkner: Garchomp's worth went from 37 to 209 just by
   the strongest pair, +0.20 to +0.23, in both parties without a Garchomp. With Garchomp, worth 308 with
   Earthquake against Volkner, Gyarados's best partner became Staraptor.
 
-### Step 4b: sets by split (decided 2026-11-17)
+### Step 4b: sets by split (code done 2026-11-17, table built 2026-11-18)
 
-Replaces Step 4's move choice (`choose_moves`: the coverage score, one status slot, `UNSCORED_MOVES`) and item
-choice (`choose_items`: 1v1 duels on the damage estimate). The estimate only sees one hit's damage, and picking
-moves one at a time, then items, can't build a set whose parts are worth nothing alone. So it never finds
-Recover + Toxic, Wish + Protect, Rest + Sleep Talk, Fake Out + Last Resort only, Toxic Orb + Facade + Guts,
-Power Herb + SolarBeam.
-
-- **(your call) One set per member per split:** up to four moves and a held item chosen together, from Step 4's
-  pools. Fewer than four moves is allowed (Last Resort). The ability stays as it is, but it decides which
-  packages make sense (Guts, Poison Heal, Natural Cure, Early Bird, Technician, Skill Link, Serene Grace, Simple,
-  Swift Swim).
-- **(your call) Candidates come from TrainerDB plus a short hand-written list.** Showdown's sets are left out:
-  they assume the whole game's moves and items, not what an early or mid split reaches.
-  - Mining: across TrainerDB's Pokemon, the (move, move), (move, item) and (move, ability) pairs that appear
-    together more often than chance (lift) become packages. The designer's sets are curated Gen IV sets from
-    this game.
-  - Hand list: only what mining misses. Sleep (Rest + Sleep Talk, Chesto Berry, Natural Cure, Shed Skin, Early
-    Bird), stall (Recover, Roost, Wish with Protect, Toxic, Leech Seed), setup (a boost with Substitute or
-    recovery), turn-locked (Endure + Salac Berry + Flail or Reversal, Substitute + Focus Punch, Fake Out + Last
-    Resort), Toxic and Flame Orb, Power Herb, Trick with a Choice item or Iron Ball.
-  - A package is tried only if every part is in the split's pools and the engine runs it (`DataBase/support.py`).
-- **Search over sets:** start from a coverage set and try swaps: one move, the item, or a whole package. A swap
-  stays when the judge scores it higher. The list only says what to try. Whether it's good is up to the search
-  (no hand-written preferences, as with the rollout's randomness).
-- **(your call) The judge depends on the split:**
-  - Roark's, Gardenia's and Fantina's splits: a gauntlet. One member against the boss's whole team in the AI's
-    send order, scored by foes taken down and HP left. Early on one setup Pokemon can sweep a gym, because the
-    Gen IV AI rarely switches, and hazards hit every new foe.
-  - From Maylene's split on: 1v1 duels against each of the split's boss Pokemon from full HP, since one
-    Pokemon no longer sweeps a team there.
-  - Support sets (screens, Baton Pass, Healing Wish, a weather setter for a partner, Trick Room, hazards outside
-    a gauntlet) only show at team level, so they're judged in the 3v3 sub-battles, after each member has its
-    own set.
-  - Gauntlets and duels are played by MCTS, not by the damage estimate.
-- **Move and item worth** in the tooltip: the judge's score lost when that move or item is swapped for its best
-  replacement. Settle at the step.
-- **(your call) No time budget at first:** run it, measure the cold and warm times on the home PC, then decide.
-  The content cache covers gauntlets and duels too.
-- **(your call, 2026-11-17) Stored sets: a precomputed table plus the cache.**
-  - A set table, built once on the home PC and kept in `DataBase/`: for each species, ability and split, the
-    best few sets from the gauntlet or the duels. The table doesn't depend on the party. From Wake's split on
-    the pool doesn't depend on current moves either; before it, a run's current moves can add to the table's
-    sets.
-  - Each set says what it needs to stay the best: the nature (grouped by its effect on the stat that matters:
-    +, neutral, -) and an IV range. Proposal: the ranges come from breakpoints, not samples. The split's boss
-    stats are fixed, so the IVs where a speed order or a KO flips can be computed exactly. Between two
-    breakpoints the set's results don't change.
-  - The app looks up the member's row by its real nature and IVs, judges only that shortlist, and caches the
-    result by content. The party-level parts (one-copy items, support sets in the 3v3s) are still worked out
-    for each party.
-  - The table is large, and that's fine. It's also useful on its own: Setup or the Tracker could show a split's
-    best set (which TM to teach).
-  - (your call) The engine is considered final, so the table has no engine version.
-- Watch for:
-  - Short searches lean on rollouts, and random rollouts (0.48) waste a stall set's turns, so stall can score
-    low. Duels may need more iterations than the 3v3s (search tuning: your call).
-  - The rollout gaps in `KNOWN_GAPS.md` carry over: Sleep Talk while asleep with nothing it can call, Trick Room
-    weighed like any status move, Baton Pass and Healing Wish on the last Pokemon.
-  - A noisier set choice makes worth jump (Garchomp 37 to 209 with one move): seed it and cache it.
-- Gate W1's D_REF (0.0228) was measured with the old choice. Whether Step 5's calibration runs again after this
-  step: your call.
+`SearchEngine/packages.py` (mining with lift ≥ 3 on ≥ 3 distinct sets and ≥ 2 species, a (move, move) pair needs a
+status move, triangles merge; the hand list; `SUPPORT`), `SearchEngine/sets.py` (judge, search, party level),
+`SearchEngine/set_table.py` (builder, `python -m SearchEngine.set_table`, resumable, into `DataBase/SetTable.json`).
+`worth()` takes each later split's party from `sets.project_sets`; Step 4's `choose_moves` is the start set,
+`choose_items` is no longer called by `worth()`. Plans carry `source` ("table" or "search").
+- Judge: my side by MCTS (500 iterations per decision), the foe by its AI. Gauntlets (Roark, Gardenia, Fantina's
+  splits, with the boss's trainer items) or, from Maylene's split on (your call, 2026-11-17), chains: each boss's
+  team in order two at a time, the second the AI's replacement, no trainer items, the fight's weight shared by size.
+  A chain sees a Choice lock, carried HP and boosts against a second foe, at about a duel's cost. Score = mean share of foe HP taken + my HP share left if standing (0 to 2). 3 seeds per target
+  that depend only on the target, so every set meets the same luck. Judgments are cached by content (`set:` keys
+  in `worth_cache.json`).
+- Search: a round screens every candidate (one move in, the item, a package) on the 6 heaviest targets once, judges
+  the best 6 on all, and takes the best when it beats the set by 0.01; 8 rounds at most (4 until 2026-11-18, your
+  call). Singles: the estimate's best two damaging moves per type (12), frequent TrainerDB status moves (≥ 8 sets),
+  boosts, recovery, hazards, the ability's own (Technician, Skill Link, Serene Grace, Simple, Guts). A set with a
+  free slot also tries every move of the pool in it (`packages.fill_moves`, your call 2026-11-18). When a set judged
+  after the search (a move worth's replacement, an item alternative) beats its best by 0.01, the search goes on
+  from it (`set_table.build_row`).
+- (your call, 2026-11-17) Never proposed: what leaves a battle to luck, since a run is one battle and not the
+  average (`packages.LUCK_MOVES`, `LUCK_ITEMS`, `lucky`): evasion (Double Team, Minimize, Bright Powder, Lax
+  Incense), the foe's accuracy (Sand Attack, Smokescreen, Flash, Kinesis), one-hit KOs, and (your call,
+  2026-11-18) items that work by chance: Quick Claw, Focus Band. Confusion, Attract and low-accuracy sleep stay
+  (checked again 2026-11-18). A Choice set has no status move (`sets._sensible`), so the Trick + Choice packages are
+  gone; Trick + Iron Ball stays. `Budget.prescreen` (20 by default since the budget tests below): a first look
+  on the 2 heaviest targets, only its best 20 go on to the screen.
+- (your call, 2026-11-17) The builder runs rows most expensive first (`set_table._cost`: move pool x foe
+  Pokemon of the targets x HP x (Def + SpD), log-correlated 0.67 with the sample's times), so few workers sit idle
+  at the end. The trial log now keeps every round (its start set's prescreen, screen and full scores, every swap
+  with its own) and the prescreen scores.
+- Move and item worth (settled): the share of the score lost when the part is swapped for its best judged
+  replacement (else the best screened one, judged; else left out).
+- Party level: one-copy items go step by step to the member that loses the most without its best set still
+  possible. (your call, 2026-11-17) Then the item check: each member's set against its best judged set with another
+  item, in the main fight's 12 sub-battles with it (where switching exists, so a Choice lock costs what it costs);
+  the other set stays at +0.02 mean value (`item_check` records it). Support sets are tried on the split's main fight, 12 sub-battles with the member (the estimator's own,
+  so the kept one costs nothing more), replacing its least worth moves, kept at +0.02 mean value.
+- Table: per species, ability and split (3135 rows), judged against every boss of the split, all rival variants, at
+  the cap with Hardy and IVs 15; pool = every level-up move to the cap, the split's TMs and tutors, every reachable
+  item, without species-only ones (Adamant Orb, Thick Club...). Up to 4 sets: the best with worths, the best set
+  of each of the 2 best other items (for the item check), the rest by score. The app keeps a row's sets the member's pool allows, judges them and its
+  start set with the real member, and before Wake's split tries its current moves in the best one. No row, or none
+  left: the full search. The nature / IV breakpoints weren't done (`KNOWN_GAPS.md`). (your call, 2026-11-18) When
+  the member's best isn't the row's first set, its worths are judged with the member (`sets.part_worths`), so the
+  support step and the tooltip have them.
+- Measured on the 7800X3D (27 sample rows, 8 workers, partly alongside the test suite): a row takes 45-989 s.
+  Means per split: Roark 343, Gardenia 304, Fantina 576, Maylene 80, Wake 377, Byron 395, Candice 164, Volkner
+  114, Champion 361 s (Wake's and the Champion's include one slow row each, run alongside `pytest -m jit`). The
+  whole table: about 256 CPU-hours, 32 hours on 8 workers. A member's full search in the app costs the same, so
+  a cold Compute with no table takes hours. Budget, table build and Gate W1 rerun: your call.
+- (your call, 2026-11-17) Trial log: each row appends a line to `benchmarks/results/set_trials.jsonl`, every swap
+  of its last round (what made it, screen score, full score when judged) and every full judgment, to measure later
+  what a package adds across species (by ability, physical / special, split) and prune the lists for the rest.
+- Sample build, 2026-11-17 (`--sample 40`, 358 of 360 rows, kept in `benchmarks/results/set_sample_v1/`): 54.5
+  CPU-hours, a mean of 548 s a row, so the whole table would take about 60 hours on 8 workers. Roark and Gardenia
+  about 115 s, Byron, Fantina and the Champion about 1000 s, one Blissey 9163 s. The slow rows are bulky Pokemon
+  with stall sets: twice the decisions per battle (9.3 against 4.3) and big pools (about 250 candidates a round
+  against 67). The 100-decision cap is not the cause: replaying every best set once, 2 battles of about 7980 hit
+  it. Double Team was the most common move of the best sets (55 rows), Bright Powder the second item (42), and
+  26 of the 50 Choice sets carried a status move; the luck list and the Choice rule above came from this.
+  Screen and full scores agree at a correlation of 0.81. The trial log only has the last round, around a set
+  that's already the best, so it can't say what a package adds across species.
+- Budget test, 2026-11-17 (44 sample rows, 5 per split spread by row time, the luck list and Choice rule on,
+  iterations kept at 500, partly alongside another run): the new rules alone cut those rows' time by 24%, the
+  mean best score 0.768 to 0.744 (evasion's mean gain gone). Against the full budget: the 30-candidate
+  prescreen on 2 targets took 0.71x the time, mean score +0.005, 4 rows worse by over 0.03 (worst -0.24), 9
+  better; screening on 3 targets 0.77x, -0.003, 8 worse; keeping 4 0.94x, -0.021, 9 worse. Only 26-28 of 44
+  rows found the same best set under any of them: the search's path is as noisy as the budget. Full table
+  estimate: about 45 hours on 8 workers at the full budget, about 32 with the prescreen.
+- Second budget test, 2026-11-18 (the same 44 rows, against the same full-budget results), with the rule set
+  beforehand: the cheapest within -0.005 mean score and at most 5 rows worse by over 0.03. A 20-candidate
+  prescreen: 0.48x the time, mean +0.008, 4 worse (worst -0.32), 11 better. The 30 prescreen with a 3-target
+  screen: 0.58x, -0.004, 9 worse; the 20 with a 3-target screen: 0.53x, -0.011, 10 worse. So the default
+  prescreen is 20, about 22 hours on 8 workers for the whole table. Full build started 2026-11-18.
+- Full build, 2026-11-18: 3135 rows in 19.3 hours on 8 workers (154 CPU-hours, a mean of 177 s a row), kept in
+  `benchmarks/results/set_build_v1/`. Every set passed the rules (pool, engine, luck list, Choice, reachable
+  items), and every catchable species, gender and ability projected to every split (8568) has a row. Median
+  best score per split: Roark 1.16, Gardenia 0.45, Fantina 0.32, Maylene 0.87, Wake 0.62, Byron 0.94, Candice
+  0.80, Volkner 0.61, Champion 0.57. Two search faults: the 4-round cap stopped 260 rows still climbing (their
+  last round gained a median 0.055), and in 123 rows a set judged after the search beat the best by over 0.01.
+  The app's table path took 2-60 s per member and later split (5 sets judged), the full search 246 s.
+- (your call, 2026-11-18) Redo: `python -m SearchEngine.set_table --redo` rebuilds every row with the rules
+  above, its judge cache filled from its trial log line, so only what changed is played (the judge is
+  deterministic: re-judged sets gave the logged scores).
+- Sample sets (before chains): Garchomp at Volkner Earthquake / Outrage / Aerial Ace / Stealth Rock @ Choice Band; Byron's
+  Gyarados Aqua Tail / Earthquake / Iron Head / Thrash @ Choice Band; Fantina's Luxray Thunderbolt / Crunch /
+  Facade / Double Team @ Chesto Berry. Fillers and weak items come out of noise (`KNOWN_GAPS.md`).
 
 ### Step 5: Gate W1
 

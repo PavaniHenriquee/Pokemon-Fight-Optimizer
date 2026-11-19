@@ -5,6 +5,7 @@ from SearchEngine.worth import (
     item_pool, REGULARS_PER_SPLIT, D_REF, LEFTOVERS_VALUE,
 )
 from Models.idx_const import WORTH_CAP
+import SearchEngine.sets as set_search
 from NeuralNetwork.scenarios import (
     TRAINERS, SPLITS, SPLIT_TOP, LEADER_WEIGHT, ITEM_RANK, TM_RANK, is_boss, knows_by, top_level,
     trainers_of,
@@ -157,6 +158,14 @@ SMALL = [_mon("Machop", 14, "Guts", ["Low Kick", "Karate Chop"]),
          _mon("Bidoof", 14, "Simple", ["Tackle"])]
 ONE_FIGHT = [("Gym Leader Roark 1", 1)]
 FAST = {"samples": 4, "iterations": 20}  # JIT is off in the suite: a few tiny searches
+# A later split's set choice (Step 4b): a tiny budget, no table, and a judge battle scored by its move count
+SET_FAST = {"set_budget": set_search.Budget(iterations=2, repeats=1, screen=1, keep=1, rounds=1, damaging=2,
+                                            support_samples=0), "set_rows": {}}
+
+
+@pytest.fixture
+def cheap_judge(monkeypatch):
+    monkeypatch.setattr(set_search, "_battle", lambda mon, *_args: 0.1 * len(mon["moves"]))
 
 
 def test_worth_is_deterministic():
@@ -206,10 +215,11 @@ def test_party_order_doesnt_change_worth():
     assert dict(zip([m["name"] for m in shuffled], w2)) == dict(zip([m["name"] for m in SMALL], w))
 
 
+@pytest.mark.usefixtures("cheap_judge")
 def test_worth_splits_now_and_later():
     """A later split's fight counts as later, the trainer's own split as now"""
     _, details = worth(SMALL, "Gym Leader Roark 1", "Chimchar", "Male",
-                       fights=[("Gym Leader Roark 1", 1), ("Gym Leader Gardenia 1", 1)], **FAST)
+                       fights=[("Gym Leader Roark 1", 1), ("Gym Leader Gardenia 1", 1)], **FAST, **SET_FAST)
     for d in details:
         drops = dict(d["drops"])
         scale = 100 / D_REF / 2
@@ -289,10 +299,11 @@ def test_projection_without_foes_keeps_the_old_rule():
     assert "move_worth" not in out and set(out["moves"]) <= set(knows_by("Garchomp", out["level"]))
 
 
+@pytest.mark.usefixtures("cheap_judge")
 def test_worth_reports_plans_and_pairs():
     """Later splits give a plan per member with chosen moves, and every other member has a pair effect"""
     _, details = worth(SMALL, "Gym Leader Roark 1", "Chimchar", "Male", fights=[("Gym Leader Gardenia 1", 1)],
-                       **FAST)
+                       **FAST, **SET_FAST)
     for i, d in enumerate(details):
         assert [p["split"] for p in d["plans"]] == ["Gardenia"]
         assert 1 <= len(d["plans"][0]["moves"]) <= 4
@@ -361,10 +372,11 @@ def test_a_member_with_no_gain_keeps_its_item():
     assert items == ["Soothe Bell"] and worth_of == [0.0]
 
 
+@pytest.mark.usefixtures("cheap_judge")
 def test_plans_carry_the_item():
     """Each plan lists the projected item and its worth"""
     _, details = worth(SMALL, "Gym Leader Roark 1", "Chimchar", "Male", fights=[("Gym Leader Gardenia 1", 1)],
-                       **FAST)
+                       **FAST, **SET_FAST)
     for d in details:
         item, item_worth = d["plans"][0]["item"]
         assert item is None or item_worth is None or 0.0 <= item_worth <= 1.0
