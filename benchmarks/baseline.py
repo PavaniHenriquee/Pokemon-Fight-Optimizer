@@ -64,13 +64,14 @@ def _fight_group(trainer):
 def _row(label, s):
     return (
         label, s["n"], f"{s['win'] * 100:.1f}% ({s['win_low'] * 100:.0f}-{s['win_high'] * 100:.0f})",
-        f"{s['deaths_per_win']:.2f}", f"{s['value']:.3f} ± {s['value_ci']:.3f}",
+        f"{s['deaths_per_win']:.2f}", f"{s['worth_lost_per_win']:.0f}",
+        f"{s['value']:.3f} ± {s['value_ci']:.3f}",
         f"{s['decisions']:.1f} / {s['searched']:.1f}", f"{s['it_per_decision']:,.0f}",
         f"{s['us_per_it']:.0f}", f"{s['stop_share'] * 100:.1f}%", f"{s['battle_s']:.1f}", s["capped"],
     )
 
 
-_HEADERS = ("", "n", "Win (95% CI)", "Deaths/win", "Value ± CI", "Decisions / searched",
+_HEADERS = ("", "n", "Win (95% CI)", "Deaths/win", "Worth lost/win", "Value ± CI", "Decisions / searched",
             "It/decision", "µs/it", "Stop rule", "s/battle", "Capped")
 
 
@@ -90,7 +91,7 @@ def _roark(report, scenarios, agents, workers):
     for agent in agents:
         s = summarize([results[(i, agent.name)] for i in ids])
         rows.append(_row(agent.name, s))
-        for key in ("win", "value", "deaths_per_win", "us_per_it", "decisions_s"):
+        for key in ("win", "value", "deaths_per_win", "worth_lost_per_win", "us_per_it", "decisions_s"):
             report.metric(f"baseline/roark/{agent.name}/{key}", s[key])
     report.text(f"Roark-split bench set, {len(ids)} scenarios, every budget on the same ones and seeds. "
                 "Value is evaluate_terminal's. Decisions are per battle, searched ones skip none.")

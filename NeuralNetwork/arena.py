@@ -17,10 +17,11 @@ import numpy as np
 import psutil
 from SearchEngine import my_mcts
 from SearchEngine.helper import find_best_terminal_node, prune_dominated
-from SearchEngine.mcts_eval import evaluate_terminal, rollout_arr
+from SearchEngine.mcts_eval import dead_worth, evaluate_terminal, rollout_arr
 from SearchEngine.models import ACTION_ORDER, N_SLOTS, GameState, Node, valid_action_mask
 from SearchEngine.my_mcts import _backprop, _evaluate_leaf, _select_expand
-from Models.idx_const import Pok, POK_LEN
+from Models.constants import _POK_CURRENT_HP, _POK_ID
+from Models.idx_const import POK_LEN
 from NeuralNetwork.inference import Net
 from NeuralNetwork.scenarios import scenario_battle
 from Utils.jit import njit
@@ -59,6 +60,17 @@ def seed_all(seed):
     random.seed(seed)
     np.random.seed(seed)
     _seed_numba(seed)
+
+
+@njit
+def dead_mask(battle_array):
+    """Bit i set when my Pokemon i (battle_array's own order, which switching never changes) has fainted"""
+    bits = 0
+    for i in range(6):
+        start = i * POK_LEN
+        if battle_array[start + _POK_ID] != 0 and battle_array[start + _POK_CURRENT_HP] <= 0:
+            bits |= 1 << i
+    return bits
 
 
 _DEFAULTS = (my_mcts.TREE_C, my_mcts.ROOT_C)
@@ -145,10 +157,9 @@ def _play(scn, agent, seed):
         decisions += 1
     value, win, dead = evaluate_terminal(state.battle_array)
     arr = state.battle_array
-    dead_mask = sum(1 << i for i in range(6)
-                    if arr[i * POK_LEN + Pok.ID] and arr[i * POK_LEN + Pok.CURRENT_HP] <= 0)
     return {
-        "value": float(value), "win": int(win), "dead": int(dead), "dead_mask": dead_mask, "decisions": decisions,
+        "value": float(value), "win": int(win), "dead": int(dead), "dead_mask": int(dead_mask(arr)),
+        "worth_lost": int(dead_worth(arr)), "decisions": decisions,
         "searched": searched, "iterations": iterations, "stops": stops, "search_s": search_s,
         "wall_s": pc() - start, "capped": int(decisions >= MAX_DECISIONS),
     }
@@ -294,6 +305,8 @@ def summarize(battles):
     return {
         "n": n, "win": wins / n if n else 0.0, "win_low": low, "win_high": high,
         "deaths_per_win": sum(b["dead"] for b in battles if b["win"]) / wins if wins else 0.0,
+        # Pok.WORTH of my fainted Pokemon, as the battle had them
+        "worth_lost_per_win": sum(b["worth_lost"] for b in battles if b["win"]) / wins if wins else 0.0,
         "value": mean, "value_ci": half,
         "decisions": sum(b["decisions"] for b in battles) / n if n else 0.0,
         "searched": searched / n if n else 0.0,

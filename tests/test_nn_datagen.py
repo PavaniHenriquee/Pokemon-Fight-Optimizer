@@ -55,13 +55,52 @@ def test_bringup_labels_are_16_rollouts(tmp_path):
     assert stats["states"] > 0
     assert (shard["counts"].sum(axis=1) == datagen.LABEL_ROLLOUTS).all()
     assert not shard["visits"].any() and shard["meta"]["iterations"] == 0
+    _check_dead_counts(shard)
+
+
+def _check_dead_counts(shard):
+    """Each row's dead_counts add up to the deaths in its won outcome classes (class 1 + d is a win with d
+    dead), and no slot died in more wins than had a death"""
+    assert shard["dead_counts"].shape == (len(shard["states"]), datagen.MY_SLOTS)
+    deaths = (shard["counts"][:, 1:] * np.arange(CLASSES - 1)).sum(axis=1)
+    assert (shard["dead_counts"].sum(axis=1) == deaths).all()
+    assert (shard["dead_counts"] <= shard["counts"][:, 2:].sum(axis=1, keepdims=True)).all()
+
+
+def test_rows_keep_who_died(tmp_path):
+    """dead_mask is the battle's: the same on all its rows, only slots the team has, a win's as many bits as
+    its deaths, a loss everyone (none of these battles is cut off)"""
+    stats, shard = _run(tmp_path, "search")
+    assert shard["dead_mask"].shape == (stats["states"],)
+    assert stats["capped"] == 0 and shard["meta"]["capped"] == 0
+    for seed in set(shard["seed"]):
+        rows = shard["seed"] == seed
+        masks = set(shard["dead_mask"][rows].tolist())
+        assert len(masks) == 1
+        mask = masks.pop()
+        team = len(datagen.data_scenario(int(seed), "Roark")["my_team"])
+        outcome = int(shard["outcome"][rows][0])
+        assert 0 <= mask < 1 << team
+        if outcome:
+            assert bin(mask).count("1") == outcome - 1
+        else:
+            assert mask == (1 << team) - 1
+    _check_dead_counts(shard)
 
 
 def test_a_shard_repeats_exactly(tmp_path):
     _, a = _run(tmp_path / "a", "search")
     _, b = _run(tmp_path / "b", "search")
-    for k in ("states", "counts", "visits", "mask", "decision", "outcome", "seed"):
+    for k in ("states", "counts", "dead_counts", "visits", "mask", "decision", "outcome", "dead_mask",
+              "seed"):
         assert np.array_equal(a[k], b[k]), k
+
+
+def test_a_shard_of_another_format_is_refused(tmp_path):
+    path = str(tmp_path / "old.npz")
+    datagen.write_shard(path, {"seed": np.zeros(0, dtype=np.int64)}, {"format": 1})
+    with pytest.raises(datagen.ShardMismatch, match="format"):
+        datagen.read_shard(path)
 
 
 def test_wrong_layout_is_refused(tmp_path):
@@ -97,6 +136,14 @@ def test_bench_scenarios_and_nearly_decided_ones_are_dropped(tmp_path, monkeypat
     monkeypatch.setattr(datagen, "_bench_keys", lambda: set())
     stats, _ = _run(tmp_path / "decided", "bringup", count=2)
     assert stats["dropped_decided"] == 2 and stats["battles"] == 0
+
+
+def test_a_bench_team_with_other_worths_is_still_dropped(tmp_path, monkeypatch):
+    scn = next(iter(load_bench_set()["roark"].values()))
+    other = dict(scn, my_team=[dict(p, worth=p["worth"] + 1) for p in scn["my_team"]])
+    monkeypatch.setattr(datagen, "data_scenario", lambda seed, split: other)
+    stats, _ = _run(tmp_path, "bringup", count=1)
+    assert stats["dropped_bench"] == 1 and stats["battles"] == 0
 
 
 def test_data_scenarios_are_seeded_and_spread_over_splits():

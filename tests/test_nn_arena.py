@@ -9,7 +9,7 @@ from SearchEngine import my_mcts
 from SearchEngine.models import ROOT_C, TREE_C
 
 BENCH = load_bench_set()
-SMALL = "Roark-004"  # one of mine against Barry 1-C's one
+SMALL = "Roark-012"  # one of mine against Dawn 1-P's one
 
 
 def test_wilson_and_mean_ci():
@@ -23,9 +23,9 @@ def test_wilson_and_mean_ci():
 
 
 def _battle(value, win, dead, searched=2, iterations=200, stops=0):
-    return {"value": value, "win": win, "dead": dead, "decisions": 3, "searched": searched,
-            "iterations": iterations, "stops": stops, "search_s": 0.01 * searched, "wall_s": 0.1,
-            "capped": 0}
+    return {"value": value, "win": win, "dead": dead, "worth_lost": 100 * dead, "decisions": 3,
+            "searched": searched, "iterations": iterations, "stops": stops, "search_s": 0.01 * searched,
+            "wall_s": 0.1, "capped": 0}
 
 
 def test_summarize_and_paired():
@@ -40,6 +40,19 @@ def test_summarize_and_paired():
                ("b", "x"): _battle(0.0, 0, 0), ("b", "y"): _battle(0.0, 0, 0)}
     mean, _ = arena.paired(results, ["a", "b"], "x", "y")
     assert mean == 0.25
+
+
+def test_worth_lost_counts_in_wins_only():
+    battles = [dict(_battle(0.5, 1, 1), worth_lost=40), dict(_battle(0.2, 1, 2), worth_lost=300),
+               dict(_battle(0.0, 0, 3), worth_lost=500)]
+    assert arena.summarize(battles)["worth_lost_per_win"] == 170.0
+
+
+def test_a_battle_says_who_died_and_their_worth():
+    scn = BENCH["roark"][SMALL]
+    b = arena.play_all({SMALL: scn}, [arena.Agent("tiny", 0.001)], workers=0)[(SMALL, "tiny")]
+    assert bin(b["dead_mask"]).count("1") == b["dead"] and b["dead_mask"] < 1 << len(scn["my_team"])
+    assert b["worth_lost"] == sum(p["worth"] for i, p in enumerate(scn["my_team"]) if b["dead_mask"] >> i & 1)
 
 
 def test_a_battle_plays_to_the_end_in_this_process():

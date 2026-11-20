@@ -133,7 +133,9 @@ def run(report, budget):
     for k in range(seeds):
         for i, (sid, scn) in enumerate(contested.items()):
             seed = _SEED + 1000 * k + i
-            battle_tasks.append(((sid, "worth 100", k), scn, agent, seed))
+            # The set's own worths (sampler version 3) off: None is 100
+            hundred = dict(scn, my_team=[dict(m, worth=None) for m in scn["my_team"]])
+            battle_tasks.append(((sid, "worth 100", k), hundred, agent, seed))
             computed = dict(scn, my_team=[dict(m, worth=w) for m, w in zip(scn["my_team"], worths[sid])])
             battle_tasks.append(((sid, "computed", k), computed, agent, seed))
     results = _map(_battle_task, battle_tasks, workers, warm, _progress("arena"))

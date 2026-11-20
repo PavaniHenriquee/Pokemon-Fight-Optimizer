@@ -83,7 +83,7 @@ def _arms_table(report, results, ids, agents, prefix):
     for agent in agents:
         s = summarize([results[(i, agent.name)] for i in ids])
         rows.append(_row(agent.name, s))
-        for key in ("win", "value", "deaths_per_win", "us_per_it", "it_per_decision"):
+        for key in ("win", "value", "deaths_per_win", "worth_lost_per_win", "us_per_it", "it_per_decision"):
             report.metric(f"{prefix}/{agent.name}/{key}", s[key])
     report.table(_HEADERS, rows)
 

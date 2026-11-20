@@ -2,7 +2,7 @@
 
 A scenario is plain JSON with names only, so stored ones survive id shifts:
     {"trainer": TrainerDB name, "split": its split, "starter": my starter, "player": "Male" | "Female",
-     "my_team": [Pokemon dicts with PokemonConfig's keys]}
+     "sets": whether my team took SetTable sets, "my_team": [Pokemon dicts with PokemonConfig's keys]}
 scenario_battle builds its battle array. The foe is the whole TrainerDB entry, items and terrain included.
 
 My team, for a trainer of split S (NeuralNetwork/data/availability.json says what S can reach):
@@ -19,6 +19,10 @@ My team, for a trainer of split S (NeuralNetwork/data/availability.json says wha
   since Covet and Thief steal from the first split, and Pickup's items once a Pickup species is caught and
   S's levels reach the item's band. Those, and ItemLocationDB's Buyable and Prize items, are UNLIMITED: two
   of my Pokemon may hold the same one. Any other item is one copy per team. Pickup's TMs count for moves.
+- Set teams (SET_SHARE of teams, WORTH_PLAN.md Step 6): each member's moves and item come from
+  DataBase/SetTable.json instead, the first set of its species and ability that it can have (table_set). A
+  member with none keeps the random ones. The rest is drawn the same way.
+- Worth: one per member from NeuralNetwork/data/worth_spread.json (Gate W1's spread), drawn after the team.
 
 SAMPLER_VERSION goes into every run.json and the bench set: a change to what a seed draws bumps it, so data
 and bench sets from different samplers aren't mixed.
@@ -27,6 +31,7 @@ import json
 import os
 import random
 import re
+from functools import lru_cache
 import numpy as np
 from DataBase.loader import pkDB, itemDB, moveDB
 from Utils.build import build_battle
@@ -45,8 +50,10 @@ AVAILABILITY = _load("NeuralNetwork", "data", "availability.json")
 TRAINERS = _load("DataBase", "TrainerDB.json")
 _ENCOUNTERS = _load("DataBase", "EncounterDB.json")
 _ITEM_PLACES = _load("DataBase", "ItemLocationDB.json")["locations"]
+WORTH_SPREAD = tuple(_load("NeuralNetwork", "data", "worth_spread.json")["worths"])
 
-SAMPLER_VERSION = 2  # 2: berries (trees, NPCs, marts), wild held items, Pickup, gender ratios, level cap
+SAMPLER_VERSION = 3  # 2: berries (trees, NPCs, marts), wild held items, Pickup, gender ratios, level cap
+# 3: set teams, a worth per member
 SPLITS = tuple(AVAILABILITY["splits"])
 _RANK = {s: i for i, s in enumerate(SPLITS)}
 _NEVER = len(SPLITS)  # post-game: never drawn
@@ -333,6 +340,43 @@ def draw_pokemon(rng, species, level, rank, evolve_it=True, taken_items=()):
     }
 
 
+# ─── set teams ──────────────────────────────────────────────────────────────────
+
+SET_SHARE = 0.6  # (your call, 2026-11-19) teams whose members take SetTable sets, the rest stay random
+
+
+@lru_cache(maxsize=1)
+def set_rows():
+    """DataBase/SetTable.json's rows, read on the first set team. SearchEngine/sets.py reads the same file,
+    but it imports this module, so its reader can't be imported here"""
+    return _load("DataBase", "SetTable.json")["rows"]
+
+
+def learnable(species, level, rank):
+    """The moves the sampler lets a Pokemon have: level-up moves up to its level, the TMs picked up by the
+    split rank, every tutor move"""
+    return set(knows_by(species, level)) | set(pkDB[species]["tutor"]) | {
+        m for m in pkDB[species]["tms"] if TM_RANK.get(m, _NEVER) <= rank
+    }
+
+
+def table_set(mon, rank, taken=()):
+    """(moves, item) of the first SetTable set a Pokemon dict can have, None when there's none. Its species
+    and ability's row for the split comes first, then the earlier splits' rows, latest first, each best
+    first. A set fits when every move is learnable at the Pokemon's level (Smeargle sketches any, as in the
+    table) and its item, if any, is reachable by then and free: unlimited, or not in taken"""
+    rows = set_rows()
+    moves = learnable(mon["name"], mon["level"], rank)
+    for r in range(rank, -1, -1):
+        for entry in rows.get(f"{mon['name']}|{mon['ability']}|{SPLITS[r]}", ()):
+            item = entry.get("item")
+            if item and (ITEM_RANK.get(item, _NEVER) > rank or (item not in UNLIMITED and item in taken)):
+                continue
+            if mon["name"] == "Smeargle" or set(entry["moves"]) <= moves:
+                return list(entry["moves"]), item
+    return None
+
+
 # ─── a scenario ─────────────────────────────────────────────────────────────────
 
 def species_pool(split):
@@ -384,14 +428,21 @@ def draw_scenario(rng, split=None, trainer=None, size=None):
         lines.add(line_of(species))
         team.append((species, not robust))
 
+    sets = rng.random() < SET_SHARE
     my_team = []
     for species, evolve_it in team:
         level = min(MAX_LEVEL, SPLIT_TOP[split], max(1, top + rng.randint(-LEVEL_BELOW, LEVEL_ABOVE)))
         mon = draw_pokemon(rng, species, level, rank, evolve_it, items)
+        found = table_set(mon, rank, items) if sets else None
+        if found:
+            mon["moves"], mon["item"] = found
         if mon["item"]:
             items.add(mon["item"])
         my_team.append(mon)
-    return {"trainer": trainer, "split": split, "starter": starter, "player": player, "my_team": my_team}
+    for mon in my_team:
+        mon["worth"] = rng.choice(WORTH_SPREAD)
+    return {"trainer": trainer, "split": split, "starter": starter, "player": player, "sets": sets,
+            "my_team": my_team}
 
 
 def scenario(seed, split=None, trainer=None, size=None):

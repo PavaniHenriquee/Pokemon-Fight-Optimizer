@@ -8,7 +8,10 @@ Modes:
   action slot and the valid-action mask. The battle's real outcome class is filled in at its end.
 - bringup: my side plays today's rollout policy one step at a time. Each state with a choice is
   labelled by 16 rollouts from it. These labels only prove the pipeline works.
-Decisions with a single valid action aren't kept in either mode: there's nothing to search.
+Decisions with a single valid action aren't kept in either mode: there's nothing to search. Each row also
+keeps who died (WORTH_PLAN.md Step 6): dead_mask, my slots fainted at the battle's end (bit i is battle_array
+Pokemon i), and dead_counts, per slot the iterations (bring-up: rollouts) counted in its outcome classes
+that won with that slot fainted.
 
 Scenarios: seeds from DATA_SEED up, one per battle. 40% are against a boss (the bench set's weighting),
 the nearly decided ones are dropped (arena.nearly_decided) and so is any draw equal to a bench-set
@@ -26,7 +29,9 @@ import time
 import warnings
 import numpy as np
 from Models.idx_const import FIELD_LEN, POK_LEN
-from NeuralNetwork.arena import CHECK_EVERY, CONVERGED_VISITS, MAX_DECISIONS, nearly_decided, seed_all
+from NeuralNetwork.arena import (
+    CHECK_EVERY, CONVERGED_VISITS, MAX_DECISIONS, dead_mask, nearly_decided, seed_all,
+)
 from NeuralNetwork.models import layout_hash
 from NeuralNetwork.scenarios import (
     SPLITS, TRAINERS, _boss_fights, draw_scenario, is_boss, load_bench_set, scenario_battle,
@@ -45,7 +50,8 @@ SEEDS_PER_SHARD = 50
 SEARCH_ITERATIONS = 1000   # your call, 2026-11-15
 LABEL_ROLLOUTS = 16        # bring-up labels
 BOSS_SHARE = 0.4           # the bench set's
-SHARD_FORMAT = 1
+SHARD_FORMAT = 2           # 2: dead_mask and dead_counts (WORTH_PLAN.md Step 6)
+MY_SLOTS = 6
 
 
 class ShardMismatch(ValueError):
@@ -71,7 +77,9 @@ def _bench_keys():
 
 
 def _key(scn):
-    return json.dumps(scn, sort_keys=True, ensure_ascii=False)
+    """A scenario as text without my worths: the same team is the same scenario whatever its worths"""
+    team = [{k: v for k, v in p.items() if k != "worth"} for p in scn["my_team"]]
+    return json.dumps(dict(scn, my_team=team), sort_keys=True, ensure_ascii=False)
 
 
 def data_scenario(seed, split):
@@ -92,16 +100,31 @@ def data_scenario(seed, split):
 
 # ─── playing ────────────────────────────────────────────────────────────────────
 
+_SLOT_BITS = np.arange(MY_SLOTS)
+
+
+def _dead_counts(masks):
+    """(6,): per slot of mine, how many of these dead masks have it"""
+    if not masks:
+        return np.zeros(MY_SLOTS, dtype=np.int32)
+    return ((np.array(masks, dtype=np.int64)[:, None] >> _SLOT_BITS) & 1).sum(axis=0).astype(np.int32)
+
+
 def search_counts(state, iterations):
     """arena.search at a fixed iteration count. Returns the most visited root action, the outcome-class
-    counts per root action slot (N_SLOTS, 7) and the root's visits per slot"""
+    counts per root action slot (N_SLOTS, 7), the root's visits per slot, and per root action slot the
+    iterations that won with each of my slots fainted (N_SLOTS, 6)"""
     root = Node(state)
     counts = np.zeros((N_SLOTS, CLASSES), dtype=np.int32)
+    died = [[] for _ in range(N_SLOTS)]  # dead masks of the won iterations with a death, by root action slot
     for i in range(1, iterations + 1):
         path_state, path, actions = _select_expand(state.clone(), root)
         value, win, dead = _rollout(path_state)
         _backprop(path, actions, value, win, dead)
         counts[ACTION_SLOT[actions[0]], outcome_class(win, dead)] += 1
+        if win and dead:
+            # The rollout played on path_state, so it holds the end of the battle
+            died[ACTION_SLOT[actions[0]]].append(dead_mask(path_state.battle_array))
         if i % CHECK_EVERY == 0:
             node, _, _ = find_best_terminal_node(root)
             prune_dominated(root)
@@ -111,15 +134,16 @@ def search_counts(state, iterations):
     for action, nodes in root.children.items():
         visits[ACTION_SLOT[action]] = sum(n.visits for n in nodes)
     best = max(root.children, key=lambda a: sum(n.visits for n in root.children[a]))
-    return best, counts, visits
+    return best, counts, visits, np.array([_dead_counts(m) for m in died], dtype=np.int32)
 
 
 def _new_rows():
-    return {"states": [], "counts": [], "visits": [], "mask": [], "decision": []}
+    return {"states": [], "counts": [], "dead_counts": [], "visits": [], "mask": [], "decision": []}
 
 
 def play_search(scn, seed, iterations):
-    """One battle played by search. Returns its rows and its outcome (value, win, dead)"""
+    """One battle played by search. Returns its rows and its outcome (value, win, dead, dead mask, whether
+    MAX_DECISIONS cut it off)"""
     seed_all(seed)
     state = GameState(scenario_battle(scn))
     rows = _new_rows()
@@ -128,9 +152,10 @@ def play_search(scn, seed, iterations):
         mask = int(valid_action_mask(state.battle_array))
         if mask & (mask - 1):
             before = state.battle_array.copy()
-            action, counts, visits = search_counts(state, iterations)
+            action, counts, visits, dead_counts = search_counts(state, iterations)
             rows["states"].append(before)
             rows["counts"].append(counts[ACTION_SLOT[action]])
+            rows["dead_counts"].append(dead_counts[ACTION_SLOT[action]])
             rows["visits"].append(visits)
             rows["mask"].append(mask)
             rows["decision"].append(decisions)
@@ -139,12 +164,14 @@ def play_search(scn, seed, iterations):
         state.step(action)
         decisions += 1
     value, win, dead = evaluate_terminal(state.battle_array)
-    return rows, (float(value), int(win), int(dead))
+    return rows, (float(value), int(win), int(dead), int(dead_mask(state.battle_array)),
+                  not state.is_terminal())
 
 
 def play_bringup(scn, seed, rollouts=LABEL_ROLLOUTS):
     """One battle of today's rollout policy, a step at a time (rollout_arr with max_depth 1). Each state
-    with a choice gets the outcome classes of `rollouts` rollouts from it"""
+    with a choice gets the outcome classes of `rollouts` rollouts from it. Returns its rows and its outcome
+    like play_search"""
     seed_all(seed)
     battle = scenario_battle(scn)
     rows = _new_rows()
@@ -153,18 +180,23 @@ def play_bringup(scn, seed, rollouts=LABEL_ROLLOUTS):
         mask = int(valid_action_mask(battle))
         if mask & (mask - 1):
             counts = np.zeros(CLASSES, dtype=np.int32)
+            died = []
             for _ in range(rollouts):
-                _, win, dead = rollout_arr(battle.copy())
+                end = battle.copy()
+                _, win, dead = rollout_arr(end)
                 counts[outcome_class(win, dead)] += 1
+                if win and dead:
+                    died.append(dead_mask(end))
             rows["states"].append(battle.copy())
             rows["counts"].append(counts)
+            rows["dead_counts"].append(_dead_counts(died))
             rows["visits"].append(np.zeros(N_SLOTS, dtype=np.int32))
             rows["mask"].append(mask)
             rows["decision"].append(decisions)
         rollout_arr(battle, 1)
         decisions += 1
     value, win, dead = evaluate_terminal(battle)
-    return rows, (float(value), int(win), int(dead))
+    return rows, (float(value), int(win), int(dead), int(dead_mask(battle)), not is_terminal_arr(battle))
 
 
 # ─── shards ─────────────────────────────────────────────────────────────────────
@@ -210,8 +242,9 @@ def run_shard(run_dir, first_seed, count, mode, split, iterations, deadline=None
     if os.path.exists(path) or (deadline is not None and time.time() >= deadline):
         return None
     start = time.perf_counter()
-    stats = {"battles": 0, "wins": 0, "dropped_decided": 0, "dropped_bench": 0}
-    cols = {k: [] for k in ("states", "counts", "visits", "mask", "decision", "outcome", "seed", "split")}
+    stats = {"battles": 0, "wins": 0, "capped": 0, "dropped_decided": 0, "dropped_bench": 0}
+    cols = {k: [] for k in ("states", "counts", "dead_counts", "visits", "mask", "decision", "outcome",
+                            "dead_mask", "seed", "split")}
     for seed in range(first_seed, first_seed + count):
         scn = data_scenario(seed, split)
         if _key(scn) in _bench_keys():
@@ -221,15 +254,17 @@ def run_shard(run_dir, first_seed, count, mode, split, iterations, deadline=None
             stats["dropped_decided"] += 1
             continue
         if mode == "search":
-            rows, (_, win, dead) = play_search(scn, seed, iterations)
+            rows, (_, win, dead, died, capped) = play_search(scn, seed, iterations)
         else:
-            rows, (_, win, dead) = play_bringup(scn, seed)
+            rows, (_, win, dead, died, capped) = play_bringup(scn, seed)
         stats["battles"] += 1
         stats["wins"] += win
+        stats["capped"] += int(capped)
         n = len(rows["states"])
-        for k in ("states", "counts", "visits", "mask", "decision"):
+        for k in ("states", "counts", "dead_counts", "visits", "mask", "decision"):
             cols[k].extend(rows[k])
         cols["outcome"].extend([outcome_class(win, dead)] * n)
+        cols["dead_mask"].extend([died] * n)
         cols["seed"].extend([seed] * n)
         cols["split"].extend([SPLITS.index(scn["split"])] * n)
     n = len(cols["states"])
@@ -237,10 +272,12 @@ def run_shard(run_dir, first_seed, count, mode, split, iterations, deadline=None
     data = {
         "states": np.array(cols["states"], dtype=np.int32).reshape(n, width),
         "counts": np.array(cols["counts"], dtype=np.int32).reshape(n, CLASSES),
+        "dead_counts": np.array(cols["dead_counts"], dtype=np.int32).reshape(n, MY_SLOTS),
         "visits": np.array(cols["visits"], dtype=np.int32).reshape(n, N_SLOTS),
         "mask": np.array(cols["mask"], dtype=np.int32),
         "decision": np.array(cols["decision"], dtype=np.int16),
         "outcome": np.array(cols["outcome"], dtype=np.int8),
+        "dead_mask": np.array(cols["dead_mask"], dtype=np.int8),
         "seed": np.array(cols["seed"], dtype=np.int64),
         "split": np.array(cols["split"], dtype=np.int8),
     }

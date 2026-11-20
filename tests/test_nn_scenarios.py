@@ -4,6 +4,7 @@ import os
 import random
 import pytest
 from DataBase.loader import pkDB, moveDB, abDB, itemDB
+from Models.idx_const import WORTH_CAP
 from NeuralNetwork import scenarios as S
 from Utils.exp_tables import EXP_TABLE
 
@@ -143,7 +144,9 @@ def _check_pokemon(p, top, rank):
     learnable = set(S.knows_by(p["name"], level)) | set(entry["tutor"]) | {
         m for m in entry["tms"] if S.TM_RANK[m] <= rank
     }
-    assert set(moves) <= learnable, (p["name"], moves)
+    # A set team's Smeargle has its SetTable set's sketched moves
+    assert set(moves) <= learnable or p["name"] == "Smeargle", (p["name"], moves)
+    assert p["worth"] in S.WORTH_SPREAD
     if entry.get("genderless"):
         assert p["gender"] is None
     else:
@@ -167,6 +170,71 @@ def test_same_seed_same_scenario():
     assert S.scenario(5, "Byron") == S.scenario(5, "Byron")
     assert len({json.dumps(S.scenario(seed)) for seed in range(20)}) == 20
     assert json.loads(json.dumps(S.scenario(9))) == S.scenario(9)  # plain JSON
+
+
+def test_worths_come_from_the_spread_and_the_seed():
+    """Gate W1's spread without the Champion split: 125 worths, 0 to the cap. The same seed draws the same
+    worths, other seeds other ones"""
+    assert len(S.WORTH_SPREAD) == 125 and all(0 <= w <= WORTH_CAP for w in S.WORTH_SPREAD)
+
+    def worths(seed):
+        return [p["worth"] for p in S.scenario(seed, "Gardenia")["my_team"]]
+    assert worths(11) == worths(11)
+    assert len({tuple(worths(seed)) for seed in range(20)}) > 15
+
+
+def test_worths_are_drawn_after_the_team(monkeypatch):
+    """So the spread doesn't move what a seed's team is"""
+    before = S.scenario(4, "Byron")
+    monkeypatch.setattr(S, "WORTH_SPREAD", (7,))
+    after = S.scenario(4, "Byron")
+    assert [dict(p, worth=0) for p in before["my_team"]] == [dict(p, worth=0) for p in after["my_team"]]
+    assert all(p["worth"] == 7 for p in after["my_team"])
+
+
+def test_set_teams_take_table_sets():
+    """SET_SHARE of the teams take sets: most of their members carry one of their rows' sets. A random team's
+    members carry none"""
+    rank = S.SPLITS.index("Wake")
+    drawn = [S.scenario(seed, "Wake") for seed in range(150)]
+    assert 0.5 < sum(s["sets"] for s in drawn) / len(drawn) < 0.7
+
+    def from_table(p):
+        return any((e["moves"], e.get("item")) == (p["moves"], p["item"]) for r in range(rank + 1)
+                   for e in S.set_rows().get(f"{p['name']}|{p['ability']}|{S.SPLITS[r]}", ()))
+    in_sets = [from_table(p) for s in drawn if s["sets"] for p in s["my_team"]]
+    in_random = [from_table(p) for s in drawn if not s["sets"] for p in s["my_team"]]
+    assert sum(in_sets) / len(in_sets) > 0.8 and sum(in_random) / len(in_random) < 0.05
+
+
+def test_table_set_takes_the_first_set_that_fits(monkeypatch):
+    """Best first: a set needs every move by the Pokemon's level and a free item, then an earlier split's
+    row, then none. Smeargle sketches"""
+    rank = S.SPLITS.index("Byron")
+    level, late = next((lv, m) for lv, m in sorted(pkDB["Garchomp"]["learnset"], reverse=True)
+                       if m not in S.learnable("Garchomp", lv - 1, rank))
+    early = S.knows_by("Garchomp", level - 1)[-3:]
+    one_copy = next(i for i in S.HELD_ITEMS if i not in S.UNLIMITED and S.ITEM_RANK[i] <= rank)
+    endless = next(i for i in S.HELD_ITEMS if i in S.UNLIMITED and S.ITEM_RANK[i] <= rank)
+    rows = {
+        "Garchomp|Sand Veil|Byron": [
+            {"moves": early + [late], "item": None},  # a move it learns one level later
+            {"moves": early, "item": one_copy},
+            {"moves": early, "item": endless},
+        ],
+        "Garchomp|Sand Veil|Wake": [{"moves": early[:2]}],
+        "Smeargle|Own Tempo|Byron": [{"moves": ["Spore", "Earthquake"], "item": None}],
+    }
+    monkeypatch.setattr(S, "set_rows", lambda: rows)
+    mon = {"name": "Garchomp", "ability": "Sand Veil", "level": level - 1}
+    assert S.table_set(mon, rank) == (early, one_copy)
+    assert S.table_set(mon, rank, {one_copy}) == (early, endless)
+    assert S.table_set(dict(mon, level=level), rank) == (early + [late], None)
+    del rows["Garchomp|Sand Veil|Byron"][1:]
+    assert S.table_set(mon, rank) == (early[:2], None)
+    assert S.table_set(dict(mon, ability="Rough Skin"), rank) is None
+    smeargle = {"name": "Smeargle", "ability": "Own Tempo", "level": 5}
+    assert S.table_set(smeargle, rank) == (["Spore", "Earthquake"], None)
 
 
 def test_sampling_leaves_the_rng_alone():

@@ -197,6 +197,8 @@
   a win that loses the ace. Not measured.
 - Worth: Gate W1's worth 100 arm won 0.925 on 2026-11-19, against 0.963 on 2026-11-16 (outside the new run's
   CI). Not looked into (`WORTH_PLAN.md` Step 5).
+- Worth: `Models/idx_const.py`'s comment on `DEFAULT_WORTH` still says a death at worth 100 "costs today's 0.10";
+  since decision 5's new cost (2026-11-19) it costs 0.33 on top of the 0.10 step.
 - Worth: the first computation for a party takes about 14 minutes (820 s for 6 members from Roark). Later ones
   reuse the cache (seconds). The projection only uses level-up moves, so a projected member that would learn a
   TM or hold an item is undervalued.
@@ -357,7 +359,9 @@
   would save part of the 5.5-9 µs encode. Not done: the leaf is inside its 30 µs at 32/64/128.
 - Data labels (`NeuralNetwork/datagen.py`): a rollout cut off at its 100-step depth and a battle stopped at
   `MAX_DECISIONS` (300) both count as the loss class, since `evaluate_terminal` returns `win` 0 for them. None
-  of Step 5's measured battles hit the cap; rollouts cut off weren't counted.
+  of Step 5's measured battles hit the cap; rollouts cut off weren't counted. Since `WORTH_PLAN.md` Step 6 the
+  shard stats count battles cut off (`capped`, printed by `make_data`): drawn worths make a cut-off likelier
+  (Search: a win that loses a high-worth Pokemon can score below an unfinished battle).
 - Training target (`NeuralNetwork/trainset.py`, `soft_target`): a search row's `counts` are the outcomes of
   rollouts from the tree's leaves, not of search play, so they lean pessimistic. Mixing them in at `lam` 0.5
   left the 72k-state smoke model underconfident (59% predicted where 78% were won); `lam` 1.0 was much
@@ -390,6 +394,18 @@
   only Amity Square or Pal Park give never come up for my side. A static encounter's held item (one theft)
   isn't counted, only wild slots'. Pickup counts for the whole party once a Pickup species is caught, at any
   level the split's levels reach.
+- Sampler set teams (`scenarios.table_set`, `WORTH_PLAN.md` Step 6): in the Roark split only 32-37% of a set
+  team's members get a table set (rows are judged at the split's cap, its trainers sit far below it, and there's
+  no earlier split to fall back on; your call, 2026-11-19: fine as is). Later splits 62-94%. A member that hasn't
+  reached an evolution its row's form already has, and most of the 15% of slots drawn from all of PkDB, have no
+  row. A set from an earlier split's row was judged against that split's bosses, not this one's.
+- Sampler set teams: Smeargle takes its row's sketched moves at any level, as Step 4b's table does (how many
+  Sketches its level allows isn't checked).
+- Sampler: `scenarios.set_rows` reads `DataBase/SetTable.json` itself, since `SearchEngine/sets.py` imports
+  `scenarios.py` and its `table()` and `row_key` can't be imported back, so the row key format is written twice.
+- Contested set (`make_bench_set --contested`): bench-set scenarios are left out by comparing whole scenarios,
+  worths included, so a bench team drawn again with other worths wouldn't be caught (`datagen._key` ignores
+  worths). Never seen: Stage A's data run dropped 0 bench scenarios in 190k battles.
 - Data: the RP sheet's DEX tab lists Heatran as genderless, while [SD] and [pp] give it a gender. PkDB keeps a
   gender and has [SD]'s 50/50 as its `female_share` (your call, 2026-11-15).
 

@@ -26,7 +26,7 @@ from Utils.keep_awake import keep_awake
 
 _CACHE_DIRS = ("DataBase", "Engine", "Models", "NeuralNetwork", "SearchEngine", "Utils")
 DEFAULT_HOURS = 7.0  # your call, 2026-11-15: an hour short of a night
-_TOTALS = ("battles", "wins", "states", "bytes", "dropped_decided", "dropped_bench")
+_TOTALS = ("battles", "wins", "capped", "states", "bytes", "dropped_decided", "dropped_bench")
 
 
 def _check_run(run_dir, settings):
@@ -116,7 +116,8 @@ def main():
                 total[k] += stats[k]
             hours = (time.perf_counter() - start) / 3600
             print(f"{shards} shards, {total['battles']} battles "
-                  f"({total['wins'] / max(1, total['battles']):.0%} won), {total['states']:,} states, "
+                  f"({total['wins'] / max(1, total['battles']):.0%} won, {total['capped']} cut off at "
+                  f"{arena.MAX_DECISIONS} decisions), {total['states']:,} states, "
                   f"{total['states'] / hours:,.0f} states/h, "
                   f"{total['bytes'] / max(1, total['states']) / 1024:.2f} KB/state, dropped "
                   f"{total['dropped_decided']} nearly decided and {total['dropped_bench']} bench", flush=True)

@@ -30,7 +30,7 @@ forced, and whether a risk of losing this one is worth taking.
 | 4    | Worth estimator, `/worth` endpoint, Compute button     | [x]    |
 | 4b   | Sets by split: TrainerDB packages, judged by search    | [x]    |
 | 5    | Calibration, risk positions and arena (Gate W1)        | [x]    |
-| 6    | Data generation: worth drawn, `dead_mask` in shards    | [ ]    |
+| 6    | Data generation: worth drawn, `dead_mask` in shards    | [x]    |
 | 7    | Network: worth as input, per-slot death outputs        | [ ]    |
 
 **(your call, 2026-11-16) Steps 1 to 6 land before `NN_PLAN.md`'s Stage B data is generated.** Worth changes
@@ -341,15 +341,21 @@ call). Gate W1 passed (your call).
 - The worth 100 arm won 0.925, below 2026-11-16's 0.963 (outside today's CI, 0.873-0.957). Not looked into; the
   new cost is one candidate, since a win with two deaths at worth 100 is now worth much less.
 
-### Step 6: data generation (before Stage B's data)
+### Step 6: data generation (done 2026-11-19)
 
-- `NeuralNetwork/scenarios.py` draws a worth per team member from Step 5's measured spread (a sampler version
-  bump, so the bench set is redrawn or keeps worth 100: your call at this step).
-- `NeuralNetwork/datagen.py` writes `dead_mask` (6 bits: which of my slots ended dead) next to `outcome`.
-- The arena and the gates report worth lost per win next to deaths per win.
-- Tests: a shard round-trips `dead_mask`; a scenario's worths are the same for the same seed.
-
-After this step, Stage B's data run can start.
+Sampler version 3 (`NeuralNetwork/scenarios.py`): each member's worth comes from `NeuralNetwork/data/worth_spread.json`,
+drawn after the team (Gate W1's members without the Champion split's 16, your call: 125 values, 13 / 36 / 93 / 158 /
+251 at 10-90%). (your call) 60% of teams are set teams (`SET_SHARE`, the scenario's `"sets"`): a member takes the
+first `DataBase/SetTable.json` set of its species and ability that is legal at its level with a free item, its
+split's row first, then earlier splits'; 32-37% of them get one in Roark (your call: fine), 62-94% later. The bench
+and contested sets were redrawn (your call). Shards are format 2: `dead_mask` and `dead_counts` (`datagen.py`'s
+docstring), `capped` in the stats; the bookkeeping costs nothing measurable (0 ± 0.6% per iteration). Arena battles
+carry `worth_lost`, `summarize` `worth_lost_per_win` (baseline and Gate 2 tables); Gate W1's worth 100 arm strips the
+drawn worths. A 3-minute compiled `make_data search` (Roark, 8 workers): 2331 battles, 58% won, none cut off, 431k
+states/h (Stage A 412k), 0.28 KB/state, 36% of draws dropped as nearly decided (Stage A 31%). Stage B's data can start.
+- Step 7: bit and column i are battle_array Pokemon i (switching never moves a block). `dead_counts` counts wins
+  only and sums to Σ d · counts[1 + d]. 11 of the 125 worths are 258 or more, where one death puts a win at the 0.05
+  floor, so decision 12's inexact spot binds more often than at worth 100.
 
 ### Step 7: the network (with Stage B's training)
 
@@ -368,8 +374,8 @@ rewrite that decision in `NN_PLAN.md`.
   app's average deaths is the sum of the per-Pokemon outputs.
 - **Labels:** both come from Step 6's `dead_mask` and `outcome`. `trainset.CLASS_VALUES`, `soft_target`,
   `weights.CLASS_NAMES` and Gate 1's value error follow the new outputs. How the search's root distribution
-  (`counts`, 7 classes today) feeds the soft target has to be settled here: datagen may need to store per-slot
-  death counts of the iterations too, so decide it before Step 6's shard format is frozen.
+  (`counts`, 7 classes) feeds the soft target is settled here; since Step 6 the shards also store the
+  iterations' per-slot death counts (`dead_counts`), so the per-Pokemon outputs can get one too.
 - Worth becomes an encoded input (`coverage.py`, `ENCODER_VERSION`), so the network can learn that the search
   plays differently around a valuable Pokemon.
 - A parity test against `inference.reference`. Gates 1 and 2 run with the scenarios' worths.
