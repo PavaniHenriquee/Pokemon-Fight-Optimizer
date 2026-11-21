@@ -7,19 +7,20 @@ a battle lands on the same side, in every run and every split.
 import os
 import numpy as np
 from Utils.jit import njit
+from Models.constants import _POK_WORTH
+from Models.idx_const import POK_LEN, DEFAULT_WORTH
 from NeuralNetwork.datagen import DATA_DIR, read_shard
-from NeuralNetwork.inference import mask_classes
-from NeuralNetwork.models import FEATS_LEN, IDS_LEN, SLOTS, encode
+from NeuralNetwork.inference import ALIVE, HALF, mask_classes
+from NeuralNetwork.models import FEATS_LEN, IDS_LEN, SLOTS, POK_LEN_NN, POKS_OFFSET, encode
 from NeuralNetwork.weights import CLASSES
 from SearchEngine.mcts_eval import DEATH_STEP, DEATH_COST, MIN_WIN_VALUE
 
 VAL_SHARE = 10  # one scenario in ten is held out
 _HASH = np.uint64(0x9E3779B97F4A7C15)
-# evaluate_terminal's value per class at worth 100, without its turn penalty: loss 0, a win 1.0, or less
-# DEATH_STEP and DEATH_COST per death, floored at MIN_WIN_VALUE
-CLASS_VALUES = np.array([0.0, 1.0] + [max(MIN_WIN_VALUE, 1.0 - DEATH_STEP - DEATH_COST * d)
-                                      for d in range(1, CLASSES - 1)])
-ROW_KEYS = ("states", "counts", "outcome", "seed", "decision", "split")
+ROW_KEYS = ("states", "counts", "outcome", "seed", "decision", "split", "dead_mask")
+_BITS = np.arange(HALF)
+_WORTH_COLS = np.arange(HALF) * POK_LEN + _POK_WORTH
+_ALIVE_COLS = POKS_OFFSET + np.arange(HALF) * POK_LEN_NN + ALIVE
 
 
 def is_val(seeds):
@@ -92,6 +93,31 @@ def encode_all(states):
     allowed = np.zeros((n, CLASSES), dtype=np.bool_)
     encode_rows(np.ascontiguousarray(states), feats, ids, slot_maps, allowed)
     return feats, ids, slot_maps, allowed
+
+
+def real_values(states, outcome, dead_mask):
+    """Each row's battle as evaluate_terminal scores it without the turn penalty: a loss 0, a clean win 1,
+    else 1 less DEATH_STEP and DEATH_COST per DEFAULT_WORTH of the fainted ones' worth, floored"""
+    died = (dead_mask.astype(np.int64)[:, None] >> _BITS) & 1
+    cost = DEATH_COST * (states[:, _WORTH_COLS] * died).sum(1) / DEFAULT_WORTH
+    dirty = np.maximum(MIN_WIN_VALUE, 1.0 - DEATH_STEP - cost)
+    return np.where(outcome == 0, 0.0, np.where(outcome == 1, 1.0, dirty))
+
+
+def my_slot_rows(states, feats, slot_maps, dead_mask):
+    """Per row and slot of mine (the encoder's order): exists, alive, worth, and whether it ended dead"""
+    index = slot_maps[:, :HALF]
+    exists = index >= 0
+    safe = np.where(exists, index, 0)
+    worth = np.take_along_axis(states, safe * POK_LEN + _POK_WORTH, axis=1) * exists
+    alive = feats[:, _ALIVE_COLS] > 0.5
+    died = exists & (((dead_mask.astype(np.int64)[:, None] >> safe) & 1) == 1)
+    return exists, alive, worth.astype(np.float32), died
+
+
+def bits(mask):
+    """(n, HALF) bools as one int bitmask per row"""
+    return (mask.astype(np.int64) << _BITS).sum(1)
 
 
 def soft_target(counts, outcome, allowed, lam):

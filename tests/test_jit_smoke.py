@@ -103,12 +103,17 @@ try:
     from NeuralNetwork import inference as nn_inference, weights as nn_weights
     w, dims = nn_inference.pack(nn_weights.random_model(seed=11))
     probs = {}
+    who = {}
     for key, arr in [(n, bd.build_scenario(n)) for n in bd.SCENARIOS] + [
         (s, scenario_battle(scenario(1, s))) for s in SPLITS
     ]:
         probs[key] = nn_inference.evaluate_array(arr, w, dims).tolist()
+        who[key] = nn_inference.who_array(arr, w, dims).tolist()
     results["inference"] = "ok"
     results["probs"] = probs
+    results["who"] = who
+    results["leaf_worths"] = {s: list(nn_inference.Net(w, dims).leaf_value(scenario_battle(scenario(1, s))))
+                              for s in SPLITS}
 except Exception as exc:
     results["inference"] = f"{type(exc).__name__}: {exc}"
 
@@ -187,7 +192,8 @@ def test_compiled_encoder_matches_python(jit_results):
 
 
 def test_compiled_inference_matches_reference(jit_results):
-    """The compiled fastmath forward gives the numpy reference's probabilities on start states"""
+    """The compiled fastmath forward gives the numpy reference's probabilities and who logits on start
+    states"""
     assert jit_results["inference"] == "ok", jit_results["inference"]
     model = nn_weights.random_model(seed=11)
     arrays = {n: build_scenario(n) for n in SCENARIOS} | {s: scenario_battle(scenario(1, s)) for s in SPLITS}
@@ -195,15 +201,34 @@ def test_compiled_inference_matches_reference(jit_results):
     for key, arr in arrays.items():
         feats, ids, slot_map = nn_models.new_buffers()
         nn_models.encode(arr, feats, ids, slot_map)
-        ref = nn_inference.reference(model, feats, ids, slot_map)
-        if np.abs(np.array(jit_results["probs"][key]) - ref).max() > 1e-4:
+        ref, ref_who = nn_inference.reference(model, feats, ids, slot_map)
+        if (np.abs(np.array(jit_results["probs"][key]) - ref).max() > 1e-4
+                or np.abs(np.array(jit_results["who"][key]) - ref_who).max() > 1e-4):
             bad.append(key)
     assert not bad, f"compiled forward and the reference differ: {bad}"
 
 
+def test_compiled_leaf_value_prices_each_death_by_worth(jit_results):
+    """On the sampled scenarios, with their mixed worths, the compiled leaf value is outcome_value run in
+    Python on the reference's outputs"""
+    assert jit_results["inference"] == "ok", jit_results["inference"]
+    model = nn_weights.random_model(seed=11)
+    for split in SPLITS:
+        arr = scenario_battle(scenario(1, split))
+        feats, ids, slot_map = nn_models.new_buffers()
+        nn_models.encode(arr, feats, ids, slot_map)
+        probs, who = nn_inference.reference(model, feats, ids, slot_map)
+        worth = np.zeros(6)
+        exists, alive = nn_inference.my_slots(arr, feats, slot_map, worth)
+        turn_penalty = min(0.10, arr[_FIELD_TURN] * 0.0005)
+        want = nn_inference.outcome_value(probs, who, exists, alive, worth, turn_penalty, np.zeros(6),
+                                          np.zeros(7))
+        assert np.allclose(jit_results["leaf_worths"][split], want, atol=1e-4), split
+
+
 def test_compiled_leaf_value_follows_the_probabilities(jit_results):
     """The compiled leaf value is each win class's value less the turn penalty, floored like evaluate_terminal's,
-    weighted by the compiled probabilities"""
+    weighted by the compiled probabilities (these scenarios have every worth at 100)"""
     assert jit_results["network_search"] == "ok", jit_results["network_search"]
     for key in SCENARIOS:
         probs = np.array(jit_results["probs"][key])

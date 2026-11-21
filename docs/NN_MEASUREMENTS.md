@@ -406,3 +406,269 @@ Easy fights have nothing left to gain and hopeless ones barely move: the gain is
 - By difficulty: up to 0.1 gains +0.116 / +0.085 (118), 0.1-0.5 +0.064 / +0.080 (182).
 - Still mostly deaths: 0.34-0.43 per win against 0.61-0.78. Roark 1 gains the most (value 0.56-0.61 against
   0.28-0.37, 34 scenarios). Network battles again search more decisions (19-20 against 11-12).
+
+## Step 6, Gate 1 Stage B (2026-11-20)
+
+Data: `search_all_1000`, sampler version 3 (worths, 60% set teams), all 9 splits, stopped at 7.0M states after
+about 14 h: 16,854 shards, about 675k battles, 6.32M training rows, 703,140 validation rows from 67,610 held-out
+battles. `make_model train` defaults (lam 1.0, 6 epochs, batch 1024), the first share of the shards, the same
+validation set. Training took 5.2 min (5%) to 16.4 min (100%), about 2.7 min per epoch on all the data. The
+16-rollout baseline took 262 s once, then about 3 min per model. Gate 1 against it: Brier 0.1236, value error
+0.0661. Reports in `.nn_data/models/<name>/gate1_search_all_1000.md`, the chain's log in
+`.nn_data/stage_b_curve.log`. The worth isn't encoded yet and the head is still the 7-class one.
+
+| Model       | Widths    | Train rows | Val CE | Brier  | Value err | Train loss | Splits passing | Worst decile (split) |
+| ----------- | --------- | ---------- | ------ | ------ | --------- | ---------- | -------------- | -------------------- |
+| all_share05 | 32/64/128 | 318k       | 0.5647 | 0.0863 | 0.0381    | 0.5010     | 4 of 9         | 8.7 (Gardenia)       |
+| all_share1  | 32/64/128 | 634k       | 0.5377 | 0.0799 | 0.0348    | 0.4519     | 4 of 9         | 10.9 (Byron)         |
+| all_share25 | 32/64/128 | 1.58M      | 0.5063 | 0.0716 | 0.0313    | 0.4363     | 4 of 9         | 8.3 (Byron)          |
+| all_share5  | 32/64/128 | 3.16M      | 0.4863 | 0.0671 | 0.0294    | 0.4299     | 7 of 9         | 6.2 (Gardenia)       |
+| all_100     | 32/64/128 | 6.32M      | 0.4659 | 0.0637 | 0.0282    | 0.4346     | 8 of 9         | 5.3 (Byron)          |
+| all_w48     | 48/96/192 | 6.32M      | 0.4719 | 0.0637 | 0.0282    | 0.4201     | 6 of 9         | 5.7 (Gardenia)       |
+
+`all_100` per split (worst decile: predicted minus won, in points):
+
+| Split    | Battles | Won | Brier net | Brier rollouts | Value err net | Value err rollouts | Worst decile | Gate 1 |
+| -------- | ------- | --- | --------- | -------------- | ------------- | ------------------ | ------------ | ------ |
+| All      | 67,610  | 36% | 0.0637    | 0.1236         | 0.0282        | 0.0661             | -2.1         | pass   |
+| Roark    | 6,035   | 57% | 0.0770    | 0.1761         | 0.0421        | 0.1305             | -2.9         | pass   |
+| Gardenia | 7,255   | 29% | 0.0527    | 0.0954         | 0.0237        | 0.0549             | -3.8         | pass   |
+| Fantina  | 7,243   | 35% | 0.0676    | 0.1289         | 0.0275        | 0.0614             | -3.9         | pass   |
+| Maylene  | 7,094   | 40% | 0.0727    | 0.1347         | 0.0343        | 0.0745             | +3.3         | pass   |
+| Wake     | 7,927   | 33% | 0.0496    | 0.0979         | 0.0242        | 0.0617             | -2.0         | pass   |
+| Byron    | 7,853   | 39% | 0.0749    | 0.1651         | 0.0335        | 0.0747             | +5.3         | fail   |
+| Candice  | 7,765   | 34% | 0.0630    | 0.1174         | 0.0285        | 0.0596             | -1.4         | pass   |
+| Volkner  | 7,564   | 32% | 0.0544    | 0.0951         | 0.0237        | 0.0536             | -2.1         | pass   |
+| Champion | 8,874   | 28% | 0.0644    | 0.1111         | 0.0213        | 0.0412             | +2.9         | pass   |
+
+- Every model beats 16 rollouts on Brier and value error in every split, with every CI below 0, even on 5% of
+  the data. Every failure is calibration.
+- The curve hasn't flattened. Per doubling from 25%: CE 0.020, Brier 0.004, value error 0.0015. That's
+  smaller than Stage A's 0.025-0.03 CE, and value error flattens first.
+- The gap between train loss and validation shrinks from 0.06-0.09 to 0.03 at 100%, and the train loss stops
+  falling (0.430 at 50%, 0.435 at 100%). The more data, the closer 32/64/128 gets to what it can fit.
+- The wider net has the lower train loss (0.420) and the worse validation CE (0.472 against 0.466), with the
+  same Brier and value error. At 7M states it overfits, so capacity isn't the limit yet.
+- Calibration per split: a split has about 7,000 battles, and a battle's states share one outcome. If they
+  all fell in one decile, its won share would move by about ±3.5 points (95%) from noise alone. They spread
+  over several deciles, so the real noise is smaller, but not by much. Byron's 5.3 at decile 7 (the predicted
+  win too high) and the wider net's misses are close to that size. Stage A saw a 4-point miss from the seed
+  alone.
+
+## WORTH_PLAN Step 7, the who head, Gate 1 (2026-11-20)
+
+Data: `search_all_1000` restarted on the same sampler and stopped at 10.0M states: 23,998 shards, 9.00M training
+rows, 999,452 validation rows from 96,171 held-out battles. The held-out set grew with the data, so it isn't
+`all_100`'s set. `who_all`: 32/64/128 with a 32-wide who head, worth as a Pokemon input, `make_model train`
+defaults, 220 s per epoch (22.8 min), best at epoch 6. Gate 1 took 5.7 min, 50 s of it for the 16-rollout cache
+of the 6,696 new shards. Report in `.nn_data/models/who_all/gate1_search_all_1000.md`, the chain's log in
+`.nn_data/stage_b_who.log`.
+
+| Model   | Train rows | Val CE | Who nll | Brier  | Splits passing | Worst decile (split) |
+| ------- | ---------- | ------ | ------- | ------ | -------------- | -------------------- |
+| all_100 | 6.32M      | 0.4659 |         | 0.0637 | 8 of 9         | 5.3 (Byron)          |
+| who_all | 9.00M      | 0.4540 | 0.1363  | 0.0617 | 9 of 9         | 4.0 (Roark)          |
+
+`who_all` per split. Value error is against each battle's real worth-weighted value (`trainset.real_values`), so
+it isn't comparable with `all_100`'s (worth 100, the old class values). Death Brier is over each live Pokemon of
+mine, dead at the end of a won battle or not; it's reported, not gated.
+
+| Split    | Battles | Won | Brier net | Brier rollouts | Value err net | Value err rollouts | Death Brier net | Death Brier rollouts | Worst decile | Gate 1 |
+| -------- | ------- | --- | --------- | -------------- | ------------- | ------------------ | --------------- | -------------------- | ------------ | ------ |
+| All      | 96,171  | 36% | 0.0617    | 0.1230         | 0.0331        | 0.0900             | 0.0540          | 0.0756               | -1.8         | pass   |
+| Roark    | 8,604   | 57% | 0.0736    | 0.1726         | 0.0474        | 0.1624             | 0.0617          | 0.0951               | -4.0         | pass   |
+| Gardenia | 10,341  | 28% | 0.0505    | 0.0911         | 0.0281        | 0.0743             | 0.0386          | 0.0542               | -3.3         | pass   |
+| Fantina  | 10,347  | 35% | 0.0632    | 0.1262         | 0.0310        | 0.0820             | 0.0517          | 0.0700               | -3.5         | pass   |
+| Maylene  | 10,059  | 40% | 0.0695    | 0.1374         | 0.0396        | 0.1021             | 0.0630          | 0.0871               | +2.0         | pass   |
+| Wake     | 11,261  | 33% | 0.0503    | 0.0988         | 0.0271        | 0.0815             | 0.0452          | 0.0667               | -1.7         | pass   |
+| Byron    | 11,141  | 40% | 0.0728    | 0.1662         | 0.0412        | 0.1061             | 0.0673          | 0.0947               | +3.5         | pass   |
+| Candice  | 11,064  | 34% | 0.0628    | 0.1171         | 0.0346        | 0.0835             | 0.0583          | 0.0783               | -2.1         | pass   |
+| Volkner  | 10,731  | 32% | 0.0530    | 0.0959         | 0.0263        | 0.0728             | 0.0479          | 0.0664               | -2.1         | pass   |
+| Champion | 12,623  | 28% | 0.0629    | 0.1115         | 0.0268        | 0.0643             | 0.0559          | 0.0742               | -2.1         | pass   |
+
+- Gate 1 Stage B passes in every split. Every Brier and value-error CI is below 0, and the net beats the rollouts
+  on death Brier in every split too.
+- CE fell 0.012 for 1.42x the rows, on a bigger held-out set. The curve's 0.020 per doubling predicts 0.010,
+  so the worth input and the who head didn't hurt the class head.
+- Byron's miss went from +5.3 to +3.5. Roark's worst decile got worse (-2.9 to -4.0, the net too low at 25%),
+  within the noise the Stage B section estimates.
+- The rollouts' value error is 0.090 against the worth-aware value (0.066 against the old class values). The
+  target is new, so neither number compares with the old one.
+
+Leaf cost, `benchmarks.run quick` right after (report `benchmarks/results/2026-11-20_2045.md`, random weights,
+32/64/128, background 0-7%): the forward is 2.7-3.0 µs slower than on 2026-11-19 in every split (+17-21%, the
+who head), and `leaf_value` adds 0.5-0.7 µs over evaluate for the set enumeration. `leaf_value` costs 22.1 µs
+(Roark) to 30.7 µs (Champion), against the 30 µs budget.
+
+## Gate 2 Stage B, the who head (2026-11-20)
+
+`python -m benchmarks.run gate2c --long` with `who_all`: report `benchmarks/results/2026-11-20_2112.md`, battles
+in `benchmarks/results/arena/2026-11-20_2112.json`. The contested set now holds 300 scenarios per split
+(`make_bench_set --contested`, a seed per split, 1,324-1,525 draws per split, Roark's 300 unchanged). Network
+against rollouts at 0.1 and 0.5 s per decision, 8 pinned workers, 88 minutes for 10,800 battles. Background load
+at the start 18% (the smoke run had just ended).
+
+Network minus rollouts at the same budget, paired. Death cost is win minus value (deaths, worth, turn penalty
+and floor), so value = wins - death cost.
+
+| Split    | Value 0.1 s    | Value 0.5 s    | Wins 0.1 s | Wins 0.5 s | Death cost 0.1 s | Death cost 0.5 s | Gate 2 0.1 / 0.5 s |
+| -------- | -------------- | -------------- | ---------- | ---------- | ---------------- | ---------------- | ------------------ |
+| Roark    | +0.083 ± 0.052 | +0.003 ± 0.053 | +0.020     | -0.073     | -0.063           | -0.076           | pass / fail        |
+| Gardenia | +0.077 ± 0.054 | +0.021 ± 0.055 | +0.003     | -0.050     | -0.073           | -0.071           | pass / fail        |
+| Fantina  | +0.133 ± 0.050 | +0.074 ± 0.055 | +0.040     | +0.013     | -0.093           | -0.060           | pass / pass        |
+| Maylene  | +0.013 ± 0.053 | -0.017 ± 0.055 | -0.033     | -0.087     | -0.046           | -0.070           | fail / fail        |
+| Wake     | +0.085 ± 0.053 | +0.049 ± 0.055 | -0.003     | -0.037     | -0.088           | -0.086           | pass / fail        |
+| Byron    | +0.051 ± 0.051 | +0.065 ± 0.044 | -0.020     | -0.020     | -0.071           | -0.085           | fail / pass        |
+| Candice  | +0.000 ± 0.053 | +0.048 ± 0.051 | -0.040     | -0.007     | -0.040           | -0.054           | fail / fail        |
+| Volkner  | +0.038 ± 0.052 | +0.039 ± 0.049 | -0.027     | -0.017     | -0.064           | -0.055           | fail / fail        |
+| Champion | +0.065 ± 0.049 | +0.081 ± 0.048 | -0.023     | -0.010     | -0.088           | -0.091           | pass / pass        |
+| All      | +0.060 ± 0.017 | +0.040 ± 0.017 | -0.009     | -0.032     | -0.070           | -0.072           | pass / pass        |
+
+- Overall Gate 2 passes at both budgets. Per split, 5 of 9 pass at 0.1 s and 3 of 9 at 0.5 s, and no split is
+  significantly below 0.
+- The gain is all in deaths. The death cost is lower in every split at both budgets (All: -0.070 ± 0.012 and
+  -0.072 ± 0.011), and the worth lost per win drops in every split (Roark 0.5 s: 43 to 19). Wins are level at
+  0.1 s (-0.009 ± 0.019) and 3.2 points lower at 0.5 s (-0.032 ± 0.018).
+- From 0.1 to 0.5 s rollouts gain 4.3 points of wins (74.3% to 78.6%) and value 0.050; the network gains 2.0
+  points (73.4% to 75.4%) and 0.030. Roark to Wake, the network's value barely moves with 5x the time (Roark
+  0.718 to 0.706); Byron to Champion it gains 0.04-0.08.
+- A split's CI is about ±0.05. At the pooled effect, one split passes with probability 0.64 at 0.1 s and 0.37 at
+  0.5 s. At 0.5 s the splits don't differ beyond noise (Cochran's Q 12.0 on 8 df, p 0.15); at 0.1 s they do
+  (Q 19.2, p 0.014: Fantina +0.133 high, Maylene +0.013 and Candice +0.000 low).
+- Network battles take more decisions (15.9 against 11.7 at 0.1 s). From Byron on, an iteration with the
+  network costs more than a rollout (Candice 42 against 32 µs, Volkner 48 against 34 at 0.1 s), so it gets
+  19-27% fewer iterations there (3% in Roark).
+- Stage A's Roark numbers (+0.082 ± 0.047 at 0.5 s) were on the version 2 contested set with another model,
+  so they don't compare with Roark's +0.003 here.
+
+## Gate 2 at the app's search length (2026-11-21)
+
+`python -m benchmarks.run gate2app --long` with `who_all`: report `benchmarks/results/2026-11-20_2331.md`, battles
+in `benchmarks/results/arena/2026-11-20_2331.json`. The first 100 contested scenarios of each split (900), 10 s
+per decision (about 150k iterations, like a search in the app), 8 pinned workers, 6.6 hours for 1,800 battles.
+Background load at the start 22%. The 0.1 and 0.5 s numbers below are the same 900 scenarios in the 2026-11-20
+gate2c run.
+
+Network minus rollouts at 10 s, paired (value = wins - death cost, as above), and Gate 2 per split on these 900
+at the three budgets.
+
+| Split    | Value 10 s     | Wins 10 s | Death cost 10 s | Gate 2 0.1 / 0.5 / 10 s |
+| -------- | -------------- | --------- | --------------- | ----------------------- |
+| Roark    | -0.010 ± 0.089 | -0.050    | -0.040          | pass / fail / fail      |
+| Gardenia | +0.007 ± 0.095 | -0.030    | -0.037          | fail / fail / fail      |
+| Fantina  | +0.098 ± 0.078 | +0.000    | -0.098          | pass / pass / pass      |
+| Maylene  | +0.124 ± 0.080 | +0.080    | -0.044          | fail / fail / pass      |
+| Wake     | +0.040 ± 0.086 | +0.010    | -0.030          | pass / fail / fail      |
+| Byron    | +0.111 ± 0.078 | +0.030    | -0.081          | fail / pass / pass      |
+| Candice  | +0.055 ± 0.096 | +0.080    | +0.025          | fail / fail / fail      |
+| Volkner  | +0.097 ± 0.090 | +0.050    | -0.047          | pass / fail / pass      |
+| Champion | +0.078 ± 0.082 | +0.040    | -0.038          | fail / fail / fail      |
+| All      | +0.067 ± 0.029 | +0.023    | -0.043          | pass / pass / pass      |
+
+All 900 by budget, rollouts / network. Clean wins: battles won with no deaths, as a share of all battles.
+
+| Budget | It/decision       | Value         | Paired value   | Wins          | Deaths/win  | Worth lost/win | Clean wins    |
+| ------ | ----------------- | ------------- | -------------- | ------------- | ----------- | -------------- | ------------- |
+| 0.1 s  | 2,562 / 2,168     | 0.537 / 0.607 | +0.069 ± 0.031 | 72.7% / 71.8% | 1.09 / 0.71 | 77 / 36        | 27.1% / 38.0% |
+| 0.5 s  | 13,604 / 12,312   | 0.596 / 0.632 | +0.036 ± 0.030 | 76.3% / 74.3% | 0.92 / 0.65 | 63 / 34        | 33.8% / 42.1% |
+| 10 s   | 149,760 / 154,212 | 0.606 / 0.672 | +0.067 ± 0.029 | 76.3% / 78.7% | 0.85 / 0.62 | 55 / 32        | 34.2% / 45.4% |
+
+- Gate 2 passes overall at 10 s, +0.067 ± 0.029, the same size as at 0.1 s (+0.069). 4 of 9 splits pass alone
+  and 8 of 9 are above 0; Roark is lowest (-0.010 ± 0.089). With 100 per split a split's CI is ±0.08-0.10,
+  wider than the effect.
+- The gap doesn't shrink with time: the gap at 10 s minus the gap at 0.5 s is +0.031 ± 0.041, minus the gap at
+  0.1 s -0.003 ± 0.041. The 0.5 s loss of wins (3.2 points on the 2,700) isn't there at 10 s: +2.3 ± 3.0 points.
+- Rollouts stop improving after 0.5 s: 10 s minus 0.5 s is +0.010 ± 0.029 in value and 0.0 points of wins. The
+  network keeps improving: +0.041 ± 0.029 and 4.4 points. The network at 0.1 s matches rollouts at 10 s in value
+  (+0.001 ± 0.030) with 4.5 points fewer wins and fewer deaths.
+- The death cost is 0.043 ± 0.018 lower (0.06-0.08 at the short budgets): deaths per win 0.85 to 0.62, worth lost
+  per win 55 to 32, clean wins 34.2% to 45.4%. Candice is the one split where it's higher (+0.025 ± 0.063), with
+  8 points more wins.
+- Network battles take more decisions, 15.1 against 10.5 (wins 14.9 against 10.8, losses 15.8 against 9.4), and
+  the stop rule fires on 23.7% of the network's decisions against 34.9%. The network searched 32.1 hours over
+  the 900 battles, rollouts 20.0. Iterations per decision are about level at this length.
+
+## Why network battles take more decisions (2026-11-21)
+
+Scratch replays (not in the repo): gate2app's 900 scenarios, both arms at 2,500 iterations per decision instead of
+a clock (the backend's loop and stop rule, gate2's seeds, so the battles repeat exactly), every decision logged,
+then replayed again with `who_all`'s estimate of every decision state. At this budget network battles take 16.2
+decisions against 11.4, about the same gap as at 0.1-10 s. Value +0.041, wins 72.8% against 76.6%.
+
+Per battle, network minus rollouts, paired:
+
+| Per battle    | Rollouts | Network | Difference   |
+| ------------- | -------- | ------- | ------------ |
+| Decisions     | 11.38    | 16.16   | +4.78 ± 0.98 |
+| Damaging move | 6.90     | 8.05    | +1.15 ± 0.32 |
+| Status move   | 1.52     | 4.17    | +2.65 ± 0.53 |
+| Switch        | 1.73     | 2.89    | +1.16 ± 0.34 |
+| After a faint | 1.17     | 1.00    | -0.17 ± 0.08 |
+
+- The extra decisions are extra turns (+4.87 turns), played slower: 0.055 of the foe's party HP dealt per turn
+  against 0.079, 0.038 taken against 0.055, 6.2 turns per foe KO against 4.3. The status moves that grow most
+  are defensive or stalling: Protect 34 per 100 battles against 12, Rest 26 against 7, Substitute 19 against 10,
+  Synthesis 14 against 4, Endure 11 against 3, Recover 9 against 1, plus sleep, accuracy and evasion moves
+  (Hypnosis, Flash, Double Team, Sleep Powder). 31% of the network's switches go back to the Pokemon it left
+  within 3 decisions, against 19%.
+- It's a tail. The median battle is 11 decisions against 10. 62 network battles go past 40 decisions (18 with
+  rollouts), 8 past 100 (none), and without the 62 the gap is 1.7 decisions. 11% of network battles have 10+
+  decisions in a row that don't hurt the foe, against 3%.
+- The tail loses. In those 99 battles the network wins 55% where rollouts win 84% of the same scenarios (paired
+  value -0.139 ± 0.093). In the other 792 the network is ahead by +0.063 ± 0.032.
+- The network overrates the positions its own search picks, and more the longer the stall. Its win estimate at
+  each decision against how the battle ended:
+
+| Played by | No-damage run so far | Decisions | Estimated win | Real win |
+| --------- | -------------------- | --------- | ------------- | -------- |
+| Rollouts  | 0                    | 5,712     | 75.3%         | 80.7%    |
+| Rollouts  | 3-5                  | 845       | 50.5%         | 61.9%    |
+| Rollouts  | 10+                  | 232       | 46.5%         | 64.7%    |
+| Network   | 0                    | 6,521     | 80.2%         | 75.6%    |
+| Network   | 3-5                  | 1,646     | 75.0%         | 61.2%    |
+| Network   | 6-9                  | 753       | 77.3%         | 55.4%    |
+| Network   | 10+                  | 1,604     | 88.4%         | 54.1%    |
+
+- On positions rollouts reach the network is a little pessimistic everywhere (it predicts the 1000-iteration
+  rollout search, which plays worse than this one). On positions its own search reaches it is optimistic, by
+  34 points 10+ decisions into a stall. The search keeps choosing moves into positions whose estimate is too
+  high, and stall moves lead to positions the training data rarely has (its rollout search plays few of them).
+- The turn penalty isn't it: the network's estimate in those stalls is 0.24 too high in value, against 0.0005 a
+  turn of penalty.
+
+## How much data: the noise floor and a doubling in play (2026-11-21)
+
+Scratch measurements (not in the repo), for Step 8's generation size.
+
+The floor: 630 held-out positions of `search_all_1000` (70 per split), each played on 16 times by the data player
+(search at 1000 iterations, datagen's play) with fresh seeds. The replays win 34.9%, the stored outcomes 34.0%.
+
+| On these positions                                   | Brier  | Value error |
+| ---------------------------------------------------- | ------ | ----------- |
+| `who_all` against the stored outcome                 | 0.0659 | 0.0329      |
+| Floor: the outcome's own noise, no network beats it  | 0.0438 | 0.0245      |
+| `who_all` against the real chance (noise taken out)  | 0.0217 | 0.0112      |
+
+- About a third of `who_all`'s Brier is learnable, the rest is luck in the outcomes. Its win estimate is off
+  from the real chance by about 15 points (rms), its value by about 0.11.
+- Stage B's learning curve (the `all_*` models, Step 6 Gate 1 Stage B) fitted with a floor, `L = floor + a n^-b`,
+  puts the floors at 0.0455 (Brier) and 0.0238 (value error), close to the measured ones. Its gains per doubling
+  are shrinking: Brier 0.0064, 0.0063, 0.0045, 0.0034, value error 0.0033, 0.0027, 0.0019, 0.0012, from 5% to
+  100%. CE stays near 0.020. On the fit, each doubling now removes about 15% of the learnable Brier, and halving
+  it takes about 13 times the data.
+
+A doubling in play: `who_share25` and `who_share5`, `who_all`'s settings on the first 25% and 50% of the shards
+(13-14 minutes each), against `who_all` on the whole contested set (2,700) at 2,500 iterations per decision,
+gate2's seeds, paired.
+
+| Model         | Train rows | Val CE | Brier  | Win   | Value | Deaths/win | Turns |
+| ------------- | ---------- | ------ | ------ | ----- | ----- | ---------- | ----- |
+| `who_share25` | 2.25M      | 0.4895 | 0.0682 | 70.0% | 0.585 | 0.72       | 15.9  |
+| `who_share5`  | 4.50M      | 0.4699 | 0.0647 | 71.1% | 0.596 | 0.71       | 16.0  |
+| `who_all`     | 9.00M      | 0.4540 | 0.0617 | 73.6% | 0.618 | 0.69       | 15.7  |
+
+- 25% to 50%: value +0.011 ± 0.018, wins +1.1 ± 2.0 points. 50% to 100%: +0.022 ± 0.017, +2.4 ± 1.9. So a
+  doubling is worth about +0.016 in play, nearly all of it wins.
+- Turns per battle don't move with the data (15.9, 16.0, 15.7): more data of the same kind doesn't fix the stalls.
+  At this budget the stall battles cost about 0.015 of value over the whole set (-0.139 in 11% of battles),
+  about one doubling's worth.

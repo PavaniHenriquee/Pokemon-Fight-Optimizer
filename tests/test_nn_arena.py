@@ -107,16 +107,18 @@ def test_bench_set_is_stored_and_builds():
 
 
 def test_contested_set_is_stored_contested_and_apart_from_the_bench_set():
-    """300 Roark scenarios, each with a stored 32-rollout estimate in (0, 0.5], none in the bench set"""
+    """300 scenarios per split, each with a stored 32-rollout estimate in (0, 0.5], none in the bench set"""
     data = load_contested_set()
-    roark, estimates = data["roark"], data["estimates"]
-    assert len(roark) == 300 and set(estimates) == set(roark)
-    assert all(s["split"] == "Roark" for s in roark.values())
-    assert all(arena.contested(estimates[k][0]) for k in roark)
+    estimates = data["estimates"]
+    parts = [data[split.lower()] for split in SPLITS]
+    assert set(estimates) == {k for part in parts for k in part}
     bench = {json.dumps(v, sort_keys=True) for part in ("roark", "cost_sample") for v in BENCH[part].values()}
-    assert not bench & {json.dumps(v, sort_keys=True) for v in roark.values()}
-    for scn in list(roark.values())[:20]:
-        assert scenario_battle(scn).size == 12 * POK_LEN + FIELD_LEN
+    for split, part in zip(SPLITS, parts):
+        assert len(part) == 300 and all(s["split"] == split for s in part.values())
+        assert all(arena.contested(estimates[k][0]) for k in part)
+        assert not bench & {json.dumps(v, sort_keys=True) for v in part.values()}
+        for scn in list(part.values())[:20]:
+            assert scenario_battle(scn).size == 12 * POK_LEN + FIELD_LEN
 
 
 def test_contested_is_above_0_and_at_most_half():

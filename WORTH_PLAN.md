@@ -121,7 +121,8 @@ The rest are proposals until you OK them.
     in Setup. Rollouts stay as the fallback when weights are missing.
 11. **The override.** Setup shows each member's worth in an editable field, and a Compute button fills them in.
     It isn't saved to `box.json`, because it depends on the party and on how far the run has got.
-12. **The network's outcome changes.** Loss / win with 0-5 deaths says how many died, not who, so it can't
+12. **(replaced 2026-11-20, your call: the 7 classes stay and a who head says which die, see Step 7)** **The
+    network's outcome changes.** Loss / win with 0-5 deaths says how many died, not who, so it can't
     price a death by worth. The cost is a plain sum over the dead Pokemon, so the expected value needs only:
     the chance of a win, the chance of a win with at least one death (the fixed 0.10), and for each of my
     Pokemon the chance of a win with that one dead. Proposed head (Step 7): 3 classes (loss, clean win, win
@@ -359,27 +360,42 @@ states/h (Stage A 412k), 0.28 KB/state, 36% of draws dropped as nearly decided (
 
 ### Step 7: the network (with Stage B's training)
 
-This replaces `NN_PLAN.md`'s 7-class value head. Confirm the design below with me when the step starts, then
-rewrite that decision in `NN_PLAN.md`.
+**(your call, 2026-11-20) The 7 classes stay and a who head is added; the 3-class design was dropped.** On
+843 shards of Stage B's data, 5.6% of wins end on the 0.05 floor (mostly 3-5 deaths), and there a plain sum
+over per-Pokemon outputs is 0.70 below the real value (0.039 over all wins). It can go below a loss (four
+deaths at 100: 0.90 - 1.32), and flooring the total doesn't help, since the floor applies per outcome.
 
-- **Outcome classes go from 7 to 3:** loss, clean win, win with deaths. The split into 1-5 deaths is no
-  longer used by the value.
-- **One output per Pokemon of mine:** "wins and this one is dead", a sigmoid computed from that Pokemon's own
-  encoding plus the shared context, like Step 10's policy head scores switches. Bench order means nothing to
-  the network, so it can't be an output per slot position.
-- **Known cases are fixed, not predicted:** a Pokemon already dead gets the win chance itself, an empty slot
-  gets 0. This replaces `inference.mask_classes`' masking of impossible death counts.
-- **Value:** `P(win) - 0.10 · P(win with deaths) - Σ 0.33 · w_i / 100 · P(win and i dead)`, computed at run
-  time from the outputs, so changing the numbers still needs no retraining. `dead` for `_backprop` and the
-  app's average deaths is the sum of the per-Pokemon outputs.
-- **Labels:** both come from Step 6's `dead_mask` and `outcome`. `trainset.CLASS_VALUES`, `soft_target`,
-  `weights.CLASS_NAMES` and Gate 1's value error follow the new outputs. How the search's root distribution
-  (`counts`, 7 classes) feeds the soft target is settled here; since Step 6 the shards also store the
-  iterations' per-slot death counts (`dead_counts`), so the per-Pokemon outputs can get one too.
-- Worth becomes an encoded input (`coverage.py`, `ENCODER_VERSION`), so the network can learn that the search
-  plays differently around a valuable Pokemon.
-- A parity test against `inference.reference`. Gates 1 and 2 run with the scenarios' worths.
-- Then the estimator switch from decision 10.
+**Code done (2026-11-20), training and the gates next.**
+
+- **Who head:** each live Pokemon of mine gets a logit from its own encoding, head2's output and whether it's
+  active (`who1` 32 wide, then `who2`; the same weights for every Pokemon, so bench order means nothing).
+  Given that k of the live ones die in a win, the chance it's exactly the set S is `prod exp(l_i) / e_k`.
+- **Value** (`inference.outcome_value`): every set of the live ones (at most 64) with its count's class,
+  priced like `evaluate_terminal`: the 0.10 step, `0.33 · w_i / 100` per death (the ones already dead
+  included), the turn penalty and the floor. Exact for any worths and numbers given the outputs, so changing
+  them needs no retraining. Every worth at 100 gives the old class formula exactly. `dead` for `_backprop` is
+  the classes' expected count (decision 6). An already-dead Pokemon is always in the set, an empty slot never.
+- **Labels:** the classes as before; the who head trains on won battles only, -log of the real dead set's
+  chance given its size (`train.who_nll`, from `dead_mask`). `soft_target` and lam are unchanged (lam 1.0 by
+  default, so the search's counts don't enter), and `dead_counts` stays unused for now. Loss: CE plus
+  `WHO_WEIGHT` (1.0) times who_nll, and the best epoch is the lowest sum on validation.
+- **Worth is an input:** Pokemon feature `worth` = w / 400 (`WORTH_CAP`), 0 for the foe. `weights.FORMAT` 2,
+  so older weights files are refused.
+- **Gate 1:** value error against each battle's real worth-weighted value (`trainset.real_values`), the 16
+  rollouts scored with their own mean real value (cache `rollouts16w/`), plus a death Brier per live
+  Pokemon of mine, reported but not gated. `trainset.CLASS_VALUES` is gone (worth 100 only).
+- Tests: torch against `inference.reference`, the compiled forward against it, `outcome_value` against a
+  brute-force enumeration and a certain outcome against `evaluate_terminal`, `who_nll` against brute force.
+- **Trained, Gate 1 passed (2026-11-20):** `who_all` on 10.0M states of Stage B's data passes Gate 1 in all 9
+  splits, every decile within 4.0 points. Brier 0.062 against 0.123 for 16 rollouts, value error 0.033
+  against 0.090, death Brier 0.054 against 0.076. The leaf costs 22-31 µs (`docs/NN_MEASUREMENTS.md`).
+- **Gate 2 (2026-11-20):** passes overall (+0.060 ± 0.017 at 0.1 s, +0.040 ± 0.017 at 0.5 s), 5 of 9 splits at
+  0.1 s and 3 of 9 at 0.5 s. The death cost is 0.07 lower and the worth lost per win drops in every split;
+  wins are level at 0.1 s and 3.2 points lower at 0.5 s (`docs/NN_MEASUREMENTS.md`). Waiting for your call.
+- **Gate 2 at 10 s per decision (2026-11-21):** passes overall (+0.067 ± 0.029), 4 of 9 splits alone, 8 of
+  9 above 0. Wins 2.3 points higher (not significant), death cost 0.043 lower, worth lost per win 55 to 32
+  (`docs/NN_MEASUREMENTS.md`). Waiting for your call.
+- Then Gate 2 per split and the estimator switch from decision 10.
 
 ## Open (your call)
 
@@ -400,5 +416,5 @@ rewrite that decision in `NN_PLAN.md`.
 
 Not made yet (see "How to use this file"). Each is done in the step named.
 
-- `NN_PLAN.md`: the 7-class value head decision is replaced by Step 7's head (Step 7).
+- (done 2026-11-20) `NN_PLAN.md`: the 7-class value head decision now has Step 7's who head (Step 7).
 - `CLAUDE.md`: a line for this file under "Notes files" (not decided, ask first).

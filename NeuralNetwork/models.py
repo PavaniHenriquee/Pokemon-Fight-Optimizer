@@ -31,7 +31,7 @@ from Models import constants as _constants, idx_const as _idx_const
 from Models.idx_const import (
     POK_LEN, MOVE_STRIDE, OFFSET_MOVE, SIDE_REFLECT_TURNS, SIDE_LIGHT_SCREEN_TURNS, SIDE_MIST_TURNS,
     SIDE_SAFEGUARD_TURNS, SIDE_LUCKY_CHANT_TURNS, SIDE_TAILWIND_TURNS, SIDE_TOXIC_SPIKES, SIDE_SPIKES,
-    SIDE_WISH_TURNS, SIDE_FUTURE_TURNS, SIDE_FUTURE_DAMAGE,
+    SIDE_WISH_TURNS, SIDE_FUTURE_TURNS, SIDE_FUTURE_DAMAGE, WORTH_CAP,
 )
 from Models.helper import (
     VolStatus, VolStatus2, SideCondition, Types, Status, Weather, Potions, Enemy_AI_Knows,
@@ -56,7 +56,7 @@ from Models.constants import (
     _POK_YAWN_TURNS, _POK_PERISH_TURNS, _POK_UPROAR_TURNS, _POK_CONSEC_COUNT, _POK_LAST_MOVE_ID,
     _POK_CONSUMED_ITEM, _POK_ITEM_KNOCKED_OFF, _POK_AB_KNOWN, _POK_SEMI_INV_MOVE,
     _POK_METRONOME_COUNT, _POK_SUB_HP, _POK_CHOICE_LOCK, _POK_EMBARGO_TURNS, _POK_HEAL_BLOCK_TURNS,
-    _POK_MAGNET_RISE_TURNS, _POK_RAMPAGE_TURNS, _POK_STOCKPILE, _POK_LOCK_ON_TURNS, _POK_AB_ID,
+    _POK_MAGNET_RISE_TURNS, _POK_RAMPAGE_TURNS, _POK_STOCKPILE, _POK_LOCK_ON_TURNS, _POK_AB_ID, _POK_WORTH,
     _ITEM_ID,
     _MOVE_ID, _MOVE_CATEGORY, _MOVE_TARGET, _MOVE_POWER, _MOVE_ACCURACY,
     _MOVE_CRIT_RATIO, _MOVE_WILL_CRIT, _MOVE_OH_KO, _MOVE_PRIORITY, _MOVE_IGNORE_IMMUNITY, _MOVE_PP,
@@ -194,6 +194,7 @@ POK_NAMES = (
     + _onehot('type', TYPE_NAMES)
     + _onehot('vol', tuple(k.lower() for k, _ in VOL_BITS))
     + _onehot('vol2', tuple(k.lower() for k, _ in VOL2_BITS))
+    + ('worth',)
 )
 POK_LEN_NN = len(POK_NAMES)
 
@@ -534,7 +535,9 @@ def _write_pokemon(out, c, pok):
         out[c + t2 - 1] = 1.0
     c += N_TYPES
     c = _bitmap(out, c, pok[_POK_VOL_STATUS], _VOL_MASKS)
-    return _bitmap(out, c, pok[_POK_VOL_STATUS2], _VOL2_MASKS)
+    c = _bitmap(out, c, pok[_POK_VOL_STATUS2], _VOL2_MASKS)
+    out[c] = pok[_POK_WORTH] / WORTH_CAP
+    return c + 1
 
 
 # ── Field ─────────────────────────────────────────────────────────────────────

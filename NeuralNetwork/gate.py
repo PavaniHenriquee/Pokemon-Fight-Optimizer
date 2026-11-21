@@ -1,31 +1,42 @@
 """Gate 1 (NN_PLAN Step 6): the network against a 16-rollout estimate on held-out scenarios.
 
-Both predict each held-out state's 7 outcome classes, and both are scored against the battle's real outcome:
+Both predict each held-out state's outcome, and both are scored against the battle's real outcome:
 - Brier on win: (P(win) - won)^2
-- value error: (predicted value - real value)^2, values from trainset.CLASS_VALUES
+- value error: (predicted value - real value)^2, the real one trainset.real_values (worths in, no turn
+  penalty), the network's inference.outcome_value without the turn penalty, the rollouts' their mean real
+  value
 - calibration: states in ten equal-count groups by predicted win %, mean prediction against the share won.
+- death Brier, reported but not part of the gate: over my Pokemon alive at the state, (P(win and it dies) -
+  whether it did)^2
 Differences are paired by state and their 95% CI is over battles (a battle's states are averaged first),
 since states of one battle aren't independent.
 
-The network is the shipped njit forward (inference.evaluate), not torch. The rollout estimate is today's
-rollout_arr from a copy of the state, 16 times, seeded by the row, computed on pinned workers and cached per
-shard under .nn_data/<run>/rollouts16/.
+The network is the shipped njit forward (inference.network_outputs), not torch. The rollout estimate is
+today's rollout_arr from a copy of the state, 16 times, seeded by the row, computed on pinned workers and
+cached per shard under .nn_data/<run>/rollouts16w/ (the classes, the mean real value and per Pokemon of mine
+the share won with it dead).
 """
 import multiprocessing as mp
 import os
 import numpy as np
 import psutil
+from Models.constants import _POK_CURRENT_HP, _POK_ID
+from Models.idx_const import POK_LEN
 from NeuralNetwork import arena
 from NeuralNetwork.datagen import LABEL_ROLLOUTS, data_scenario, outcome_class
-from NeuralNetwork.inference import evaluate, new_buffers
+from NeuralNetwork.inference import HALF, network_outputs
 from NeuralNetwork.scenarios import SPLITS, scenario_battle
-from NeuralNetwork.trainset import CLASS_VALUES, concat_rows, load_rows
+from NeuralNetwork.trainset import concat_rows, load_rows, real_values
 from NeuralNetwork.weights import CLASSES
 from SearchEngine.mcts_eval import rollout_arr
 
-CACHE = "rollouts16"
+CACHE = "rollouts16w"
+CACHE_KEYS = {"counts": "rollouts", "values": "roll_value", "dead": "roll_dead"}  # in the file: in the rows
 DECILES = 10
 CALIBRATION_POINTS = 5.0  # the gate: every decile within 5 points
+_BITS = np.arange(HALF)
+_ID_COLS = _BITS * POK_LEN + _POK_ID
+_HP_COLS = _BITS * POK_LEN + _POK_CURRENT_HP
 
 
 def row_seed(seed, decision):
@@ -33,14 +44,20 @@ def row_seed(seed, decision):
     return int((int(seed) * 1009 + int(decision)) % (2 ** 32))
 
 
-def rollout_counts(state, seed, n=LABEL_ROLLOUTS):
-    """Outcome classes of n of today's rollouts from a copy of state"""
+def rollout_stats(state, seed, n=LABEL_ROLLOUTS):
+    """n of today's rollouts from a copy of state: their outcome classes, their mean real value and per
+    Pokemon of mine (battle_array index) the share that won with it dead"""
     arena.seed_all(seed)
-    counts = np.zeros(CLASSES, dtype=np.int32)
-    for _ in range(n):
-        _, win, dead = rollout_arr(state.copy())
-        counts[outcome_class(win, dead)] += 1
-    return counts
+    classes = np.zeros(n, dtype=np.int64)
+    masks = np.zeros(n, dtype=np.int64)
+    for r in range(n):
+        end = state.copy()
+        _, win, dead = rollout_arr(end)
+        classes[r] = outcome_class(win, dead)
+        masks[r] = arena.dead_mask(end) if win else 0
+    counts = np.bincount(classes, minlength=CLASSES).astype(np.int32)
+    value = real_values(np.repeat(state[None], n, 0), classes, masks).mean()
+    return counts, value, ((masks[:, None] >> _BITS) & 1).mean(0)
 
 
 def _cache_path(shard):
@@ -52,11 +69,13 @@ def _rollout_task(shard):
     path = _cache_path(shard)
     if not os.path.exists(path):
         rows = load_rows(shard, val=True)
-        counts = np.array([rollout_counts(s, row_seed(seed, d))
-                           for s, seed, d in zip(rows["states"], rows["seed"], rows["decision"])],
-                          dtype=np.int32).reshape(-1, CLASSES)
+        stats = [rollout_stats(s, row_seed(seed, d))
+                 for s, seed, d in zip(rows["states"], rows["seed"], rows["decision"])]
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        np.savez_compressed(path + ".tmp.npz", counts=counts)
+        np.savez_compressed(path + ".tmp.npz",
+                            counts=np.array([s[0] for s in stats], dtype=np.int32).reshape(-1, CLASSES),
+                            values=np.array([s[1] for s in stats], dtype=np.float64),
+                            dead=np.array([s[2] for s in stats], dtype=np.float64).reshape(-1, HALF))
         os.replace(path + ".tmp.npz", path)
     return shard
 
@@ -70,11 +89,11 @@ def _init_worker(counter):
     proc = psutil.Process()
     proc.cpu_affinity([cpus[index % len(cpus)]])
     proc.nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
-    rollout_counts(scenario_battle(data_scenario(0, SPLITS[0])), 1, 1)
+    rollout_stats(scenario_battle(data_scenario(0, SPLITS[0])), 1, 1)
 
 
 def rollout_baseline(shards, workers=8, progress=None):
-    """Fills the per-shard cache of 16-rollout counts for every held-out row (in this process when
+    """Fills the per-shard cache of 16-rollout stats for every held-out row (in this process when
     workers is 0)"""
     todo = [s for s in shards if not os.path.exists(_cache_path(s))]
     if not todo:
@@ -92,36 +111,47 @@ def rollout_baseline(shards, workers=8, progress=None):
                 progress(i + 1, len(todo))
 
 
+def _join(parts):
+    return {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
+
+
 def held_out(shards):
-    """The held-out rows of the shards, with the cached rollout counts as "rollouts" """
+    """The held-out rows of the shards, with the cached rollout stats (CACHE_KEYS' names)"""
     parts = []
     for shard in shards:
         rows = load_rows(shard, val=True)
         with np.load(_cache_path(shard)) as f:
-            rows["rollouts"] = f["counts"]
+            cached = {name: f[key] for key, name in CACHE_KEYS.items()}
+        parts.append((rows, cached))
+    out = concat_rows([p[0] for p in parts])
+    return out | _join([p[1] for p in parts])
+
+
+def held_out_scored(shards, w, dims):
+    """(the network's outputs, held_out's rows without the states but with each row's real value, which of
+    my Pokemon are alive and which of them ended dead in a win), one shard's states in memory at a time"""
+    nets, parts = [], []
+    for shard in shards:
+        rows = held_out([shard])
+        states = rows.pop("states")
+        probs, value, dead = network_outputs(states, w, dims)
+        nets.append({"probs": probs, "value": value, "dead": dead})
+        won = rows["outcome"] > 0
+        rows["real_value"] = real_values(states, rows["outcome"], rows["dead_mask"])
+        rows["alive"] = (states[:, _ID_COLS] != 0) & (states[:, _HP_COLS] > 0)
+        rows["died"] = won[:, None] & (((rows["dead_mask"].astype(np.int64)[:, None] >> _BITS) & 1) == 1)
         parts.append(rows)
-    out = concat_rows(parts)
-    out["rollouts"] = np.concatenate([p["rollouts"] for p in parts])
-    return out
-
-
-def network_probs(states, w, dims):
-    """The njit network's masked class probabilities per state"""
-    feats, ids, slot_map, scratch, probs = new_buffers(dims)
-    out = np.zeros((states.shape[0], CLASSES))
-    for i in range(states.shape[0]):
-        evaluate(np.ascontiguousarray(states[i]), w, dims, feats, ids, slot_map, scratch, probs)
-        out[i] = probs
-    return out
+    return _join(nets), _join(parts)
 
 
 # ─── scoring ────────────────────────────────────────────────────────────────────
 
-def errors(probs, outcome):
-    """Per-state squared errors: (brier on win, value error)"""
-    won = (outcome > 0).astype(np.float64)
-    p_win = 1.0 - probs[:, 0]
-    return (p_win - won) ** 2, (probs @ CLASS_VALUES - CLASS_VALUES[outcome]) ** 2
+def errors(probs, value, dead, rows):
+    """Per-state squared errors (Brier on win, value error), and the death Brier over the Pokemon of mine
+    alive at the state, flattened"""
+    won = (rows["outcome"] > 0).astype(np.float64)
+    return ((1.0 - probs[:, 0] - won) ** 2, (value - rows["real_value"]) ** 2,
+            ((dead - rows["died"]) ** 2)[rows["alive"]])
 
 
 def paired_ci(diff, seeds):
@@ -145,13 +175,14 @@ def calibration(probs, outcome):
     return rows
 
 
-def score(net_probs, rows):
-    """Gate 1's numbers for one set of rows"""
+def score(net, rows):
+    """Gate 1's numbers for one set of rows, net held_out_scored's network outputs"""
     roll = rows["rollouts"].astype(np.float64)
     roll_probs = roll / roll.sum(1, keepdims=True)
     outcome = rows["outcome"].astype(np.int64)
-    net_b, net_v = errors(net_probs, outcome)
-    roll_b, roll_v = errors(roll_probs, outcome)
+    net_probs = net["probs"]
+    net_b, net_v, net_d = errors(net_probs, net["value"], net["dead"], rows)
+    roll_b, roll_v, roll_d = errors(roll_probs, rows["roll_value"], rows["roll_dead"], rows)
     p = np.clip(net_probs[np.arange(len(outcome)), outcome], 1e-12, 1.0)
     net_cal = calibration(net_probs, outcome)
     return {
@@ -161,6 +192,8 @@ def score(net_probs, rows):
         "net_value": float(net_v.mean()), "roll_value": float(roll_v.mean()),
         "brier_diff": paired_ci(net_b - roll_b, rows["seed"]),
         "value_diff": paired_ci(net_v - roll_v, rows["seed"]),
+        "net_death": float(net_d.mean()) if net_d.size else 0.0,
+        "roll_death": float(roll_d.mean()) if roll_d.size else 0.0,
         "net_ce": float(-np.log(p).mean()),
         "net_calibration": net_cal, "roll_calibration": calibration(roll_probs, outcome),
         "calibrated": all(abs(a - b) <= CALIBRATION_POINTS for a, b, _ in net_cal),
@@ -176,15 +209,17 @@ def report(scores, title):
     """Markdown: one row per split plus the calibration tables"""
     lines = [f"## {title}", "",
              "| Split | Battles | States | Won | Brier net | Brier 16 rollouts | Diff (95% CI) "
-             "| Value err net | Value err rollouts | Diff (95% CI) | Calibrated | Gate 1 |",
-             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+             "| Value err net | Value err rollouts | Diff (95% CI) | Death Brier net | Death Brier rollouts "
+             "| Calibrated | Gate 1 |",
+             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for name, s in scores.items():
         b, v = s["brier_diff"], s["value_diff"]
         lines.append(
             f"| {name} | {s['battles']} | {s['states']:,} | {s['won']:.0%} | {s['net_brier']:.4f} "
             f"| {s['roll_brier']:.4f} | {b[0]:+.4f} ({b[1]:+.4f}, {b[2]:+.4f}) | {s['net_value']:.4f} "
-            f"| {s['roll_value']:.4f} | {v[0]:+.4f} ({v[1]:+.4f}, {v[2]:+.4f}) "
-            f"| {'yes' if s['calibrated'] else 'no'} | {'pass' if passes(s) else 'fail'} |")
+            f"| {s['roll_value']:.4f} | {v[0]:+.4f} ({v[1]:+.4f}, {v[2]:+.4f}) | {s['net_death']:.4f} "
+            f"| {s['roll_death']:.4f} | {'yes' if s['calibrated'] else 'no'} "
+            f"| {'pass' if passes(s) else 'fail'} |")
     for name, s in scores.items():
         lines += ["", f"Calibration, {name} (predicted win % against won %, equal-count deciles):", "",
                   "| Decile | States | Net predicted | Won | Rollouts predicted | Won |",
@@ -194,12 +229,13 @@ def report(scores, title):
     return "\n".join(lines) + "\n"
 
 
-def score_by_split(net_probs, rows):
+def score_by_split(net, rows):
     """{"All": score, split name: score, ...}, splits only when there's more than one"""
-    out = {"All": score(net_probs, rows)}
+    out = {"All": score(net, rows)}
     present = np.unique(rows["split"])
     if len(present) > 1:
         for k in present:
             sel = rows["split"] == k
-            out[SPLITS[k]] = score(net_probs[sel], {key: v[sel] for key, v in rows.items()})
+            out[SPLITS[k]] = score({key: v[sel] for key, v in net.items()},
+                                   {key: v[sel] for key, v in rows.items()})
     return out

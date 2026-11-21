@@ -15,6 +15,8 @@ Parameters are kept in training form, W as (out, in) like torch.nn.Linear, b as 
                                             mean, field
   head2.W (hidden, hidden)
   out.W  (CLASSES, hidden)
+  who1.W (who, pokemon + hidden + 1)        input: one Pokemon of mine, head2's output, whether it's active
+  who2.W (1, who)                           its logit for "among the dead", given how many die
 
 Vocabularies are names, so an id shift in the enums doesn't break a model: inference.pack maps
 the engine's ids to these rows at load.
@@ -35,7 +37,7 @@ from NeuralNetwork.models import (
     MOVE_LEN, POK_LEN_NN, FIELD_FEATS, ENCODER_VERSION, layout_hash, encoder_hash,
 )
 
-FORMAT = 1
+FORMAT = 2  # 2: the who head (WORTH_PLAN.md Step 7)
 CLASS_NAMES = ("loss",) + tuple(f"win_{d}_dead" for d in range(6))
 CLASSES = len(CLASS_NAMES)
 UNK = "<unk>"
@@ -44,7 +46,7 @@ ID_KINDS = ("move", "species", "ability", "item")
 _ENUMS = {"move": MoveName, "species": PokemonName, "ability": AbilityNames, "item": ItemNames}
 ENGINE_DIRS = ("DataBase", "Engine", "Models")
 DEFAULT_WIDTHS = {
-    "move": 32, "pokemon": 64, "hidden": 128,
+    "move": 32, "pokemon": 64, "hidden": 128, "who": 32,
     "emb_move": 16, "emb_species": 16, "emb_ability": 8, "emb_item": 8,
 }
 
@@ -100,6 +102,8 @@ def param_shapes(widths, vocab) -> dict:
         "head1.W": (h, head_in), "head1.b": (h,),
         "head2.W": (h, h), "head2.b": (h,),
         "out.W": (CLASSES, h), "out.b": (CLASSES,),
+        "who1.W": (widths["who"], p + h + 1), "who1.b": (widths["who"],),
+        "who2.W": (1, widths["who"]), "who2.b": (1,),
     }
 
 

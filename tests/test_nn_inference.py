@@ -1,17 +1,17 @@
 """NeuralNetwork/inference.py and weights.py: the packed njit forward matches the unfolded numpy
-reference, probabilities are masked and sum to 1, bench order doesn't matter, and the weights
-file round-trips and refuses what doesn't fit"""
+reference, probabilities are masked and sum to 1, bench order doesn't matter, the leaf value prices
+every death set like evaluate_terminal, and the weights file round-trips and refuses what doesn't fit"""
+import itertools
 import random
 import warnings
 import numpy as np
 import pytest
-from Models.constants import _FIELD_MY_POK, _FIELD_OPP_POK, _POK_CURRENT_HP, _FIELD_TURN
+from Models.constants import _FIELD_MY_POK, _FIELD_OPP_POK, _POK_CURRENT_HP, _FIELD_TURN, _POK_ID, _POK_WORTH
 from Models.idx_const import POK_LEN
 from NeuralNetwork import inference as I
 from NeuralNetwork import weights as W
 from NeuralNetwork.scenarios import scenario, scenario_battle, SPLITS
-from NeuralNetwork.trainset import CLASS_VALUES
-from SearchEngine.mcts_eval import MIN_WIN_VALUE
+from SearchEngine.mcts_eval import DEATH_COST, DEATH_STEP, MIN_WIN_VALUE, evaluate_terminal
 from battle_driver import SCENARIOS, build_scenario, play_battle
 
 TOL = 1e-5
@@ -57,7 +57,7 @@ def _run(arr, net):
     w, dims = net
     feats, ids, slot_map, scratch, probs = I.new_buffers(dims)
     I.evaluate(arr, w, dims, feats, ids, slot_map, scratch, probs)
-    return probs.astype(np.float64), feats, ids, slot_map
+    return probs.astype(np.float64), feats, ids, slot_map, I.value_scratch(scratch)[0].astype(np.float64)
 
 
 def _my_dead(arr):
@@ -70,10 +70,11 @@ def test_matches_reference(states, model, net):
     """Folded tables, sliced kernels and pooling give the unfolded network's output"""
     bad = []
     for k, arr in enumerate(states):
-        probs, feats, ids, slot_map = _run(arr, net)
-        ref = I.reference(model, feats, ids, slot_map)
-        if np.abs(probs - ref).max() > TOL:
-            bad.append((k, probs.round(4).tolist(), ref.round(4).tolist()))
+        probs, feats, ids, slot_map, who = _run(arr, net)
+        ref, ref_who = I.reference(model, feats, ids, slot_map)
+        if np.abs(probs - ref).max() > TOL or np.abs(who - ref_who).max() > TOL:
+            bad.append((k, probs.round(4).tolist(), ref.round(4).tolist(), who.round(4).tolist(),
+                        ref_who.round(4).tolist()))
     assert not bad, bad
 
 
@@ -111,30 +112,122 @@ def _shuffle_bench(arr, rng):
 
 
 def test_bench_order_does_not_matter(states, net):
+    """The classes, the leaf value and each Pokemon's who logit don't depend on the bench's party order"""
     rng = random.Random(3)
+    holder = I.Net(*net)
     for arr in states:
         probs, *_ = _run(arr, net)
+        value = holder.leaf_value(arr)
+        who = sorted(_run(arr, net)[4].round(4).tolist())
         for _ in range(2):
-            shuffled, *_ = _run(_shuffle_bench(arr, rng), net)
-            assert np.abs(probs - shuffled).max() < TOL
+            shuffled = _shuffle_bench(arr, rng)
+            assert np.abs(probs - _run(shuffled, net)[0]).max() < TOL
+            assert np.allclose(value, holder.leaf_value(shuffled), atol=TOL)
+            assert sorted(_run(shuffled, net)[4].round(4).tolist()) == who
 
 
-def test_leaf_value_follows_the_classes(states, net):
-    """win is P(win), dead the expected deaths over the wins, value the win class values less the turn
-    penalty, floored like evaluate_terminal's, the same through Net"""
+def _with_worths(arr, rng):
+    """The same state with worths drawn from 0-400 for my Pokemon"""
+    out = arr.copy()
+    for i in range(6):
+        if out[i * POK_LEN + _POK_ID]:
+            out[i * POK_LEN + _POK_WORTH] = rng.integers(0, 401)
+    return out
+
+
+def _brute_value(probs, who, exists, alive, worth, turn_penalty):
+    """outcome_value by itertools: every set of the live ones but all of them, weighted within its size"""
+    live = [s for s in range(6) if (alive >> s) & 1]
+    gone = [s for s in range(6) if (exists >> s) & 1 and not (alive >> s) & 1]
+    value = 0.0
+    for k in range(len(live)):
+        d = len(gone) + k
+        if d > 5:
+            continue
+        sets = list(itertools.combinations(live, k))
+        weights = [np.exp(sum(who[s] for s in S)) for S in sets]
+        for S, weight in zip(sets, weights):
+            cost = DEATH_COST * sum(worth[s] for s in gone + list(S)) / 100
+            win_value = 1.0 if d == 0 else 1.0 - DEATH_STEP - cost
+            value += probs[1 + d] * weight / sum(weights) * max(MIN_WIN_VALUE, win_value - turn_penalty)
+    return value
+
+
+def test_leaf_value_follows_the_classes_and_the_who_head(states, net):
+    """win is P(win), dead the expected deaths over the wins, value every death set's evaluate_terminal value
+    less the turn penalty, weighted by its class and the who head, the same through Net. With every worth at
+    100 it's the class formula, whatever the who head says"""
     w, dims = net
     holder = I.Net(w, dims)
-    for arr in states:
-        probs = _run(arr, net)[0]
-        value, win, dead = holder.leaf_value(arr)
-        penalty = min(0.10, arr[_FIELD_TURN] * 0.0005)
-        assert np.isclose(win, 1.0 - probs[0], atol=TOL)
-        assert np.isclose(dead, sum(probs[1 + d] * d for d in range(6)), atol=TOL)
-        wins = np.maximum(MIN_WIN_VALUE, CLASS_VALUES[1:] - penalty)
-        assert np.isclose(value, probs[1:] @ wins, atol=TOL)
-        team, dead_now = _my_dead(arr)
-        if win > TOL:
-            assert dead_now - TOL <= dead / win <= team - 1 + TOL
+    rng = np.random.default_rng(4)
+    for base in states:
+        for arr in (base, _with_worths(base, rng)):
+            probs, feats, _, slot_map, who = _run(arr, net)
+            value, win, dead = holder.leaf_value(arr)
+            penalty = min(0.10, arr[_FIELD_TURN] * 0.0005)
+            assert np.isclose(win, 1.0 - probs[0], atol=TOL)
+            assert np.isclose(dead, sum(probs[1 + d] * d for d in range(6)), atol=TOL)
+            worth = np.zeros(6, dtype=np.float32)
+            exists, alive = I.my_slots(arr, feats, slot_map, worth)
+            assert np.isclose(value, _brute_value(probs, who, exists, alive, worth, penalty), atol=TOL)
+            if (worth[[s for s in range(6) if (exists >> s) & 1]] == 100).all():
+                classes = [1.0] + [1.0 - DEATH_STEP - DEATH_COST * d for d in range(1, 6)]
+                expected = sum(probs[1 + d] * max(MIN_WIN_VALUE, classes[d] - penalty) for d in range(6))
+                assert np.isclose(value, expected, atol=TOL)
+            team, dead_now = _my_dead(arr)
+            if win > TOL:
+                assert dead_now - TOL <= dead / win <= team - 1 + TOL
+
+
+def test_outcome_value_matches_brute_force_and_its_marginals_sum_to_dead():
+    """Random classes (masked like mask_classes), who logits, worths and parties"""
+    rng = np.random.default_rng(9)
+    marg = np.zeros(6)
+    e = np.zeros(7)
+    for _ in range(300):
+        exists = int(rng.integers(1, 64))
+        alive = exists & int(rng.integers(0, 64))
+        if not alive:
+            alive = exists & -exists
+        team, n_alive = bin(exists).count("1"), bin(alive).count("1")
+        probs = rng.dirichlet(np.ones(7))
+        for d in range(6):
+            if d < team - n_alive or d > team - 1:
+                probs[1 + d] = 0.0
+        probs /= probs.sum()
+        who = rng.normal(0.0, 2.0, 6)
+        worth = rng.integers(0, 401, 6).astype(np.float64)
+        penalty = float(rng.uniform(0.0, 0.1))
+        value, win, dead = I.outcome_value(probs, who, exists, alive, worth, penalty, marg, e)
+        assert np.isclose(value, _brute_value(probs, who, exists, alive, worth, penalty), atol=1e-9)
+        assert np.isclose(win, 1.0 - probs[0]) and np.isclose(marg.sum(), dead)
+        assert (marg[[s for s in range(6) if not (exists >> s) & 1]] == 0).all()
+
+
+def test_a_certain_outcome_is_evaluate_terminal():
+    """One class with all the weight and a who head sure of the set give evaluate_terminal's value for the
+    battle that ends with that set dead"""
+    rng = np.random.default_rng(2)
+    marg = np.zeros(6)
+    e = np.zeros(7)
+    for seed, split in enumerate(SPLITS):
+        arr = _with_worths(scenario_battle(scenario(seed + 5, split)), rng)
+        arr[_FIELD_TURN] = 40
+        mine = [i for i in range(6) if arr[i * POK_LEN + _POK_ID]]
+        exists = sum(1 << i for i in mine)
+        worth = np.array([arr[i * POK_LEN + _POK_WORTH] for i in range(6)], dtype=np.float64)
+        for k in range(len(mine)):
+            dead_set = mine[1:k + 1]
+            end = arr.copy()
+            for i in dead_set + list(range(6, 12)):
+                end[i * POK_LEN + _POK_CURRENT_HP] = 0
+            want, won, _ = evaluate_terminal(end)
+            assert won == 1
+            probs = np.zeros(7)
+            probs[1 + k] = 1.0
+            who = np.array([30.0 if i in dead_set else -30.0 for i in range(6)])
+            value = I.outcome_value(probs, who, exists, exists, worth, min(0.10, 40 * 0.0005), marg, e)[0]
+            assert np.isclose(value, want, atol=1e-9), (split, dead_set, value, want)
 
 
 def test_evaluate_reads_only(states, net):

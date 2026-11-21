@@ -7,7 +7,7 @@ from Models.constants import _FIELD_MY_POK, _FIELD_OPP_POK
 from Models.idx_const import MOVE_STRIDE, OFFSET_MOVE, POK_LEN
 from Utils.jit import njit
 from NeuralNetwork.models import MOVE_LEN, POK_LEN_NN, FIELD_FEATS, FEATS_LEN, encode
-from NeuralNetwork.inference import forward, evaluate
+from NeuralNetwork.inference import forward, evaluate, leaf_value
 from benchmarks.fights import fight, seed_all
 
 pc = time.perf_counter
@@ -399,9 +399,18 @@ def _loop_leaf(states, w, dims, feats, ids, slot_map, scratch, probs, reps):
     return total
 
 
+@njit
+def _loop_value(states, w, dims, feats, ids, slot_map, scratch, probs, reps):
+    total = 0.0
+    for r in range(reps):
+        total += leaf_value(states[r % states.shape[0]], w, dims, feats, ids, slot_map, scratch, probs)[0]
+    return total
+
+
 def _leaf(report, budget):
     """Step 4's evaluate (encode, then the packed forward) on 30 start states per split, random
-    weights at the default widths"""
+    weights at the default widths, and the search's whole leaf_value (evaluate plus every death set's
+    value, WORTH_PLAN.md Step 7)"""
     from NeuralNetwork import inference, weights, models
     from NeuralNetwork.scenarios import scenario, scenario_battle, SPLITS
     w, dims = inference.pack(weights.random_model(seed=37))
@@ -419,13 +428,15 @@ def _leaf(report, budget):
                        reps=30_000)
         leaf = _best_us(budget, _loop_leaf, states, w, dims, feats, ids, slot_map, scratch, probs,
                         reps=30_000)
-        for key, value in (("encode", enc), ("forward", fwd), ("leaf", leaf)):
-            report.metric(f"network/leaf {split}/{key}_us", value)
-        rows.append((split, f"{enc:.1f} µs", f"{fwd:.1f} µs", f"{leaf:.1f} µs"))
+        value = _best_us(budget, _loop_value, states, w, dims, feats, ids, slot_map, scratch, probs,
+                         reps=30_000)
+        for key, us in (("encode", enc), ("forward", fwd), ("leaf", leaf), ("leaf_value", value)):
+            report.metric(f"network/leaf {split}/{key}_us", us)
+        rows.append((split, f"{enc:.1f} µs", f"{fwd:.1f} µs", f"{leaf:.1f} µs", f"{value:.1f} µs"))
     widths = "/".join(str(int(d)) for d in dims[:3])
     report.text(f"`inference.evaluate`, random weights at {widths} ({w.size:,} packed floats), "
                 "30 start states per split. Budget: 30 µs per leaf.")
-    report.table(("Split", "Encode", "Forward", "Leaf (both)"), rows)
+    report.table(("Split", "Encode", "Forward", "Leaf (both)", "leaf_value"), rows)
 
 
 def run(report, budget):

@@ -2,9 +2,12 @@
 loads, the split is by scenario, targets respect the class mask, a training pass runs on a shard and Gate 1
 scores what it should. Skipped without torch (requirements-train.txt)."""
 import importlib
+import itertools
 import numpy as np
 import pytest
 from NeuralNetwork import gate, inference, trainset, weights
+from Models.constants import _POK_CURRENT_HP, _POK_ID, _POK_WORTH
+from Models.idx_const import POK_LEN
 from NeuralNetwork.datagen import SHARD_FORMAT, write_shard
 from NeuralNetwork.models import layout_hash
 from NeuralNetwork.scenarios import SPLITS, scenario, scenario_battle
@@ -48,18 +51,40 @@ def fixture_net():
 def _torch_probs(net, states):
     feats, ids, _, allowed = trainset.encode_all(states)
     with torch.no_grad():
-        logits = net(torch.from_numpy(feats), torch.from_numpy(ids.astype(np.int64)), torch.from_numpy(allowed))
-    return torch.softmax(logits, -1).double().numpy()
+        logits, who = net(torch.from_numpy(feats), torch.from_numpy(ids.astype(np.int64)),
+                          torch.from_numpy(allowed))
+    return torch.softmax(logits, -1).double().numpy(), who.double().numpy()
 
 
 def test_torch_matches_reference(net, states):
     model = T.export(net)
     weights.check(model)
-    got = _torch_probs(net, states)
+    got, got_who = _torch_probs(net, states)
     for i, arr in enumerate(states):
         feats, ids, slot_map = trainset.encode_all(arr[None])[:3]
-        want = inference.reference(model, feats[0], ids[0], slot_map[0])
+        want, want_who = inference.reference(model, feats[0], ids[0], slot_map[0])
         assert np.allclose(got[i], want, atol=TOL), (i, got[i], want)
+        assert np.allclose(got_who[i], want_who, atol=TOL), (i, got_who[i], want_who)
+
+
+def test_who_nll_matches_brute_force():
+    """-log of exp(sum of the dead ones' logits) over the same sum for every set of that size, on wins only"""
+    rng = np.random.default_rng(6)
+    n = 200
+    who = rng.normal(0.0, 2.0, (n, 6))
+    alive = rng.random((n, 6)) < 0.7
+    died = alive & (rng.random((n, 6)) < 0.4)
+    won = rng.random(n) < 0.6
+    want = np.zeros(n)
+    for r in range(n):
+        live = [s for s in range(6) if alive[r, s]]
+        dead = [s for s in live if died[r, s]]
+        if not won[r]:
+            continue
+        total = sum(np.exp(who[r, list(S)].sum()) for S in itertools.combinations(live, len(dead)))
+        want[r] = -(who[r, dead].sum() - np.log(total))
+    got = T.who_nll(*(torch.from_numpy(a) for a in (who, alive, died, won)))
+    assert float(got) == pytest.approx(want.mean(), abs=1e-6)
 
 
 def test_export_round_trips(net, tmp_path):
@@ -117,10 +142,14 @@ def _shard(tmp_path, states):
     outcome = np.array([rng.choice(np.flatnonzero(a)) for a in allowed], dtype=np.int8)
     counts = (rng.integers(0, 5, (n, CLASSES)) * allowed).astype(np.int32)
     counts[np.arange(n), outcome] += 1
+    exists = states[:, np.arange(6) * POK_LEN + _POK_ID] != 0
+    fainted = exists & (states[:, np.arange(6) * POK_LEN + _POK_CURRENT_HP] <= 0)
+    dead_mask = trainset.bits(np.where((outcome > 0)[:, None], fainted, exists)).astype(np.int8)
     data = {
         "states": states.astype(np.int32), "counts": counts, "visits": np.zeros((n, 11), dtype=np.int32),
         "mask": np.full(n, 3, dtype=np.int32), "decision": np.arange(n, dtype=np.int16), "outcome": outcome,
-        "seed": seed.astype(np.int64), "split": np.zeros(n, dtype=np.int8),
+        "seed": seed.astype(np.int64), "split": np.zeros(n, dtype=np.int8), "dead_mask": dead_mask,
+        "dead_counts": np.zeros((n, 6), dtype=np.int32),
     }
     meta = {"format": SHARD_FORMAT, "layout_hash": layout_hash(),
             "engine_hash": source_hash(weights.ENGINE_DIRS)}
@@ -131,24 +160,70 @@ def _shard(tmp_path, states):
 
 def test_stream_splits_rows_and_a_training_pass_runs(states, tmp_path):
     path, val_seed = _shard(tmp_path, states)
-    train_rows = sum(b[0].shape[0] for b in T.ShardStream([path], False, 8, 0.5))
-    val_rows = sum(b[0].shape[0] for b in T.ShardStream([path], True, 8, 0.5))
+    train_rows = sum(b["feats"].shape[0] for b in T.ShardStream([path], False, 8, 0.5))
+    val_rows = sum(b["feats"].shape[0] for b in T.ShardStream([path], True, 8, 0.5))
     assert val_rows == (np.arange(len(states)) % 3 == 0).sum() and train_rows + val_rows == len(states)
     assert (trainset.load_rows(path, True)["seed"] == val_seed).all()
     net, history = T.train([path], [path], train_rows, epochs=2, batch=8, workers=0, seed=1, log=lambda s: None)
-    assert len(history) == 2 and all(np.isfinite(h["train_loss"]) and np.isfinite(h["val_ce"]) for h in history)
+    keys = ("train_loss", "val_ce", "val_who", "val_value")
+    assert len(history) == 2 and all(np.isfinite(h[k]) for h in history for k in keys)
     weights.check(T.export(net.cpu()))
 
 
+def test_real_values_price_the_dead_by_worth(states):
+    """A loss 0, a clean win 1, a win with deaths 1 less the step and each fainted one's worth, floored"""
+    arr = states[0].copy()
+    worths = [40, 100, 250, 0, 0, 0]
+    for i, w in enumerate(worths):
+        arr[i * POK_LEN + _POK_WORTH] = w
+    rows = np.repeat(arr[None], 5, 0)
+    outcome = np.array([0, 1, 2, 3, 2])
+    dead_mask = np.array([7, 0, 1, 0b11, 0b100])
+    got = trainset.real_values(rows, outcome, dead_mask)
+    assert np.allclose(got, [0.0, 1.0, 0.9 - 0.33 * 0.4, 0.9 - 0.33 * 1.4, max(0.05, 0.9 - 0.33 * 2.5)])
+
+
 def test_gate_scores():
+    """A network that knows the outcome scores 0, noisy rollouts worse, and the death Brier counts the
+    Pokemon alive at the state only"""
     outcome = np.array([0, 1, 1, 3])
     exact = np.eye(CLASSES)[outcome]
+    real = np.array([0.0, 1.0, 1.0, 0.3])
+    alive = np.zeros((4, 6), dtype=bool)
+    alive[:, :3] = True
+    died = np.zeros((4, 6), dtype=bool)
+    died[3, :2] = True
     rows = {"rollouts": (np.full((4, CLASSES), 1) + 15 * exact).astype(np.int32), "outcome": outcome,
-            "seed": np.array([1, 1, 2, 3]), "split": np.zeros(4, dtype=np.int8)}
-    s = gate.score(exact, rows)
-    assert s["net_brier"] == 0 and s["net_value"] == pytest.approx(0) and s["roll_brier"] > 0
-    assert s["brier_diff"][0] < 0 and s["battles"] == 3 and s["calibrated"]
-    b, v = gate.errors(np.full((1, CLASSES), 1 / CLASSES), np.array([2]))
-    assert b[0] == pytest.approx((6 / 7 - 1) ** 2)
-    assert v[0] == pytest.approx((trainset.CLASS_VALUES.mean() - 0.57) ** 2)
+            "seed": np.array([1, 1, 2, 3]), "split": np.zeros(4, dtype=np.int8), "real_value": real,
+            "roll_value": real + 0.2, "roll_dead": np.full((4, 6), 0.5), "alive": alive, "died": died}
+    s = gate.score({"probs": exact, "value": real.copy(), "dead": died.astype(np.float64)}, rows)
+    assert s["net_brier"] == 0 and s["net_value"] == 0 and s["roll_brier"] > 0
+    assert s["roll_value"] == pytest.approx(0.04) and s["net_death"] == 0
+    assert s["roll_death"] == pytest.approx(0.25)
+    assert s["brier_diff"][0] < 0 and s["value_diff"][0] < 0 and s["battles"] == 3 and s["calibrated"]
+    one = {"outcome": np.array([2]), "real_value": np.array([0.2]),
+           "alive": np.array([[True] * 2 + [False] * 4]), "died": np.zeros((1, 6), dtype=bool)}
+    b, v, d = gate.errors(np.full((1, CLASSES), 1 / CLASSES), np.array([0.5]), np.full((1, 6), 0.5), one)
+    assert b[0] == pytest.approx((6 / 7 - 1) ** 2) and v[0] == pytest.approx(0.09)
+    assert np.allclose(d, [0.25, 0.25])
     assert "| All | 3 | 4 |" in gate.report({"All": s}, "test")
+
+
+def test_gate_scored_per_shard_is_held_out_plus_the_network(net, states, tmp_path):
+    path, _ = _shard(tmp_path, states)
+    n_val = len(trainset.load_rows(path, True)["seed"])
+    (tmp_path / gate.CACHE).mkdir()
+    np.savez_compressed(tmp_path / gate.CACHE / f"{10**9}.npz",
+                        counts=np.arange(n_val * CLASSES, dtype=np.int32).reshape(n_val, CLASSES),
+                        values=np.linspace(0, 1, n_val), dead=np.full((n_val, 6), 0.25))
+    weights.save(tmp_path / "value.npz", T.export(net))
+    w, dims = inference.load_net(tmp_path / "value.npz")
+    rows = gate.held_out([path])
+    out, scored = gate.held_out_scored([path], w, dims)
+    want = inference.network_outputs(rows["states"], w, dims)
+    for got, expected in zip((out["probs"], out["value"], out["dead"]), want):
+        assert np.array_equal(got, expected)
+    assert set(scored) == set(rows) - {"states"} | {"real_value", "alive", "died"}
+    assert all(np.array_equal(scored[k], rows[k]) for k in rows if k != "states")
+    real = trainset.real_values(rows["states"], rows["outcome"], rows["dead_mask"])
+    assert np.array_equal(scored["real_value"], real)

@@ -21,13 +21,23 @@ Classes (weights.CLASS_NAMES): loss, then win with 0-5 of my Pokemon dead at the
 evaluate_terminal's dead (party size minus alive). A win with fewer deaths than already happened,
 or with all of the party dead, can't happen: those are set to 0 and the rest renormalized.
 
+The who head (WORTH_PLAN.md Step 7) gives each live Pokemon of mine a logit l_i from its encoding,
+head2's output and whether it's active. Given that k of the live ones die in a win, the chance that
+it's exactly the set S is prod_{i in S} exp(l_i) / e_k, e_k the sum of that product over every set
+of k. outcome_value goes over every set of the live ones (at most 64) with the class of its death
+count and prices each with evaluate_terminal's cost: the step, each death's worth (the ones already
+dead included), the turn penalty and the floor. So the value is exact for any worths and numbers
+given the classes and the who weights. The who logits, the worths and the per-slot P(win and dead)
+sit in the last VALUE_SCRATCH floats of scratch.
+
 reference(...) is the same network in plain numpy without folding, for tests and the Step 6 parity
 check.
 """
 import numpy as np
 from Utils.jit import njit
 from Models.move import MOVE_TABLE
-from Models.constants import _FIELD_TURN
+from Models.constants import _FIELD_TURN, _POK_WORTH
+from Models.idx_const import POK_LEN, DEFAULT_WORTH
 from NeuralNetwork.models import (
     SLOTS, N_MOVES, N_POK_IDS, MOVE_STATIC_LEN, MOVE_DYN_LEN, MOVE_LEN, POK_LEN_NN, POK_NAMES,
     FIELD_FEATS, FEATS_LEN, IDS_LEN, MOVES_OFFSET, POKS_OFFSET, FIELD_OFFSET, MOVE_IDS_OFFSET,
@@ -38,7 +48,9 @@ from SearchEngine.mcts_eval import DEATH_STEP, DEATH_COST, MIN_WIN_VALUE
 
 ALIVE = POK_NAMES.index('alive')
 HALF = SLOTS // 2
-N_DIMS = 7  # move, pokemon, hidden widths, then move, species, ability, item id counts
+N_DIMS = 8  # move, pokemon, hidden widths, move, species, ability, item id counts, who width
+# The end of scratch: who logits, worths and P(win and dead) per slot of mine, then the e_k sums
+VALUE_SCRATCH = 3 * HALF + CLASSES
 
 
 # ── Layout ────────────────────────────────────────────────────────────────────
@@ -46,10 +58,11 @@ N_DIMS = 7  # move, pokemon, hidden widths, then move, species, ability, item id
 @njit
 def layout(dims):
     """Offsets into w: move table, dynamic weights, Pokemon weights, species, ability and item
-    tables, head1, head2, out, end"""
+    tables, head1, head2, out, who1, who2, end"""
     m = dims[0]
     p = dims[1]
     h = dims[2]
+    k = dims[7]
     o_move = 0
     o_dyn = o_move + dims[3] * m
     o_pok = o_dyn + m * MOVE_DYN_LEN
@@ -59,18 +72,29 @@ def layout(dims):
     o_head1 = o_item + dims[6] * p
     o_head2 = o_head1 + h * (4 * p + FIELD_FEATS) + h
     o_out = o_head2 + h * h + h
-    end = o_out + CLASSES * h + CLASSES
-    return o_move, o_dyn, o_pok, o_species, o_ability, o_item, o_head1, o_head2, o_out, end
+    o_who1 = o_out + CLASSES * h + CLASSES
+    o_who2 = o_who1 + k * (p + h + 1) + k
+    end = o_who2 + k + 1
+    return o_move, o_dyn, o_pok, o_species, o_ability, o_item, o_head1, o_head2, o_out, o_who1, o_who2, end
 
 
 @njit
 def scratch_len(dims):
     """Floats of scratch the forward needs: move pools, Pokemon embeddings, the Pokemon input,
-    the head input and two hidden layers"""
+    the head input, two hidden layers, the who layer's shared part and VALUE_SCRATCH"""
     m = dims[0]
     p = dims[1]
     h = dims[2]
-    return SLOTS * m + SLOTS * p + (POK_LEN_NN + m) + (4 * p + FIELD_FEATS) + 2 * h
+    return (SLOTS * m + SLOTS * p + (POK_LEN_NN + m) + (4 * p + FIELD_FEATS) + 2 * h + dims[7]
+            + VALUE_SCRATCH)
+
+
+@njit
+def value_scratch(scratch):
+    """(who logits, worths, P(win and dead), e_k sums): views of scratch's end"""
+    v = scratch.shape[0] - VALUE_SCRATCH
+    return (scratch[v:v + HALF], scratch[v + HALF:v + 2 * HALF], scratch[v + 2 * HALF:v + 3 * HALF],
+            scratch[v + 3 * HALF:v + 3 * HALF + CLASSES])
 
 
 # ── Kernels ───────────────────────────────────────────────────────────────────
@@ -199,6 +223,36 @@ def _head_input(feats, emb, p, hin):
         tail[k] = field[k]
 
 
+@njit(fastmath=True)
+def _who(w_who1, w_who2, feats, emb, p, hidden, shared, logits):
+    """The who logit of each live slot of mine (0 for the others): who1 on [its encoding, hidden,
+    active], relu, then who2. who1's hidden part is the same for every slot, so it's done once"""
+    h = hidden.shape[0]
+    k = shared.shape[0]
+    n_in = p + h + 1
+    for i in range(k):
+        row = w_who1[i * n_in:(i + 1) * n_in]
+        acc = w_who1[k * n_in + i]
+        for j in range(h):
+            acc += row[p + j] * hidden[j]
+        shared[i] = acc
+    for s in range(HALF):
+        logits[s] = 0.0
+        if not _live(feats, s):
+            continue
+        e = emb[s * p:(s + 1) * p]
+        active = 1.0 if s == 0 else 0.0
+        out = w_who2[k]
+        for i in range(k):
+            row = w_who1[i * n_in:(i + 1) * n_in]
+            acc = shared[i] + row[p + h] * active
+            for j in range(p):
+                acc += row[j] * e[j]
+            if acc > 0.0:
+                out += w_who2[i] * acc
+        logits[s] = out
+
+
 @njit
 def mask_classes(feats, slot_map, probs):
     """Zeroes the wins that can't happen given my deaths so far and party size, renormalizes"""
@@ -221,10 +275,12 @@ def mask_classes(feats, slot_map, probs):
 
 @njit(fastmath=True)
 def forward(feats, ids, slot_map, w, dims, scratch, probs):
-    """The network on an encoded state, probs gets the masked class probabilities"""
+    """The network on an encoded state, probs gets the masked class probabilities and value_scratch the
+    who logits"""
     m = dims[0]
     p = dims[1]
     h = dims[2]
+    k = dims[7]
     offs = layout(dims)
     move_table = w[offs[0]:offs[1]]
     w_dyn = w[offs[1]:offs[2]]
@@ -238,6 +294,7 @@ def forward(feats, ids, slot_map, w, dims, scratch, probs):
     used += 4 * p + FIELD_FEATS
     a = scratch[used:used + h]
     b = scratch[used + h:used + 2 * h]
+    shared = scratch[used + 2 * h:used + 2 * h + k]
     for s in range(SLOTS):
         if not _live(feats, s):
             continue
@@ -249,6 +306,7 @@ def forward(feats, ids, slot_map, w, dims, scratch, probs):
     _dense_relu(w[offs[7]:offs[8]], a, b)
     _output(w[offs[8]:offs[9]], b, probs)
     mask_classes(feats, slot_map, probs)
+    _who(w[offs[9]:offs[10]], w[offs[10]:offs[11]], feats, emb, p, b, shared, value_scratch(scratch)[0])
 
 
 @njit
@@ -259,23 +317,137 @@ def evaluate(battle_array, w, dims, feats, ids, slot_map, scratch, probs):
 
 
 @njit
-def leaf_value(battle_array, w, dims, feats, ids, slot_map, scratch, probs):
-    """(value, win, dead) for the search's backprop from the class probabilities: win is P(win), dead the
-    expected deaths summed over the win classes (so dead / win is the deaths per win), value
-    evaluate_terminal's per class at worth 100 (a win 1.0, less DEATH_STEP and DEATH_COST per death), less
-    its turn penalty at the current turn, the least that penalty can still be, floored at MIN_WIN_VALUE"""
-    evaluate(battle_array, w, dims, feats, ids, slot_map, scratch, probs)
+def outcome_value(probs, logits, exists, alive, worth, turn_penalty, marg, e):
+    """(value, win, dead) from the class probabilities and the who logits, see the module doc.
+    exists and alive are bitmasks over my slots, worth their Pok.WORTH. win is P(win), dead the
+    expected deaths summed over the win classes (so dead / win is the deaths per win). marg gets
+    P(win and that slot dead) per slot, e is scratch for the e_k sums"""
+    top = 0.0
+    first = True
+    for s in range(HALF):
+        if (alive >> s) & 1 and (first or logits[s] > top):
+            top = logits[s]
+            first = False
+    n_alive = 0
+    dead_now = 0
+    cost_now = 0.0
+    for s in range(HALF):
+        if (alive >> s) & 1:
+            n_alive += 1
+        elif (exists >> s) & 1:
+            dead_now += 1
+            cost_now += DEATH_COST * worth[s] / DEFAULT_WORTH
+    for c in range(CLASSES):
+        e[c] = 0.0
+    for subset in range(1 << HALF):
+        if subset & ~alive:
+            continue
+        n = 0
+        log_w = 0.0
+        for s in range(HALF):
+            if (subset >> s) & 1:
+                n += 1
+                log_w += logits[s] - top
+        e[n] += np.exp(log_w)
     win = 0.0
     dead = 0.0
-    value = 0.0
-    turn_penalty = min(0.10, battle_array[_FIELD_TURN] * 0.0005)
     for d in range(CLASSES - 1):
-        p = float(probs[1 + d])
-        win += p
-        dead += p * d
-        class_value = 1.0 if d == 0 else 1.0 - DEATH_STEP - DEATH_COST * d
-        value += p * max(MIN_WIN_VALUE, class_value - turn_penalty)
+        win += probs[1 + d]
+        dead += probs[1 + d] * d
+    for s in range(HALF):
+        marg[s] = win if (exists >> s) & 1 and not (alive >> s) & 1 else 0.0
+    value = 0.0
+    for subset in range(1 << HALF):
+        if subset & ~alive:
+            continue
+        n = 0
+        log_w = 0.0
+        cost = cost_now
+        for s in range(HALF):
+            if (subset >> s) & 1:
+                n += 1
+                log_w += logits[s] - top
+                cost += DEATH_COST * worth[s] / DEFAULT_WORTH
+        d = dead_now + n
+        if n == n_alive or d > CLASSES - 2 or probs[1 + d] <= 0.0:
+            continue
+        share = probs[1 + d] * np.exp(log_w) / e[n]
+        win_value = 1.0 if d == 0 else 1.0 - DEATH_STEP - cost
+        value += share * max(MIN_WIN_VALUE, win_value - turn_penalty)
+        for s in range(HALF):
+            if (subset >> s) & 1:
+                marg[s] += share
     return value, win, dead
+
+
+@njit
+def my_slots(battle_array, feats, slot_map, worth):
+    """(exists, alive) bitmasks over my slots, worth gets each one's Pok.WORTH (0 for an empty slot)"""
+    exists = 0
+    alive = 0
+    for s in range(HALF):
+        worth[s] = 0.0
+        if slot_map[s] < 0:
+            continue
+        exists |= 1 << s
+        worth[s] = battle_array[slot_map[s] * POK_LEN + _POK_WORTH]
+        if _live(feats, s):
+            alive |= 1 << s
+    return exists, alive
+
+
+@njit
+def leaf_value(battle_array, w, dims, feats, ids, slot_map, scratch, probs):
+    """(value, win, dead) for the search's backprop, outcome_value at the current turn's penalty (the
+    least it can still be): every win set priced like evaluate_terminal"""
+    evaluate(battle_array, w, dims, feats, ids, slot_map, scratch, probs)
+    logits, worth, marg, e = value_scratch(scratch)
+    exists, alive = my_slots(battle_array, feats, slot_map, worth)
+    turn_penalty = min(0.10, battle_array[_FIELD_TURN] * 0.0005)
+    return outcome_value(probs, logits, exists, alive, worth, turn_penalty, marg, e)
+
+
+@njit
+def _buffers(dims):
+    return (np.zeros(FEATS_LEN, dtype=np.float32), np.zeros(IDS_LEN, dtype=np.int32),
+            np.zeros(SLOTS, dtype=np.int32), np.zeros(scratch_len(dims), dtype=np.float32),
+            np.zeros(CLASSES, dtype=np.float32))
+
+
+@njit
+def network_outputs(states, w, dims):
+    """For a block of battle_arrays: the class probabilities, the value without the turn penalty and
+    P(win and dead) per Pokemon of mine by battle_array index (Gate 1)"""
+    feats, ids, slot_map, scratch, probs = _buffers(dims)
+    n = states.shape[0]
+    out_probs = np.zeros((n, CLASSES))
+    values = np.zeros(n)
+    marg_by_index = np.zeros((n, HALF))
+    for r in range(n):
+        battle_array = states[r]
+        evaluate(battle_array, w, dims, feats, ids, slot_map, scratch, probs)
+        logits, worth, marg, e = value_scratch(scratch)
+        exists, alive = my_slots(battle_array, feats, slot_map, worth)
+        values[r] = outcome_value(probs, logits, exists, alive, worth, 0.0, marg, e)[0]
+        for c in range(CLASSES):
+            out_probs[r, c] = probs[c]
+        for s in range(HALF):
+            if slot_map[s] >= 0:
+                marg_by_index[r, slot_map[s]] = marg[s]
+    return out_probs, values, marg_by_index
+
+
+@njit
+def batch_values(probs, logits, exists, alive, worth):
+    """outcome_value's value without the turn penalty for rows of network outputs (training's
+    validation): probs (n, CLASSES), logits and worth (n, HALF) by slot, exists and alive bitmasks"""
+    n = probs.shape[0]
+    values = np.zeros(n)
+    marg = np.zeros(HALF)
+    e = np.zeros(CLASSES)
+    for r in range(n):
+        values[r] = outcome_value(probs[r], logits[r], exists[r], alive[r], worth[r], 0.0, marg, e)[0]
+    return values
 
 
 @njit
@@ -330,12 +502,12 @@ def pack(model):
         tables.append(e @ pok_W[:, c:c + e.shape[1]].T)
         c += e.shape[1]
     tables[0] = tables[0] + P["pok.b"]
-    dims = np.array([m, p, h, n_move] + [t.shape[0] for t in tables], dtype=np.int64)
+    dims = np.array([m, p, h, n_move] + [t.shape[0] for t in tables] + [P["who1.b"].shape[0]], dtype=np.int64)
     w = np.concatenate([
         move_table.ravel(), w_dyn.ravel(), pok_W[:, :POK_LEN_NN + m].ravel(),
         *(t.ravel() for t in tables),
         _layer(P["head1.W"], P["head1.b"]), _layer(P["head2.W"], P["head2.b"]),
-        _layer(P["out.W"], P["out.b"]),
+        _layer(P["out.W"], P["out.b"]), _layer(P["who1.W"], P["who1.b"]), _layer(P["who2.W"], P["who2.b"]),
     ]).astype(np.float32)
     assert w.shape[0] == layout(dims)[-1], "pack and layout disagree"
     return w, dims
@@ -379,13 +551,20 @@ def evaluate_array(battle_array, w, dims):
     return _evaluate_alloc(battle_array, w, dims)
 
 
+def who_array(battle_array, w, dims):
+    """evaluate with its own buffers, for tests and tools: the who logits by slot of mine"""
+    buffers = new_buffers(dims)
+    evaluate(battle_array, w, dims, *buffers)
+    return value_scratch(buffers[3])[0].astype(np.float64)
+
+
 def _relu(x):
     return np.maximum(x, 0.0)
 
 
 def reference(model, feats, ids, slot_map):
     """The same network in float64 numpy, unfolded: embeddings looked up by vocabulary and
-    concatenated onto each layer's input"""
+    concatenated onto each layer's input. (probs, who logits by slot of mine, 0 for one not live)"""
     P = {k: v.astype(np.float64) for k, v in model.params.items()}
     emb = _engine_embeddings(model)
     feats = np.asarray(feats, dtype=np.float64)
@@ -425,4 +604,9 @@ def reference(model, feats, ids, slot_map):
     probs = np.exp(logits - logits.max())
     probs = (probs / probs.sum()).astype(np.float32)
     mask_classes(feats.astype(np.float32), np.asarray(slot_map), probs)
-    return probs.astype(np.float64)
+    who = np.zeros(HALF)
+    for s in range(HALF):
+        if live[s]:
+            z = _relu(P["who1.W"] @ np.concatenate((pok_emb[s], x, [1.0 if s == 0 else 0.0])) + P["who1.b"])
+            who[s] = (P["who2.W"] @ z + P["who2.b"])[0]
+    return probs.astype(np.float64), who

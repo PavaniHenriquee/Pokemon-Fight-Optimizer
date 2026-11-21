@@ -89,10 +89,9 @@ def cmd_gate(args):
             print(f"rollouts: {done}/{total} shards ({time.perf_counter() - t0:.0f} s)", flush=True)
 
     gate.rollout_baseline(paths, args.workers, progress)
-    rows = gate.held_out(paths)
-    probs = gate.network_probs(rows["states"], w, dims)
+    net, rows = gate.held_out_scored(paths, w, dims)
     title = f"Gate 1: {args.name} on {', '.join(args.data)}"
-    text = gate.report(gate.score_by_split(probs, rows), title)
+    text = gate.report(gate.score_by_split(net, rows), title)
     path = os.path.join(_model_dir(args.name), f"gate1_{'_'.join(args.data)}.md")
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)

@@ -3,7 +3,8 @@
 
 --contested writes NeuralNetwork/data/contested_set.json instead, Gate 2's contested set (NN_PLAN Step 7): Roark
 scenarios whose 32-rollout win share is above 0 and at most 0.5 (arena.contested), none of them in the bench set,
-with their estimates.
+with their estimates. Then the same for every later split (Stage B). A file that exists only gets the splits
+it doesn't have yet; the ones in it never change.
 
 The rollouts need the compiled engine, so this turns on the benchmarks' Numba cache first (the same name and
 folders as benchmarks/run.py, so either one's compile serves the other).
@@ -41,16 +42,19 @@ def main():
 
 
 def main_contested():
-    """The contested set. Refuses to replace an existing one, like the bench set"""
+    """The contested set, Roark's then each later split's. Never replaces a split already in the file, like
+    the bench set, and saves after each split"""
     use_cache("benchmarks", _CACHE_DIRS)
     import json  # pylint: disable=import-outside-toplevel
     from NeuralNetwork.arena import contested, rollout_estimate  # pylint: disable=import-outside-toplevel
     from NeuralNetwork.scenarios import (  # pylint: disable=import-outside-toplevel
-        CONTESTED_PATH, load_bench_set, make_contested_set,
+        CONTESTED_PATH, SPLITS, load_bench_set, load_contested_set, make_contested_set, make_contested_split,
     )
 
-    if os.path.exists(CONTESTED_PATH):
-        raise SystemExit(f"{CONTESTED_PATH} exists. It's a fixed set: delete it by hand to draw a new one")
+    existing = load_contested_set() if os.path.exists(CONTESTED_PATH) else None
+    if existing is not None and all(split.lower() in existing for split in SPLITS):
+        raise SystemExit(f"{CONTESTED_PATH} has every split. It's a fixed set: delete it by hand to draw a "
+                         "new one")
     bench = load_bench_set()
     taken = {json.dumps(v, sort_keys=True) for part in ("roark", "cost_sample") for v in bench[part].values()}
     estimates = []
@@ -67,12 +71,29 @@ def main_contested():
             return True
         return False
 
+    def save(data):
+        with open(CONTESTED_PATH, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=1)
+
     print("Drawing (the first rollouts compile the engine, about 3 minutes after a source change)", flush=True)
-    data = make_contested_set(keep)
-    data["estimates"] = dict(zip(data["roark"], estimates))
-    with open(CONTESTED_PATH, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
-    print(f"{len(data['roark'])} contested scenarios from {tried[0]} draws ({tried[1]} already in the bench set)")
+    if existing is None:
+        data = make_contested_set(keep)
+        data["estimates"] = dict(zip(data["roark"], estimates))
+        save(data)
+        print(f"{len(data['roark'])} contested scenarios from {tried[0]} draws ({tried[1]} already in the "
+              "bench set)", flush=True)
+    else:
+        data = existing
+    for split in SPLITS[1:]:
+        if split.lower() in data:
+            continue
+        estimates.clear()
+        tried[:] = [0, 0]
+        data[split.lower()] = make_contested_split(keep, split)
+        data["estimates"].update(zip(data[split.lower()], estimates))
+        save(data)
+        print(f"{split}: {len(data[split.lower()])} contested scenarios from {tried[0]} draws ({tried[1]} "
+              "already in the bench set)", flush=True)
 
 
 if __name__ == "__main__":

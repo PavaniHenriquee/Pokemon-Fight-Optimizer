@@ -374,14 +374,34 @@
 - Gate 2 (`benchmarks/gate2.py`): the speed multiple interpolates between rollout budgets in log time, and on a
   flat stretch of the rollout curve (0.1 to 0.5 s on the Roark set) a small value gain reads as a large
   multiple. More rollout budgets, or a CI on the multiple, would make it trustworthy.
+- `benchmarks/gate2.py`'s `MODEL` is shared by gate2, gate2c and gate2app, so the bench-set gate2 now runs
+  `who_all` too. It hasn't been run with it since Stage A.
 - Contested set (`NeuralNetwork/data/contested_set.json`): not checked against the training data's scenarios.
   `search_roark_1000` was drawn by sampler version 1, so its scenarios can't be redrawn by seed; an exact match
   is unlikely since version 2 adds held items. The contested filter also leaves 27% boss fights against the
   bench set's 40%, since many Roark 1 draws are hopeless.
 - Gate 2: network battles search 19-20 decisions against rollouts' 11-12 on the contested set (15 against 11
   on the bench set). Possibly more switching to keep Pokemon alive; not looked into.
+  At 10 s per decision (2026-11-21): 15.1 against 10.5 (losses 15.8 against 9.4), and the stop rule fires on
+  24% of the network's decisions against 35%, so a battle in the app needs about 60% more search time.
+  Why (2026-11-21, `docs/NN_MEASUREMENTS.md`): stall stretches of status moves and switching back and forth in
+  11% of battles, where the network's win estimate is 88% and those battles win 54%. The search picks
+  positions the network overrates and that its training data rarely has. Those battles lose value -0.139
+  against rollouts.
 - The metric keys `network/shell_encode_us` and `data/shell_encode_us` keep the shell's name so the reports stay
   comparable; they now time Step 3's encoder.
+- Who head (`WORTH_PLAN.md` Step 7): it trains on the real dead set only. The shards' `dead_counts` (the search's
+  per-slot deaths through the chosen action) are stored but unused, since lam 1.0 leaves the search's counts out
+  anyway, and per-slot counts can't give the likelihood of a whole set.
+- Who head: within a death count, which ones die follows `prod exp(l_i)`, so two Pokemon that tend to fall together
+  (or never together) aren't modeled beyond their own logits. Only matters for the value where worths differ.
+- Training history (`make_model train`'s `log.json`): `train_loss` includes the who head's loss since Step 7, so
+  it isn't comparable with the earlier models'. `val_ce` still is.
+- `.nn_data/search_all_1000/rollouts16/` holds the 7-class rollout cache for the old Gate 1. Since Step 7 the gate
+  reads `rollouts16w/`, so the old folder is unused (not deleted).
+- Leaf cost since Step 7's who head and set enumeration (measured 2026-11-20, random weights): `leaf_value` is
+  22.1 µs (Roark) to 30.7 µs (Champion), about 2.8 µs of it the who head and 0.5-0.7 µs the enumeration, so
+  Champion is just over the 30 µs budget. `benchmarks.run quick`'s "Leaf" column is encode and forward only.
 
 - Data: `EncounterDB.json`'s evolution text spells "Use Thunderstone" and "Use Electrizer", where ItemDB and
   `ItemLocationDB.json` have Thunder Stone and Electirizer. `NeuralNetwork/data/availability.json`'s

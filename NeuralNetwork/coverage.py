@@ -59,7 +59,7 @@ POK = {
     "EXP": _EXP, "GROWTH": _EXP, "BASE_EXP": _EXP,
     "BASE_IV_HP": _EXP, "BASE_IV_ATTACK": _EXP, "BASE_IV_DEFENSE": _EXP,
     "BASE_IV_SPECIAL_ATTACK": _EXP, "BASE_IV_SPECIAL_DEFENSE": _EXP, "BASE_IV_SPEED": _EXP,
-    "WORTH": ignored("constant in a battle, only evaluate_terminal reads it until WORTH_PLAN.md Step 7"),
+    "WORTH": ENCODED,
     "AB_ID": ENCODED, "AB_WHEN": _ID_EMBED, "AB_BREAKABLE": _ID_EMBED,
     "MOVE1_ID": ENCODED, "MOVE2_ID": ENCODED, "MOVE3_ID": ENCODED, "MOVE4_ID": ENCODED,
     "ITEM_ID": ENCODED,

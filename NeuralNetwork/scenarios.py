@@ -544,8 +544,16 @@ def make_contested_set(keep):
     }
 
 
+def make_contested_split(keep, split):
+    """Stage B's contested scenarios for a split past Roark (NN_PLAN Step 7): CONTESTED_SET that keep accepts,
+    drawn like Roark's from a seed of the split's own, named Contested-<split>-001 and up"""
+    rng = random.Random(CONTESTED_SEED + 1 + SPLITS.index(split))
+    return _named_draws(rng, split, CONTESTED_SET, BOSS_SHARE, f"Contested-{split}", keep)
+
+
 def load_contested_set():
-    """{"roark": {name: scenario}, "estimates": {name: [win share, mean value]}}. Refuses another sampler's"""
+    """{"roark": {name: scenario}, one such key per split drawn (the split's name in lower case), "estimates":
+    {name: [win share, mean value]}}. Refuses another sampler's"""
     with open(CONTESTED_PATH, encoding="utf-8") as f:
         bench = json.load(f)
     if bench.get("sampler_version") != SAMPLER_VERSION:
