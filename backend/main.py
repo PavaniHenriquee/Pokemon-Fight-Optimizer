@@ -9,10 +9,12 @@ import os
 import sys
 import threading
 import asyncio
+import functools
 import random
 import json
 import time
 import traceback
+import warnings
 from contextlib import asynccontextmanager
 from typing import Literal, Optional, cast
 from pydantic import BaseModel, Field
@@ -33,6 +35,7 @@ from Utils.memory import physical_memory
 from Utils.build import build_battle, MY_FRIENDSHIP
 from SearchEngine.worth import worth as compute_worth_values, fight_list, D_REF as WORTH_D_REF
 from NeuralNetwork.scenarios import TRAINERS as SCENARIO_TRAINERS, base_form
+from NeuralNetwork.inference import Net, load_net
 from Utils.loader import natures
 from Utils.exp_tables import EXP_TABLE
 from DataBase.loader import pkDB, moveDB, abDB, itemDB
@@ -81,6 +84,11 @@ _LOG_DIR = _log_dir()
 # backend start moves the last one to PREV_SEARCH, like Electron's backend.log to backend.prev.log
 LAST_SEARCH = "last_search.npz"
 PREV_SEARCH = "prev_search.npz"
+
+# The value network for the search's leaves (NN_PLAN Step 9), Step 8's best. Another model ships by copying
+# its value.npz here under its name and changing APP_MODEL
+APP_MODEL = "loop_gen3"
+APP_WEIGHTS = os.path.join(_ROOT, "NeuralNetwork", "data", f"{APP_MODEL}.npz")
 
 @njit
 def _seed_numba(seed: int) -> None:
@@ -174,6 +182,40 @@ class Session:
 
 _session: Session | None = None
 _warmup_running = False  # True while the startup warm-up compiles / loads the engine
+
+
+def _load_net(path: str) -> tuple | None:
+    """(w, dims) of a weights file, or None with the reason in the log: a missing, broken or mismatched file
+    leaves the search on rollouts. A file made before an engine change still loads, its warning logged"""
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            loaded = load_net(path)
+    except Exception as exc:  # missing, not a weights file, or made for another layout or encoder
+        print(f"[network] {path} not loaded, the search uses rollouts: {type(exc).__name__}: {exc}")
+        return None
+    for warning in caught:
+        print(f"[network] {warning.message}")
+    print(f"[network] {os.path.basename(path)} loaded")
+    return loaded
+
+
+@functools.lru_cache(maxsize=1)
+def _app_net() -> tuple | None:
+    """The app's network, loaded once by the warm-up or the first search (folding it runs njit code, so
+    not at import)"""
+    return _load_net(APP_WEIGHTS)
+
+
+_net_lock = threading.Lock()  # the warm-up and the first search can ask for the network at once
+
+
+def _search_net() -> Net | None:
+    """A Net of its own for one search, since its buffers are scratch and the warm-up's search can still be
+    running when the first real one starts. None: rollouts"""
+    with _net_lock:
+        loaded = _app_net()
+    return None if loaded is None else Net(*loaded, APP_WEIGHTS)
 
 
 class WorthJob:
@@ -500,6 +542,7 @@ def _record_search(session: Session) -> None:
             battle=session.battle_array,
             seed=session.seed,
             iterations=-1 if session.max_iterations is None else session.max_iterations,
+            network=APP_MODEL if session.net is not None else "",  # "": rollouts
         )
         print(f"[MCTS] seed {session.seed}, start saved to {LAST_SEARCH}")
     except OSError:
@@ -518,6 +561,8 @@ async def _launch(root_state: GameState, battle: np.ndarray, max_iterations: int
             await loop.run_in_executor(None, old.thread.join, 5)
 
     session = Session(Node(root_state), battle.copy(), max_iterations)
+    # In a thread: the first load folds the weights with njit code, which may still be compiling
+    session.net = await asyncio.get_running_loop().run_in_executor(None, _search_net)
     session.thread = threading.Thread(
         target=_mcts_worker, args=(session, root_state), daemon=True
     )
@@ -557,6 +602,12 @@ def _warm_up() -> None:
     try:
         battle = _build_battle(_WARMUP_CONFIG)
         state = GameState(battle)
+        net = _search_net()
+        if net is not None:  # the searches' leaves
+            session = Session(Node(state), battle.copy(), _WARMUP_CONFIG.iterations)
+            session.net = net
+            _mcts_worker(session, state)
+        # Rollouts: the worth computation's searches, and the searches when the network didn't load
         _mcts_worker(Session(Node(state), battle.copy(), _WARMUP_CONFIG.iterations), state)
         print(f"[warm-up] engine ready in {time.perf_counter() - t0:.1f}s")
     except Exception:

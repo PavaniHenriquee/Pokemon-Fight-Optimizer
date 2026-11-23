@@ -50,9 +50,14 @@ Three layers, all built from scratch:
    deaths, bench state, item/ability info) and lets you continue search from
    any explored node with adjusted HP values.
 
-A neural network component (`NeuralNetwork/`) is planned to eventually
-replace random rollouts, framed as a single-player prediction problem (
-so only for Nuzlockes and not for competitive games like VGC).
+4. **Value network** (`NeuralNetwork/`) — scores the positions the search
+   reaches, in place of random rollouts: a small network (about 110k parameters,
+   compiled with Numba, no PyTorch at run time) that predicts how the battle
+   ends, including which of my Pokemon die. It learned from battles the search
+   played, then from three generations of its own play. At the same search time
+   it plays better than rollouts, mostly by losing fewer Pokemon. It's framed as
+   a single-player prediction problem, so it's for Nuzlockes, not for
+   competitive games like VGC.
 
 ## Tried and removed: CVaR
 
@@ -110,7 +115,7 @@ Platinum up to the Champion (their Pokemon, abilities, moves and items).
 **Not yet implemented:**
 
 - Double and multi battles, post-game trainers and rematches
-- Neural network policy/value network
+- A policy network to guide the search (the value network is done)
 
 The engine is complete for that target, now I want to play the game with this
 tool by the side to check for effectiveness of the results and bugs.

@@ -160,7 +160,7 @@ export default function TopBar({
               : !connected
               ? "Can't reach the backend, retrying…"
               : compiling
-                ? "First start after a code change: compiling the engine (a minute or two). A search started now waits for it."
+                ? "First start after a code change: compiling the engine (about 3 minutes). A search started now waits for it."
                 : !running && stoppedBy === "memory"
                   ? "The search stopped to leave the computer enough free memory"
                   : "Connected to the backend"}

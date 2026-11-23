@@ -321,12 +321,13 @@ def outcome_value(probs, logits, exists, alive, worth, turn_penalty, marg, e):
     """(value, win, dead) from the class probabilities and the who logits, see the module doc.
     exists and alive are bitmasks over my slots, worth their Pok.WORTH. win is P(win), dead the
     expected deaths summed over the win classes (so dead / win is the deaths per win). marg gets
-    P(win and that slot dead) per slot, e is scratch for the e_k sums"""
+    P(win and that slot dead) per slot, e is float64 scratch for the e_k sums (in float32 a set of five can
+    weigh 0)"""
     top = 0.0
     first = True
     for s in range(HALF):
         if (alive >> s) & 1 and (first or logits[s] > top):
-            top = logits[s]
+            top = float(logits[s])
             first = False
     n_alive = 0
     dead_now = 0
@@ -347,7 +348,7 @@ def outcome_value(probs, logits, exists, alive, worth, turn_penalty, marg, e):
         for s in range(HALF):
             if (subset >> s) & 1:
                 n += 1
-                log_w += logits[s] - top
+                log_w += float(logits[s]) - top
         e[n] += np.exp(log_w)
     win = 0.0
     dead = 0.0
@@ -366,7 +367,7 @@ def outcome_value(probs, logits, exists, alive, worth, turn_penalty, marg, e):
         for s in range(HALF):
             if (subset >> s) & 1:
                 n += 1
-                log_w += logits[s] - top
+                log_w += float(logits[s]) - top
                 cost += DEATH_COST * worth[s] / DEFAULT_WORTH
         d = dead_now + n
         if n == n_alive or d > CLASSES - 2 or probs[1 + d] <= 0.0:
@@ -401,7 +402,8 @@ def leaf_value(battle_array, w, dims, feats, ids, slot_map, scratch, probs):
     """(value, win, dead) for the search's backprop, outcome_value at the current turn's penalty (the
     least it can still be): every win set priced like evaluate_terminal"""
     evaluate(battle_array, w, dims, feats, ids, slot_map, scratch, probs)
-    logits, worth, marg, e = value_scratch(scratch)
+    logits, worth, marg, _ = value_scratch(scratch)
+    e = np.zeros(CLASSES)
     exists, alive = my_slots(battle_array, feats, slot_map, worth)
     turn_penalty = min(0.10, battle_array[_FIELD_TURN] * 0.0005)
     return outcome_value(probs, logits, exists, alive, worth, turn_penalty, marg, e)
@@ -423,10 +425,11 @@ def network_outputs(states, w, dims):
     out_probs = np.zeros((n, CLASSES))
     values = np.zeros(n)
     marg_by_index = np.zeros((n, HALF))
+    e = np.zeros(CLASSES)
     for r in range(n):
         battle_array = states[r]
         evaluate(battle_array, w, dims, feats, ids, slot_map, scratch, probs)
-        logits, worth, marg, e = value_scratch(scratch)
+        logits, worth, marg, _ = value_scratch(scratch)
         exists, alive = my_slots(battle_array, feats, slot_map, worth)
         values[r] = outcome_value(probs, logits, exists, alive, worth, 0.0, marg, e)[0]
         for c in range(CLASSES):

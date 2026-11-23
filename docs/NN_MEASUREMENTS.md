@@ -672,3 +672,116 @@ gate2's seeds, paired.
 - Turns per battle don't move with the data (15.9, 16.0, 15.7): more data of the same kind doesn't fix the stalls.
   At this budget the stall battles cost about 0.015 of value over the whole set (-0.139 in 11% of battles),
   about one doubling's worth.
+
+## Step 8a, data from the network's search (2026-11-21)
+
+`python -m NeuralNetwork.make_data search --split all --model who_all --first-seed 1100000000 --minutes 10
+--name measure_search_1000_who_all`: 1000 iterations per decision with `who_all` at the leaves, 8 pinned
+workers, the PC in light use. 193 s to compile first. Against Stage B's rollout run (`search_all_1000.log`):
+
+| Leaves   | Battles/h | States/battle | States/h | Won | KB/state | Nearly decided dropped |
+| -------- | --------- | ------------- | -------- | --- | -------- | ---------------------- |
+| Rollouts | 46k       | 10.4          | 476k     | 38% | 0.31     | 20%                    |
+| who_all  | 43k       | 13.5          | 572k     | 40% | 0.31     | 20%                    |
+
+- A night of 7 hours is about 4.0M states and 300k battles.
+- More states per battle, not more battles: the median battle keeps 10 rows, the longest 178 (a stall, 0 cut
+  off at 300 decisions). Rows of one battle share its outcome, so battles are the real sample size.
+- `q` is above 0 somewhere in 98% of rows. The rest are positions every searched action rates 0.
+
+`who_all` on its own play, `gate.onpolicy_calibration` on the held-out rows of `measure_search_1000_who_all`
+(9,910 states of 726 battles, fresh draws on every split): calibration error 9.7 points. On rollout-search
+positions (Gate 1, `search_all_1000`) every decile is within 4.0.
+
+| Decile | 1   | 2   | 3   | 4    | 5    | 6    | 7    | 8    | 9    | 10    |
+| ------ | --- | --- | --- | ---- | ---- | ---- | ---- | ---- | ---- | ----- |
+| Est.   | 0.0 | 0.5 | 5.6 | 23.8 | 53.9 | 78.8 | 92.4 | 97.6 | 99.6 | 100.0 |
+| Won    | 0.1 | 1.7 | 7.2 | 14.9 | 30.6 | 54.9 | 82.3 | 84.9 | 87.4 | 96.8  |
+
+- Overconfident wherever it isn't near 0, by 9-24 points in deciles 4-9. By the run of decisions that didn't
+  hurt the foe: 0, 55% estimated against 47% won; 3-5, 49% against 37%; 10+, 79% against 70%. On these fresh
+  draws the gap is about the same at every run length, where the contested replay at 2,500 iterations had it
+  growing to 34 points.
+- The positions its search picks are the ones it overrates. Its play is still better than rollouts' (Gate 2), so
+  this is the estimate's bias on its own path, and it's what the app shows.
+
+## Step 8, the loop's generations
+
+`python -m NeuralNetwork.loop`, reports in `.nn_data/loop/gen<k>/report.md`. Arena: the whole contested set at 2,500 iterations per decision, paired against the generation's player. Stalled: battles with 10+ decisions in a row that didn't hurt the foe. Calibration error: points, on the generation's held-out rows.
+
+| Gen | Ended | Player | States | Chosen | Value vs player | Stalled (chosen / player) | Cal. error (chosen / player) | Kept | Gate 3 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 2026-11-21 | who_all | 4.0M | loop_gen1 | +0.016 ± 0.018 | 8.2% / 9.7% | 3.8 / 11.8 | yes |  |
+| 2 | 2026-11-22 | loop_gen1 | 3.6M | loop_gen2 | -0.014 ± 0.017 | 7.4% / 8.2% | 2.3 / 4.7 | no | +0.016 ± 0.018 stop |
+
+## Step 8, the loop's generations on 13,500 arena scenarios
+
+`python -m NeuralNetwork.loop`, reports in `.nn_data/loop/gen<k>/report.md`. Arena: the contested set and `contested_extra.json` at 2,500 iterations per decision, paired against the generation's player (`--redecide` rows: a generation decided again on this set). Stalled: battles with 10+ decisions in a row that didn't hurt the foe. Calibration error: points, on the generation's held-out rows.
+
+| Gen | Ended | Player | States | Chosen | Value vs player | Stalled (chosen / player) | Cal. error (chosen / player) | Kept | Gate 3 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 2026-11-22 | who_all | 4.0M | loop_gen1 | +0.014 ± 0.008 | 7.8% / 10.2% | 3.8 / 11.8 | yes |  |
+| 2 | 2026-11-22 | loop_gen1 | 3.6M | loop_gen2 | -0.000 ± 0.008 | 7.8% / 7.8% | 2.3 / 4.7 | no | +0.014 ± 0.008 go on |
+| 3 | 2026-11-23 | loop_gen1 | 3.9M | loop_gen3 | +0.005 ± 0.008 | 7.7% / 7.8% | 1.4 / 4.2 | yes | +0.005 ± 0.008 stop |
+
+## Step 8g, a wider network on the loop's window (2026-11-23)
+
+`loop_gen3`'s data (the base and generations 1-3: 19.4M training rows, 2.16M held out), settings and seed, with
+`make_model train --widths 48,96,192`. Best epoch by ce + who on the same held-out rows. Calibration error: points,
+on generation 3's held-out rows.
+
+| Model           | Widths    | Best epoch | Val CE | Who    | Brier  | Value error | CE + who | Cal. error |
+| --------------- | --------- | ---------- | ------ | ------ | ------ | ----------- | -------- | ---------- |
+| `loop_gen3`     | 32/64/128 | 6          | 0.5569 | 0.1520 | 0.0812 | 0.0476      | 0.7089   | 1.38       |
+| `loop_gen3_w48` | 48/96/192 | 6          | 0.5559 | 0.1527 | 0.0806 | 0.0472      | 0.7086   | 1.63       |
+
+- Wide minus narrow: -0.0003 on CE + who, a tenth of the 0.003 seed spread, so the speed step and the arena didn't
+  run. The wide one's validation fell every epoch (CE 0.6532 to 0.5559): no overfitting, and no gain either.
+
+## Gate 2 at the app's search length, `loop_gen3` (2026-11-23)
+
+`python -m benchmarks.run gate2app --long`: report `benchmarks/results/2026-11-23_1309.md`, battles in
+`benchmarks/results/arena/2026-11-23_1309.json`. The same 900 scenarios, seeds and 10 s as `who_all`'s run
+(2026-11-21), 8 pinned workers, 5.9 hours. Background load at the start 12%.
+
+Network minus rollouts, paired. Pass: the 95% CI of the value is above 0.
+
+| Split    | Value          | Wins           | Death cost     | Gate 2 |
+| -------- | -------------- | -------------- | -------------- | ------ |
+| Roark    | -0.006 ± 0.066 | -0.050 ± 0.065 | -0.044 ± 0.042 | fail   |
+| Gardenia | +0.027 ± 0.095 | -0.020 ± 0.104 | -0.047 ± 0.048 | fail   |
+| Fantina  | +0.070 ± 0.096 | -0.020 ± 0.096 | -0.090 ± 0.060 | fail   |
+| Maylene  | +0.023 ± 0.091 | -0.050 ± 0.094 | -0.073 ± 0.060 | fail   |
+| Wake     | +0.025 ± 0.092 | -0.040 ± 0.100 | -0.065 ± 0.052 | fail   |
+| Byron    | +0.197 ± 0.086 | +0.070 ± 0.089 | -0.127 ± 0.054 | pass   |
+| Candice  | +0.055 ± 0.096 | +0.010 ± 0.102 | -0.045 ± 0.055 | fail   |
+| Volkner  | -0.018 ± 0.097 | -0.110 ± 0.096 | -0.092 ± 0.053 | fail   |
+| Champion | +0.099 ± 0.098 | +0.020 ± 0.096 | -0.079 ± 0.058 | pass   |
+| All      | +0.052 ± 0.031 | -0.021 ± 0.032 | -0.074 ± 0.018 | pass   |
+
+Both runs, rollouts / network. Stalls: battles with 10+ decisions in a row that don't hurt the foe.
+
+| Run                      | `who_all` (2026-11-21) | `loop_gen3`       |
+| ------------------------ | ---------------------- | ----------------- |
+| It/decision              | 149,760 / 154,212      | 146,174 / 153,577 |
+| Value                    | 0.606 / 0.672          | 0.613 / 0.665     |
+| Wins                     | 76.3% / 78.7%          | 78.3% / 76.2%     |
+| Deaths/win               | 0.85 / 0.62            | 0.90 / 0.58       |
+| Worth lost/win           | 55 / 32                | 63 / 29           |
+| Clean wins               | 34.2% / 45.4%          | 35.1% / 46.2%     |
+| Decisions per battle     | 10.5 / 15.1            | 10.5 / 13.0       |
+| Stop rule, of decisions  | 34.9% / 23.7%          | 34.6% / 27.1%     |
+| Search hours             | 20.0 / 32.1            | 20.0 / 26.8       |
+| Stalls                   | not saved              | 2.0% / 6.6%       |
+
+- It passes overall, +0.052 ± 0.031. The gain is all death cost (-0.074 ± 0.018, below 0 in every split: deaths
+  per win 0.90 to 0.58, clean wins 35% to 46%). Wins are -2.1 ± 3.2 points, level within noise.
+- Per split 2 of 9 pass alone and 7 of 9 are above 0, with a CI of ±0.07-0.10. The splits differ beyond noise
+  (Cochran's Q 17.8 on 8 df, p 0.02), most of it Byron. Volkner's wins are 11 points lower, its CI just below 0:
+  one split in nine reaching that by chance isn't rare, but it's the one to look at first in a later run.
+- It doesn't show `loop_gen3` ahead of `who_all` at 10 s: the networks' values differ by -0.007 ± 0.037 (unpaired,
+  `who_all`'s battles are gone from `results/arena/`), the gaps over rollouts by -0.015 ± 0.042. The rollout
+  arm played the same scenarios in both runs and moved +0.007 in value and +2.0 points of wins, since clocks
+  don't repeat battles. The loop's gain at 2,500 iterations is about +0.02, below what 900 battles can see.
+- What did change is how it plays: 13.0 decisions against `who_all`'s 15.1, and 17% less search time. The 59
+  stalled battles still lose (61% won, rollouts 81% of the same scenarios), the other 841 are +0.058 ± 0.031.

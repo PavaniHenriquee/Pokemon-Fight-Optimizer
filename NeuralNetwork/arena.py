@@ -1,6 +1,7 @@
 """Full battles for search agents on stored scenarios (NN_PLAN Step 2), the yardstick for every later step.
 
-An agent is a wall-clock budget per decision, a leaf evaluator and optional c / ROOT_C. A decision runs the
+An agent is a wall-clock budget per decision (or a fixed iteration count), a leaf evaluator and optional
+c / ROOT_C. A decision runs the
 backend's loop and stop rule (backend/main.py _mcts_worker) on a fresh tree from the real state until the
 budget runs out, then plays the most visited root action. Single-action decisions skip the search.
 
@@ -36,6 +37,9 @@ ROLLOUT_ESTIMATE = 32  # rollouts behind a scenario's "nearly decided" estimate
 # A scenario this many of the 32 rollouts win is dropped: search won all 93 of them in Step 2's check,
 # so they teach nothing. A 0 isn't dropped, search still won 13-21% of those
 DECIDED_SHARE = 0.9
+# A stall: this many decisions in a row that leave the foe's party HP where it was. 11% of who_all's contested
+# battles at 2,500 iterations, 3% of rollouts' (docs/NN_MEASUREMENTS.md, 2026-11-21)
+QUIET_RUN = 10
 
 
 @dataclass(frozen=True)
@@ -47,6 +51,9 @@ class Agent:
     c: float | None = None
     root_c: float | None = None
     weights: str | None = None  # a weights file, for the network
+    # A fixed iteration count per decision instead of the clock (NN_PLAN Step 8): equal time between networks
+    # of the same widths, and the same battles whatever the load
+    iterations: int | None = None
 
 
 @njit
@@ -104,14 +111,14 @@ def only_action(state):
     return actions[0] if len(actions) == 1 else None
 
 
-def search(state, seconds, net=None):
-    """The backend's loop and stop rule for that long, leaves by net (None: rollouts). Returns the most
-    visited root action, the iterations run and whether the stop rule ended it"""
+def search(state, seconds, net=None, iterations=None):
+    """The backend's loop and stop rule for that long (or that many iterations), leaves by net (None:
+    rollouts). Returns the most visited root action, the iterations run and whether the stop rule ended it"""
     root = Node(state)
     end = pc() + seconds
     i = 0
     stopped = False
-    while True:
+    while iterations is None or i < iterations:
         path_state, path, actions = _select_expand(state.clone(), root)
         value, win, dead = _evaluate_leaf(path_state, net)
         _backprop(path, actions, value, win, dead)
@@ -122,7 +129,7 @@ def search(state, seconds, net=None):
             if node.snapshot.terminal and node.visits >= CONVERGED_VISITS:
                 stopped = True
                 break
-        if pc() >= end:
+        if iterations is None and pc() >= end:
             break
     best = max(root.children, key=lambda a: sum(n.visits for n in root.children[a]))
     return best, i, stopped
@@ -142,27 +149,40 @@ def _play(scn, agent, seed):
     seed_all(seed)
     state = GameState(scenario_battle(scn))
     decisions = searched = iterations = stops = 0
+    quiet = longest_quiet = 0
     search_s = 0.0
     start = pc()
     while decisions < MAX_DECISIONS and not state.is_terminal():
         action = only_action(state)
         if action is None:
             t0 = pc()
-            action, ran, stopped = search(state, agent.seconds, net)
+            action, ran, stopped = search(state, agent.seconds, net, agent.iterations)
             search_s += pc() - t0
             searched += 1
             iterations += ran
             stops += stopped
+        foe_hp = _foe_hp(state.battle_array)
         state.step(action)
         decisions += 1
+        quiet = quiet + 1 if _foe_hp(state.battle_array) >= foe_hp else 0
+        longest_quiet = max(longest_quiet, quiet)
     value, win, dead = evaluate_terminal(state.battle_array)
     arr = state.battle_array
     return {
         "value": float(value), "win": int(win), "dead": int(dead), "dead_mask": int(dead_mask(arr)),
         "worth_lost": int(dead_worth(arr)), "decisions": decisions,
         "searched": searched, "iterations": iterations, "stops": stops, "search_s": search_s,
-        "wall_s": pc() - start, "capped": int(decisions >= MAX_DECISIONS),
+        "wall_s": pc() - start, "capped": int(decisions >= MAX_DECISIONS), "longest_quiet": longest_quiet,
     }
+
+
+_FOE_HP_COLS = (6 + np.arange(6)) * POK_LEN + _POK_CURRENT_HP
+
+
+def _foe_hp(battle_array):
+    """The foe's party HP left. A decision that leaves it where it was is a quiet one: a stall when they
+    come QUIET_RUN in a row (docs/NN_MEASUREMENTS.md, why network battles take more decisions)"""
+    return int(np.maximum(battle_array[_FOE_HP_COLS], 0).sum())
 
 
 def rollout_estimate(scn, seed, n=ROLLOUT_ESTIMATE):
@@ -247,12 +267,12 @@ def _map(fn, tasks, workers, warm_scn, progress, weights=()):
     return out
 
 
-def play_all(scenarios, agents, workers=8, first_seed=0, progress=None):
+def play_all(scenarios, agents, workers=8, first_seed=0, progress=None, seeds=None):
     """Every agent on every scenario. scenarios: {id: scenario}. Returns {(id, agent name): battle}.
-    A scenario's seed is the same for every agent"""
+    A scenario's seed is the same for every agent: first_seed plus its place, or seeds[id] when given"""
     ids = list(scenarios)
     tasks = [
-        ((sid, agent.name), scenarios[sid], agent, first_seed + i)
+        ((sid, agent.name), scenarios[sid], agent, first_seed + i if seeds is None else seeds[sid])
         for agent in agents for i, sid in enumerate(ids)
     ]
     # Longest budgets first, so the pool doesn't end on one slow worker
@@ -316,7 +336,13 @@ def summarize(battles):
         "stop_share": sum(b["stops"] for b in battles) / searched if searched else 0.0,
         "battle_s": sum(b["wall_s"] for b in battles) / n if n else 0.0,
         "capped": sum(b["capped"] for b in battles),
+        "stalled": sum(stalled(b) for b in battles) / n if n else 0.0,
     }
+
+
+def stalled(battle):
+    """Whether a battle had QUIET_RUN decisions in a row that didn't hurt the foe"""
+    return battle.get("longest_quiet", 0) >= QUIET_RUN
 
 
 def paired(results, ids, agent, reference):

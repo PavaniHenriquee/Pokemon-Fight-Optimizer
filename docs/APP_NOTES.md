@@ -23,6 +23,12 @@ Read before frontend, backend, Tracker, box, installer or database-import work. 
   app keeps its own in `%APPDATA%\Nuzlocke Optimizer`, empty on first launch (the installer never
   bundles `UserData`). `UserData/nuzlocke.json`:
   the run in the Tracker tab (gitignored, the installed app keeps it in the same folder).
+- `NeuralNetwork/data/loop_gen3.npz`: the value network the app's searches score their leaves with
+  (`APP_MODEL` in `backend/main.py`, `NN_PLAN.md` Step 9). The warm-up or the first search loads it once,
+  and each search gets its own buffers. A missing, broken or mismatched file leaves the searches on rollouts,
+  and only the backend log says so (your call: the app doesn't show which one runs). The worth computation
+  searches with rollouts. The installer leaves `NeuralNetwork/data`'s test sets out (`TEST_SETS` in
+  `frontend/electron/build_python.py`), and its smoke test fails when the bundled network doesn't load.
 
 ## Commands
 
@@ -35,7 +41,7 @@ Read before frontend, backend, Tracker, box, installer or database-import work. 
 - Offline sprites: `python fetch_sprites.py` → `frontend/public/sprites/` (gitignored, skips files
   it has). `npm run dist` runs it.
 - Benchmark / profile: `python main.py` (see the run\_\* functions)
-- A search that hung: every search saves its start, seed and cap to `last_search.npz` in the log folder
+- A search that hung: every search saves its start, seed, cap and network to `last_search.npz` in the log folder
   (`logs/` for dev.bat, `%APPDATA%\Nuzlocke Optimizer\logs` for the app); a backend start moves it to
   `prev_search.npz`, beside `backend.prev.log`. `python -m backend.replay_search [file.npz]` reruns it
   with the same seed and prints the count every 5 s. The app shows "Backend not responding" once the

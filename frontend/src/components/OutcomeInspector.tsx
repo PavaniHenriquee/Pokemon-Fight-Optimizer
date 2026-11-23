@@ -192,7 +192,7 @@ function OutcomeList({
           key={node.id}
           node={node}
           share={node.visits / Math.max(action.total_visits, 1)}
-          shareLabel="of rollouts"
+          shareLabel="of visits"
           onSelect={(id) => onSelect(id, null)}
         />
       ));

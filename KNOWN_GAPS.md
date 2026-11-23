@@ -368,14 +368,17 @@
   closer. To settle with the Step 6 sweep.
 - Data rows: decisions with one valid action (a forced switch-in, Struggle) aren't stored, so the network never
   sees those states as training examples. They do appear as search leaves.
-- Installer: `NeuralNetwork` is in `BACKEND_DIRS` since Step 7, so the app now ships all of it, including
-  `data/bench_set.json` (640 KB) and the training-only modules (`train.py` imports torch when it runs; nothing
-  in the backend imports it).
+- Installer: `NeuralNetwork` is in `BACKEND_DIRS` since Step 7, so the app ships its training-only modules
+  (`train.py` imports torch when it runs; nothing in the backend imports it). Since Step 9 the test sets stay out.
+- Installer: `build_python.py`'s stamp is the Python version and the .venv's packages, not `RUNTIME`, so adding a
+  package there doesn't reinstall on a PC with an earlier bundle. Delete
+  `frontend/build/backend/python/.bundle-stamp` first.
 - Gate 2 (`benchmarks/gate2.py`): the speed multiple interpolates between rollout budgets in log time, and on a
   flat stretch of the rollout curve (0.1 to 0.5 s on the Roark set) a small value gain reads as a large
   multiple. More rollout budgets, or a CI on the multiple, would make it trustworthy.
 - `benchmarks/gate2.py`'s `MODEL` is shared by gate2, gate2c and gate2app, so the bench-set gate2 now runs
   `who_all` too. It hasn't been run with it since Stage A.
+  Since 2026-11-23 `MODEL` is `loop_gen3`, the app's model.
 - Contested set (`NeuralNetwork/data/contested_set.json`): not checked against the training data's scenarios.
   `search_roark_1000` was drawn by sampler version 1, so its scenarios can't be redrawn by seed; an exact match
   is unlikely since version 2 adds held items. The contested filter also leaves 27% boss fights against the
@@ -388,6 +391,12 @@
   11% of battles, where the network's win estimate is 88% and those battles win 54%. The search picks
   positions the network overrates and that its training data rarely has. Those battles lose value -0.139
   against rollouts.
+- Network display (NN_PLAN Step 8): on positions its own search reaches, `who_all` overrates its win chance by
+  9.7 points on average, 9-24 points in the middle deciles (`docs/NN_MEASUREMENTS.md`, Step 8a). That's the
+  win % the app would show with it. The loop's generations are meant to fix it; each report has the number.
+  `loop_gen3`, the app's model since Step 9: 1.4 points on generation 3's play (`docs/NN_MEASUREMENTS.md`, Step 8).
+- `benchmarks.run` has no stall section (NN_PLAN 8c planned one). The stall share is in every arena summary
+  now (`summarize`'s `stalled`) and in the loop's reports, but not in the gate2 report tables.
 - The metric keys `network/shell_encode_us` and `data/shell_encode_us` keep the shell's name so the reports stay
   comparable; they now time Step 3's encoder.
 - Who head (`WORTH_PLAN.md` Step 7): it trains on the real dead set only. The shards' `dead_counts` (the search's
@@ -402,6 +411,26 @@
 - Leaf cost since Step 7's who head and set enumeration (measured 2026-11-20, random weights): `leaf_value` is
   22.1 µs (Roark) to 30.7 µs (Champion), about 2.8 µs of it the who head and 0.5-0.7 µs the enumeration, so
   Champion is just over the 30 µs budget. `benchmarks.run quick`'s "Leaf" column is encode and forward only.
+- Loop (`loop.add_measurement`): a generation's row goes at the end of `docs/NN_MEASUREMENTS.md`, not under its
+  table, so a section added after the table would get the next rows. `--redecide` run twice adds each
+  generation's row twice.
+- Loop arena cache: a model's file is written when a group of models has played all its missing scenarios, so a
+  killed arena loses that group's battles (up to about an hour), not the ones cached before.
+- Contested extra set (`NeuralNetwork/data/contested_extra.json`, NN_PLAN 8f): 20 MB with `indent=1` like the
+  contested set (5 MB), so a commit adds 20 MB to the repository. Like the contested set, scenarios are left out
+  by comparing whole scenarios, worths included.
+- Inference scratch (`NeuralNetwork/inference.py`): since the 2026-11-22 fix, `leaf_value` and `network_outputs` keep
+  the e_k sums in their own float64 array (in float32 a set of five could weigh 0 and divide by zero), so
+  `value_scratch`'s fourth slice (CLASSES floats in VALUE_SCRATCH) is unused. The test covers `outcome_value`;
+  that the leaf path's `e` is float64 was checked by replaying the crashing shard, not by a test.
+- App (NN_PLAN Step 9): the worth computation (`SearchEngine/worth.py`, `sets.py`) still searches with rollouts,
+  so a member's worth comes from rollout play while the app's searches use the network. Changing that means
+  computing `worth_cache.json`'s sub-battles and `DataBase/SetTable.json` again.
+- App: weights that don't load (missing, broken, another layout or encoder) leave the searches on rollouts, and
+  only the backend log says so (your call, 2026-11-23: the app doesn't show which one runs).
+  `test_the_shipped_network_loads` and the installer's smoke test catch it.
+- App: `backend.replay_search` replays a search recorded with another network with `APP_MODEL`, with a note, so it
+  may not repeat.
 
 - Data: `EncounterDB.json`'s evolution text spells "Use Thunderstone" and "Use Electrizer", where ItemDB and
   `ItemLocationDB.json` have Thunder Stone and Electirizer. `NeuralNetwork/data/availability.json`'s

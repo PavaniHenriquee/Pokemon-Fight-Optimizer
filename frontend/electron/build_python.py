@@ -28,7 +28,9 @@ from Utils.jit_cache import BACKEND_DIRS  # pylint: disable=wrong-import-positio
 # What the backend needs at runtime; pip pulls their dependencies (pytest, py-spy stay out).
 # websockets / httptools are the uvicorn extras the .venv has (uvicorn[standard] also wants
 # PyYAML, which has no Python 3.15 wheel)
-RUNTIME = ["fastapi", "uvicorn", "websockets", "httptools", "numba", "numpy"]
+RUNTIME = ["fastapi", "uvicorn", "websockets", "httptools", "numba", "numpy", "psutil"]
+# NeuralNetwork/data's test scenario sets (about 26 MB): only benchmarks/ and the network's tools read them
+TEST_SETS = ("bench_set.json", "contested_set.json", "contested_extra.json", "worth_members.json")
 
 
 def constraints() -> str:
@@ -83,7 +85,7 @@ def copy_sources() -> None:
     shutil.rmtree(src, ignore_errors=True)
     for folder in BACKEND_DIRS:
         shutil.copytree(REPO / folder, src / folder,
-                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", *TEST_SETS))
     compileall.compile_dir(str(src), quiet=1)
 
     # UserData stays out of the app: it starts with an empty box and run. This removes the seed
@@ -97,7 +99,12 @@ def smoke_test() -> None:
     env["NUMBA_DISABLE_JIT"] = "1"
     subprocess.run([str(OUT / "python" / "python.exe"), "-c", "import backend.main"],
                    cwd=OUT / "src", env=env, check=True)
-    print("smoke test: bundled Python imports backend.main")
+    # The app would quietly search with rollouts without its network (NN_PLAN Step 9)
+    subprocess.run([str(OUT / "python" / "python.exe"), "-c",
+                    "import sys, backend.main as m; "
+                    "sys.exit(0 if m._load_net(m.APP_WEIGHTS) else 'the bundled network did not load')"],
+                   cwd=OUT / "src", env=env, check=True)
+    print("smoke test: bundled Python imports backend.main and loads its network")
 
 
 def main() -> None:

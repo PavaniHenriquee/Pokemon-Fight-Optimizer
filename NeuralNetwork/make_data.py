@@ -3,8 +3,12 @@
     python -m NeuralNetwork.make_data search                  Roark split, 1000 iterations, 7 hours
     python -m NeuralNetwork.make_data bringup --minutes 10    rollout play, labelled by 16 rollouts
     python -m NeuralNetwork.make_data search --split all      every split, the same share of battles each
+    python -m NeuralNetwork.make_data search --split all --model who_all --first-seed 1100000000
+                                          leaves by .nn_data/models/who_all (NN_PLAN Step 8), on
+                                          scenarios no earlier run played
 
-The same settings resume the same run (.nn_data/<mode>_<split>[_<iterations>]/). No shard starts after the time
+The same settings resume the same run (.nn_data/<mode>_<split>[_<iterations>][_<model>]/), and a run searched
+by a network records its weights' hash, so it can't resume with other weights. No shard starts after the time
 limit, so a run ends up to one shard (about a minute) after it. It holds the PC
 awake while it runs. Run nothing else heavy meanwhile only if you'll time things: the data doesn't depend
 on load, since search runs a fixed iteration count.
@@ -44,9 +48,10 @@ def _check_run(run_dir, settings):
         json.dump(settings, f, indent=1)
 
 
-def run_name(mode, split, iterations):
+def run_name(mode, split, iterations, model=None):
     """The folder a run writes to: the same settings resume the same run"""
-    return f"{mode}_{split.lower()}" + (f"_{iterations}" if mode == "search" else "")
+    return (f"{mode}_{split.lower()}" + (f"_{iterations}" if mode == "search" else "")
+            + (f"_{model}" if model else ""))
 
 
 def main():
@@ -60,6 +65,8 @@ def main():
     time_limit.add_argument("--minutes", type=float)
     parser.add_argument("--workers", type=int, default=8, help="8, or 7 with training on core 0")
     parser.add_argument("--name", help="the run's folder under .nn_data/ (default from the settings)")
+    parser.add_argument("--model", help="search mode only: leaves by .nn_data/models/<model>/value.npz")
+    parser.add_argument("--first-seed", type=int, help="the run's first scenario seed, default DATA_SEED")
     args = parser.parse_args()
 
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -76,16 +83,28 @@ def main():
         iterations = datagen.SEARCH_ITERATIONS if args.iterations is None else args.iterations
     else:
         iterations = 0
-    run_dir = os.path.join(datagen.DATA_DIR, args.name or run_name(args.mode, args.split, iterations))
-    _check_run(run_dir, {"mode": args.mode, "split": args.split, "iterations": iterations,
-                         "seeds_per_shard": datagen.SEEDS_PER_SHARD, "first_seed": datagen.DATA_SEED,
-                         "sampler_version": SAMPLER_VERSION})
+    weights = None
+    if args.model:
+        if args.mode != "search":
+            raise SystemExit("--model needs search mode")
+        weights = os.path.join(datagen.DATA_DIR, "models", args.model, "value.npz")
+        if not os.path.isfile(weights):
+            raise SystemExit(f"No weights at {weights}")
+    first_seed = datagen.DATA_SEED if args.first_seed is None else args.first_seed
+    run_dir = os.path.join(datagen.DATA_DIR,
+                           args.name or run_name(args.mode, args.split, iterations, args.model))
+    settings = {"mode": args.mode, "split": args.split, "iterations": iterations,
+                "seeds_per_shard": datagen.SEEDS_PER_SHARD, "first_seed": first_seed,
+                "sampler_version": SAMPLER_VERSION}
+    if weights:
+        settings |= {"model": args.model, "weights_hash": datagen.weights_hash(weights)}
+    _check_run(run_dir, settings)
     seconds = 60 * args.minutes if args.minutes is not None else 3600 * args.hours
 
     print("Compiling or loading the engine (about 3 minutes after a source change)", flush=True)
     t0 = time.perf_counter()
     warm_scn = datagen.data_scenario(datagen.DATA_SEED, args.split)
-    arena.warm(warm_scn)
+    arena.warm(warm_scn, (weights,) if weights else ())
     print(f"Engine ready in {time.perf_counter() - t0:.0f} s. Writing to {run_dir} "
           f"for {seconds / 3600:.2f} h", flush=True)
 
@@ -95,16 +114,16 @@ def main():
     start = time.perf_counter()
     counter = mp.Value("i", 0)
     pending = deque()
-    seeds = (datagen.DATA_SEED + i * datagen.SEEDS_PER_SHARD for i in itertools.count())
+    seeds = (first_seed + i * datagen.SEEDS_PER_SHARD for i in itertools.count())
     with mp.Pool(args.workers, initializer=arena._init_worker,  # pylint: disable=protected-access
-                 initargs=(counter, warm_scn)) as pool:
+                 initargs=(counter, warm_scn, (weights,) if weights else ())) as pool:
         while True:
             # Two tasks per worker in flight, so none waits, and no new ones past the deadline
             while len(pending) < 2 * args.workers and time.time() < deadline:
                 first = next(seeds)
                 if not os.path.exists(os.path.join(run_dir, f"{first}.npz")):
                     task = (run_dir, first, datagen.SEEDS_PER_SHARD, args.mode, args.split, iterations,
-                            deadline)
+                            deadline, weights)
                     pending.append(pool.apply_async(datagen.run_shard_task, (task,)))
             if not pending:
                 break

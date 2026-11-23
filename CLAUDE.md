@@ -45,6 +45,10 @@ organization comes second.
   truth for trainer teams and items. `support.py`: what the engine can't run yet.
 - `SearchEngine/`: `my_mcts.py`, `models.py` (GameState, Node, UCB), `mcts_eval.py`
   (terminal eval, rollout heuristic), `helper.py` (pruning).
+- `NeuralNetwork/`: the value network that scores the search's leaves (encoder `models.py`, njit
+  `inference.py`, `weights.py`) and its tools (data, training, arena, the loop). The app's weights are
+  `NeuralNetwork/data/loop_gen3.npz` (`APP_MODEL` in `backend/main.py`). Rollouts only stand in when they
+  don't load.
 - `backend/`: FastAPI + WebSocket, MCTS in a background thread. `frontend/`: React + TS +
   Vite + Tailwind + shadcn/ui, `frontend/electron/` is the desktop app.
 - `UserData/`: my box (`box.json`) and Tracker run (`nuzlocke.json`). Never let a test write them.
@@ -62,6 +66,11 @@ organization comes second.
 - Debuggable, non-JIT run: set `NUMBA_DISABLE_JIT=1`
 - Benchmark / profile: `python main.py` (piping it on Windows needs `PYTHONIOENCODING=utf-8`);
   `python -m benchmarks.run quick` (~1.5 min).
+- Retrain the app's network (`requirements-train.txt`, `NN_PLAN.md` Step 8):
+  `python -m NeuralNetwork.make_model train --data search_all_1000 loop_gen1 loop_gen2 loop_gen3 --name <name>`
+  (~45 min), then copy `.nn_data/models/<name>/value.npz` to `NeuralNetwork/data/<name>.npz` and set
+  `APP_MODEL`. An encoder change needs only that. A battle-layout change also refuses the old data, so the
+  data is made again first (`make_data`, `loop`).
 
 ## Generated / derived files: don't hand-edit
 

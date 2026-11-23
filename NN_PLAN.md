@@ -27,8 +27,8 @@ Plan approved 2026-11-05. Revised 2026-11-14: the engine now runs the whole game
 | 5    | Data generation                                   | [x]    |
 | 6    | Training, offline check (Gate 1)                  | [ ]    |
 | 7    | Search integration, full-battle check (Gate 2)    | [x]    |
-| 8    | Improvement loop (Gate 3)                         | [ ]    |
-| 9    | Ship: backend, UI, installer, docs                | [ ]    |
+| 8    | Improvement loop (Gate 3)                         | [x]    |
+| 9    | Ship: backend, UI, installer, docs                | [x]    |
 | 10   | Policy head and PUCT (Gate 4)                     | [ ]    |
 
 ## Goal and scope
@@ -188,44 +188,29 @@ What later steps must know:
 - The 5x speed multiple isn't pinned down: network 0.1 s against rollouts 0.5 s is +0.033 ± 0.049. A 2.5 s rollout arm on the contested set would settle it.
 - If Stage B's Gate 2 fails, the fallbacks in order: mix the network with rollouts at the leaf, short rollouts ending in a network evaluation, more data from Step 8's loop.
 
-### Step 8: improvement loop and Gate 3
+### Step 8: done (2026-11-23)
 
-`NeuralNetwork/loop.py`, unattended overnight, holding the PC awake like Step 5: generate with the current best search, train, run the arena against the previous best, keep the new model only if it wins. The arena runs alone because its budgets are wall clock. It runs on all splits. **Gate 3**: stop when two generations in a row fail to improve.
+`python -m NeuralNetwork.loop` runs a generation a night, unattended: data from the current best's search (`make_data search --model`, shard format 3 with `q`), training from scratch on every folder so far, an arena of 13,500 contested scenarios at 2,500 iterations per decision, the keep rule and Gate 3 (`loop.keep_rule`, `loop.gate3`), and a report in `.nn_data/loop/gen<k>/`. Three generations: `loop_gen1` kept (+0.014 ± 0.008 against `who_all`), `loop_gen2` not, `loop_gen3` kept (+0.005 ± 0.008 against `loop_gen1`), then Gate 3 stopped the loop. **Best: `loop_gen3`.** Notes in `docs/NN_LOG.md` (sections 8a-8g, which comments in the code cite as "NN_PLAN 8g" and so on), tables in `docs/NN_MEASUREMENTS.md`.
 
-**Plan (proposed 2026-11-21, waiting for your OK).** Measurements in `docs/NN_MEASUREMENTS.md`: "Why network battles take more decisions" and "How much data".
+What later steps must know:
 
-- **Why now.** In 11% of contested battles `who_all`'s search stalls: 10+ decisions that don't hurt the foe (Protect, Rest, Substitute, switching back and forth). There its estimate is 88% while those battles win 54%. The search finds positions the network overrates, and the training data, played by the rollout search, rarely has them. More of the same data doesn't fix it: the models on 25%, 50% and 100% of `search_all_1000` play 15.9, 16.0 and 15.7 turns per contested battle. The loop trains on the positions the network's own search reaches, labelled by how they really ended. (your call, 2026-11-21) Step 8 comes before Step 10, and the first generation searches 1000 iterations per decision.
-- **8a. Data from the network's search.**
-  - `datagen.search_counts` takes a net: leaves go through `_evaluate_leaf(path_state, net)` like `arena.search`, and `play_search` passes it on.
-  - `make_data search --model <name>` loads `.nn_data/models/<name>/value.npz`. The run folder carries the model's name and `run.json` its weights hash, so a run can't resume with other weights.
-  - Shard format 3 adds `q`: per root action slot, the mean backed-up value (`root.stats[:, 1] / root.stats[:, 0]`, 0 where unvisited), in rollout runs too. With `visits`, it's what Step 10 picks its target from, since format 2 keeps outcome counts for the chosen action only. Readers take formats 2 and 3.
-  - A network leaf has no outcome class or dead set, so `counts` and `dead_counts` stay 0 in those runs. lam 1.0 doesn't read them, and `make_model train` refuses a lam below 1 on such shards.
-  - Tests: a network run's shard round-trips, `q` matches the root's stats, and a run refuses to resume with other weights.
-  - A 10-minute run measures states per hour before the first night. The estimate is about 400k (the network's iterations cost about 18% more than rollouts' at 0.1 s), so about 3M states a night.
-- **8b. Training.** From scratch every generation, on every folder so far (`search_all_1000` plus each generation's), with `make_model train`'s defaults: 22 minutes for 9M rows today, about 50 at 20M. Held-out scenarios stay held out, since the split hashes the seed. If the stall estimates don't move, the fallback is weighting the newest generation's rows up.
-- **8c. Checks per generation,** all at fixed iteration counts, so the results don't depend on load and the loop can run with the PC in use:
-  - Gate 1 on `search_all_1000`'s held-out set, per split, so nothing regresses.
-  - Calibration on the newest generation's held-out rows, positions the current best's search played: estimated against real win, by decile and by the run of decisions without hurting the foe. `who_all` today: 80% against 76% at 0, 88% against 54% at 10+.
-  - The stall table on gate2app's 900 scenarios at 2,500 iterations: decisions per battle and the share of battles with 10+ decisions that don't hurt the foe (network 11%, rollouts 3%). The scratch script becomes a `benchmarks.run` section.
-  - The arena: the candidate against the current best and against `who_all`, on the whole contested set (2,700), paired, at 2,500 iterations per decision. Same widths means the same leaf cost, so an iteration count is equal time. Wall clock only when widths differ, and then the arena runs alone. About 30 minutes per arm.
-- **8d. Keep rule and Gate 3.**
-  - A night of data adds about 0.35 of a doubling, and a doubling is worth about +0.016 in play, so volume alone moves the arena about +0.006, under its ±0.017. A significance test per generation would reject real gains.
-  - Keep the candidate when its paired value against the current best is above 0 and its stall share and on-policy calibration aren't worse. Every generation's data is kept, also a rejected candidate's (the current best played it).
-  - **Gate 3:** stop when the best model isn't significantly ahead (95% CI) of the best of two generations before, checked from generation 2 on. It replaces "two generations in a row fail to improve", which can't be measured at this effect size.
-- **8e. `NeuralNetwork/loop.py`.** Generation k: data with the current best (`--hours`, default 7), train, checks, keep or not, then a report in `.nn_data/loop/gen<k>/` and a line in `docs/NN_MEASUREMENTS.md`. It holds the PC awake and resumes at the stage it stopped. One generation per night.
-- **Open (your call):**
-  - One night per generation (recommended), or longer ones.
-  - The keep rule and Gate 3 above.
-  - Fixed iteration counts for model-against-model arenas.
-  - A wider network once the data passes about 20M states: 32/64/128's train loss stopped falling at 7M (0.430 at 50%, 0.435 at 100%), and 48/96/192 overfit then.
-  - Gate 2 at the app's length (10 s, 6.6 hours) only at the end, before shipping.
+- The gain came in generation 1: stalls 10.2% to 7.8%, and the error of its estimates on its own play 11.8 points to 3.8. After it the estimates kept getting more honest (`loop_gen3` 1.4 points), but the play moved only inside the arena's ±0.008.
+- Tried and lost, so not again without a new reason: newer data weighted up (`make_model train --weights`), training without the rollout-search base (a tie), and 48/96/192 on 21.6M states (no gain offline; its weights stay in `.nn_data/models/loop_gen3_w48` as the record).
+- Gate 1 on the base's held-out rows (rollout-search positions) is reported, not gated, and `loop_gen3` passes 2 of 10 there. On its own play, which is what the app shows, it's within 1.4 points.
+- `loop_gen3` again: `make_model train --data search_all_1000 loop_gen1 loop_gen2 loop_gen3 --name <name>`, about 45 minutes. `loop --compare A B` (`A@N`: N iterations per decision) plays models against each other on the arena set, cached per model in `.nn_data/loop/arena/`.
+- Gate 2 at the app's length (10 s): passed on 2026-11-23, see Step 9.
 
-### Step 9: ship
+### Step 9: done (2026-11-23)
 
-- `BattleConfig` option, on by default only if you say so after Gate 2. Clear fallback to rollouts when weights are missing or mismatched. `_warm_up` compiles the network path.
-- Backend and `frontend/src/types.ts` report which evaluator ran, with a small indicator in the top bar. Win probability stays the primary metric.
-- Installer builds with the weights, without torch or `.nn_data/`.
-- Update CLAUDE.md (Layout, Commands, how to retrain), the notes files and the README paragraph.
+The network is the app's evaluator, with no switch and nothing on screen saying which one runs (your call: rollouts were the placeholder). `backend/main.py` loads `NeuralNetwork/data/loop_gen3.npz` (`APP_MODEL`) and falls back to rollouts with the reason in the backend log. **Gate 2 at the app's length (10 s, 900 contested scenarios): passed**, +0.052 ± 0.031 over rollouts, all of it fewer deaths. The installer builds with the network and without the test sets. Notes in `docs/NN_LOG.md`, tables in `docs/NN_MEASUREMENTS.md`.
+
+What later steps must know:
+
+- Another model ships by copying its `value.npz` to `NeuralNetwork/data/<name>.npz` and setting `APP_MODEL` (CLAUDE.md, Commands). `benchmarks/gate2.py`'s `MODEL` is separate.
+- Wins at 10 s are -2.1 ± 3.2 points against rollouts (Volkner -11 ± 10, the split to look at first), and `loop_gen3` isn't measurably ahead of `who_all` there (-0.007 ± 0.037): 900 battles can't see a gain of 0.02.
+- Stalls are 6.6% of its battles at 10 s (rollouts 2.0%) and still lose more.
+- The worth computation still searches with rollouts (`KNOWN_GAPS.md`).
+- Anything the backend imports has to be in `build_python.py`'s `RUNTIME`, `NeuralNetwork/arena.py`'s imports included (`SearchEngine/worth.py` and `sets.py` import it).
 
 ### Step 10: policy head, PUCT and Gate 4
 

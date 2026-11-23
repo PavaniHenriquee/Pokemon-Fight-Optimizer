@@ -2,9 +2,12 @@
 The compiled run on pinned workers is `python -m benchmarks.run baseline --smoke`."""
 import json
 import math
+from Models.constants import _POK_CURRENT_HP
 from Models.idx_const import FIELD_LEN, POK_LEN
 from NeuralNetwork import arena, weights
-from NeuralNetwork.scenarios import SPLITS, is_boss, load_bench_set, load_contested_set, scenario_battle
+from NeuralNetwork.scenarios import (
+    SPLITS, is_boss, load_bench_set, load_contested_extra, load_contested_set, scenario_battle,
+)
 from SearchEngine import my_mcts
 from SearchEngine.models import ROOT_C, TREE_C
 
@@ -86,6 +89,41 @@ def test_a_network_agent_plays_and_needs_weights(tmp_path):
         arena._apply(arena.Agent("x", 0.1))  # pylint: disable=protected-access
 
 
+def test_an_iteration_agent_runs_that_many_and_repeats():
+    """A fixed count (NN_PLAN Step 8): every searched decision runs exactly that many iterations (the stop
+    rule can't fire this early), and the same seed plays the same battle"""
+    scn = BENCH["roark"][SMALL]
+    agent = arena.Agent("it", 0.0, iterations=7)
+    a = arena.play_all({SMALL: scn}, [agent], workers=0, first_seed=5)[(SMALL, "it")]
+    b = arena.play_all({SMALL: scn}, [agent], workers=0, first_seed=5)[(SMALL, "it")]
+    assert a["searched"] >= 1 and a["iterations"] == 7 * a["searched"]
+    for key in ("value", "win", "dead", "decisions", "iterations", "longest_quiet"):
+        assert a[key] == b[key], key
+    assert 0 <= a["longest_quiet"] <= a["decisions"]
+
+
+def test_play_all_takes_a_seed_per_scenario(monkeypatch):
+    tasks = []
+    monkeypatch.setattr(arena, "_map", lambda _fn, t, *_args: tasks.extend(t) or {})
+    agents = [arena.Agent("a", 0.1), arena.Agent("b", 0.1)]
+    arena.play_all({"x": {}, "y": {}}, agents, 1, 100)
+    assert sorted((key, seed) for key, _, _, seed in tasks) == [
+        (("x", "a"), 100), (("x", "b"), 100), (("y", "a"), 101), (("y", "b"), 101)]
+    tasks.clear()
+    arena.play_all({"y": {}}, agents, 1, 100, seeds={"y": 7})
+    assert sorted(seed for *_, seed in tasks) == [7, 7]
+
+
+def test_a_stall_is_quiet_run_decisions_that_left_the_foe_hp():
+    battles = [dict(_battle(1.0, 1, 0), longest_quiet=arena.QUIET_RUN),
+               dict(_battle(1.0, 1, 0), longest_quiet=arena.QUIET_RUN - 1), _battle(0.0, 0, 0)]
+    assert [arena.stalled(b) for b in battles] == [True, False, False]
+    assert math.isclose(arena.summarize(battles)["stalled"], 1 / 3)
+    battle = scenario_battle(BENCH["roark"][SMALL])
+    hp = sum(max(int(battle[(6 + s) * POK_LEN + _POK_CURRENT_HP]), 0) for s in range(6))
+    assert hp > 0 and arena._foe_hp(battle) == hp  # pylint: disable=protected-access
+
+
 def test_an_agent_sets_and_restores_c():
     default = (TREE_C, ROOT_C)
     assert (my_mcts.TREE_C, my_mcts.ROOT_C) == default  # the battle test put them back
@@ -118,6 +156,25 @@ def test_contested_set_is_stored_contested_and_apart_from_the_bench_set():
         assert all(arena.contested(estimates[k][0]) for k in part)
         assert not bench & {json.dumps(v, sort_keys=True) for v in part.values()}
         for scn in list(part.values())[:20]:
+            assert scenario_battle(scn).size == 12 * POK_LEN + FIELD_LEN
+
+
+def test_contested_extra_is_stored_contested_and_apart_from_both_sets():
+    """1,200 scenarios per split, each with a stored 32-rollout estimate in (0, 0.5], none in the bench set
+    or the contested set, none twice"""
+    data, fixed = load_contested_extra(), load_contested_set()
+    estimates = data["estimates"]
+    parts = [data[split.lower()] for split in SPLITS]
+    assert set(estimates) == {k for part in parts for k in part}
+    taken = {json.dumps(v, sort_keys=True) for part in ("roark", "cost_sample") for v in BENCH[part].values()}
+    taken |= {json.dumps(v, sort_keys=True) for split in SPLITS for v in fixed[split.lower()].values()}
+    drawn = [json.dumps(v, sort_keys=True) for part in parts for v in part.values()]
+    assert len(set(drawn)) == len(drawn) == 1200 * len(SPLITS) and not taken & set(drawn)
+    for split, part in zip(SPLITS, parts):
+        assert len(part) == 1200 and all(s["split"] == split for s in part.values())
+        assert all(arena.contested(estimates[k][0]) for k in part)
+        assert not set(part) & {k for s in SPLITS for k in fixed[s.lower()]}
+        for scn in list(part.values())[:5]:
             assert scenario_battle(scn).size == 12 * POK_LEN + FIELD_LEN
 
 

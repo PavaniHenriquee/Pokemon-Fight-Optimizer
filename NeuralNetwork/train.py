@@ -7,7 +7,9 @@ move.W, move.bias -> move.b). Engine id i is vocabulary row i + 1 (current_vocab
 
 ShardStream feeds it: each DataLoader worker takes its share of the shards in an order drawn per epoch,
 loads GROUP of them at a time, shuffles their rows together, encodes them with the njit encoder and yields
-whole batches. Raw states stay in the shards, since a night of them doesn't fit in memory.
+whole batches. Raw states stay in the shards, since a night of them doesn't fit in memory. With the data
+folders weighted (make_model train --weights), an epoch draws each shard about its expected passes instead
+(epoch_order).
 
 Loss: cross-entropy against trainset.soft_target. Impossible classes get MASKED logits rather than -inf, so
 a zero target times their log-probability stays 0. Plus WHO_WEIGHT times the who head's negative
@@ -119,16 +121,19 @@ def make_batch(rows, lam):
 class ShardStream(IterableDataset):
     """Batches of training (val False) or validation rows, see the module doc"""
 
-    def __init__(self, paths, val, batch, lam, seed=0):
+    def __init__(self, paths, val, batch, lam, seed=0, repeats=None):
         super().__init__()
         self.paths, self.val, self.batch, self.lam, self.seed = list(paths), val, batch, lam, seed
+        self.repeats = None if repeats is None else list(repeats)
         self.epoch = 0
 
     def __iter__(self):
         info = get_worker_info()
         wid, nw = (info.id, info.num_workers) if info else (0, 1)
         order = list(self.paths)
-        if not self.val:
+        if not self.val and self.repeats is not None:
+            order = epoch_order(self.paths, self.repeats, (self.seed, self.epoch))
+        elif not self.val:
             np.random.default_rng((self.seed, self.epoch)).shuffle(order)
         rng = np.random.default_rng((self.seed, self.epoch, wid))
         mine = order[wid::nw]
@@ -142,6 +147,18 @@ class ShardStream(IterableDataset):
                 rows = {k: v[perm] for k, v in rows.items()}
             for a in range(0, n, self.batch):
                 yield make_batch({k: v[a:a + self.batch] for k, v in rows.items()}, self.lam)
+
+
+def epoch_order(paths, repeats, seed):
+    """One epoch's shards when the data folders are weighted (NN_PLAN Step 8): each shard int(r) times and
+    once more with chance r - int(r), where r is its expected passes per epoch, in a shuffled order. The same
+    seed gives the same order, so every DataLoader worker takes its share of the same list"""
+    rng = np.random.default_rng(seed)
+    order = []
+    for path, r in zip(paths, repeats):
+        order += [path] * (int(r) + int(rng.random() < r - int(r)))
+    rng.shuffle(order)
+    return order
 
 
 def loader(stream, workers):
@@ -199,16 +216,18 @@ def validate(net, stream, workers, device):
 
 
 def train(train_paths, val_paths, n_train, widths=None, epochs=6, batch=1024, lr=2e-3, weight_decay=1e-4,
-          lam=1.0, workers=6, patience=3, seed=0, log=print, on_best=None):
+          lam=1.0, workers=6, patience=3, seed=0, log=print, on_best=None, repeats=None):
     """Trains a ValueNet and returns (best net by validation cross-entropy against the real outcome plus
-    WHO_WEIGHT times who_nll, history). on_best(net, history) runs whenever the best improves"""
+    WHO_WEIGHT times who_nll, history). on_best(net, history) runs whenever the best improves. repeats: each
+    training shard's expected passes per epoch (epoch_order), None for one pass each"""
     torch.manual_seed(seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     net = ValueNet(widths).to(device)
     opt = torch.optim.AdamW(net.parameters(), lr=lr, weight_decay=weight_decay)
-    steps = epochs * math.ceil(n_train / batch) + epochs * len(train_paths) // GROUP + 1
+    n_shards = len(train_paths) if repeats is None else math.ceil(sum(repeats))
+    steps = epochs * math.ceil(n_train / batch) + epochs * n_shards // GROUP + 1
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=lr, total_steps=steps, pct_start=0.05)
-    train_stream = ShardStream(train_paths, False, batch, lam, seed)
+    train_stream = ShardStream(train_paths, False, batch, lam, seed, repeats)
     val_stream = ShardStream(val_paths, True, 4096, lam, seed)
     history, best, best_state, stale, step = [], math.inf, None, 0, 0
     for epoch in range(epochs):

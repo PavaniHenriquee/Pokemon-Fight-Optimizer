@@ -170,6 +170,37 @@ def test_stream_splits_rows_and_a_training_pass_runs(states, tmp_path):
     weights.check(T.export(net.cpu()))
 
 
+def test_a_weighted_epoch_draws_each_shard_about_its_passes():
+    paths = ["a.npz", "b.npz", "c.npz"]
+    repeats = [2.0, 0.5, 1.25]
+    epochs = [T.epoch_order(paths, repeats, (0, e)) for e in range(2000)]
+    assert T.epoch_order(paths, repeats, (0, 7)) == epochs[7]  # every worker draws the same list
+    assert all(o.count("a.npz") == 2 and 1 <= o.count("c.npz") <= 2 for o in epochs)
+    for path, r in zip(paths, repeats):
+        assert np.mean([o.count(path) for o in epochs]) == pytest.approx(r, abs=0.04)
+
+
+def test_folder_repeats_weight_the_folders_and_keep_the_epoch(states, tmp_path):
+    make_model = importlib.import_module("NeuralNetwork.make_model")
+    (tmp_path / "old").mkdir()
+    (tmp_path / "new").mkdir()
+    old = _shard(tmp_path / "old", states)[0]
+    new = _shard(tmp_path / "new", states[:len(states) // 2])[0]
+    paths = [old, new]
+    repeats = make_model.folder_repeats(paths, ["old", "new"], [0.25, 1.0])
+    rows = [trainset.count_rows([p])[0] for p in paths]
+    assert repeats[1] / repeats[0] == pytest.approx(4.0)
+    assert sum(r * n for r, n in zip(repeats, rows)) == pytest.approx(sum(rows))
+    with pytest.raises(SystemExit):
+        make_model.folder_repeats(paths, ["old", "new"], [1.0])
+    with pytest.raises(SystemExit):
+        make_model.folder_repeats(paths, ["old", "new"], [1.0, 0.0])
+    net, history = T.train(paths, paths, sum(rows), epochs=1, batch=8, workers=0, seed=1, log=lambda s: None,
+                           repeats=repeats)
+    assert len(history) == 1 and np.isfinite(history[0]["train_loss"])
+    weights.check(T.export(net.cpu()))
+
+
 def test_real_values_price_the_dead_by_worth(states):
     """A loss 0, a clean win 1, a win with deaths 1 less the step and each fainted one's worth, floored"""
     arr = states[0].copy()

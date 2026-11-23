@@ -303,8 +303,9 @@ status move, triangles merge; the hand list; `SUPPORT`), `SearchEngine/sets.py` 
 
 `benchmarks/worth_gate.py` (`python -m benchmarks.run worthgate --long`): calibration, the sacrifice, risk and
 clean-line positions (`benchmarks/worth_positions.py`) and the arena. Passed 2026-11-19 (your call), D_REF 0.0290.
-Step 6 draws from its spread: the 141 raw effects are in `benchmarks/results/arena/2026-11-19_1455.json`
-(gitignored, home PC only), the quantiles in the run below.
+Step 6 draws from its spread: the 141 members with worth's whole details are in
+`NeuralNetwork/data/worth_members.json`, readable in `docs/WORTH_TABLE.md` (`python -m benchmarks.worth_table`,
+run again 2026-11-23: the same 125 non-Champion values), the quantiles in the run below.
 
 **Run 2026-11-16** (`python -m benchmarks.run worthgate --long`, 76 minutes, `benchmarks/results/2026-11-16_2148.md`).
 D_REF set to 0.0228 (your call).

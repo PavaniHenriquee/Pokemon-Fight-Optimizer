@@ -22,7 +22,7 @@ from NeuralNetwork.datagen import DATA_DIR
 from NeuralNetwork.scenarios import SPLITS, load_bench_set, load_contested_set
 from benchmarks.baseline import _HEADERS, _fight_group, _first, _progress, _row, _save_raw
 
-MODEL = "who_all"  # Gate 1 Stage B's model (WORTH_PLAN Step 7). Stage A's was lam100_e6_s0
+MODEL = "loop_gen3"  # the app's model (Step 8's best). Before: who_all (Stage B), lam100_e6_s0 (Stage A)
 _SEED = 4_000_000
 _CONTESTED_SEED = 5_000_000
 _ESTIMATE_SEED = 3_000_000  # the baseline's, so the bench set's estimates repeat its numbers

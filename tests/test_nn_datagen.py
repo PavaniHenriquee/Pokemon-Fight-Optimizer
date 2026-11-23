@@ -3,11 +3,12 @@ compiled run on pinned workers is `python -m NeuralNetwork.make_data bringup --m
 import json
 import numpy as np
 import pytest
+from Models.constants import _POK_CURRENT_HP, _POK_ID, _POK_MAX_HP
 from Models.idx_const import FIELD_LEN, POK_LEN
-from NeuralNetwork import datagen
-from NeuralNetwork.scenarios import SPLITS, load_bench_set
+from NeuralNetwork import datagen, make_data, make_model
+from NeuralNetwork.scenarios import SPLITS, load_bench_set, scenario_battle
 from NeuralNetwork.weights import CLASSES
-from SearchEngine.models import N_SLOTS
+from SearchEngine.models import N_SLOTS, GameState
 
 SEED = datagen.DATA_SEED + 3  # a 4-Pokemon team against Barry 1-T, short battles
 ITERATIONS = 10
@@ -144,6 +145,88 @@ def test_a_bench_team_with_other_worths_is_still_dropped(tmp_path, monkeypatch):
     monkeypatch.setattr(datagen, "data_scenario", lambda seed, split: other)
     stats, _ = _run(tmp_path, "bringup", count=1)
     assert stats["dropped_bench"] == 1 and stats["battles"] == 0
+
+
+class _ConstantNet:
+    """A network that rates every position the same"""
+    @staticmethod
+    def leaf_value(_battle_array):
+        return 0.37, 0.5, 0.25
+
+
+class _GreedyNet:
+    """A network that rates a position by the foe's HP lost, so its search ends battles quickly"""
+    @staticmethod
+    def leaf_value(battle_array):
+        foe = battle_array[6 * POK_LEN:12 * POK_LEN].reshape(6, POK_LEN)
+        live = foe[:, _POK_ID] != 0
+        share = np.maximum(foe[live, _POK_CURRENT_HP], 0).sum() / foe[live, _POK_MAX_HP].sum()
+        return 1.0 - share, 1.0 - share, 0.0
+
+
+def test_q_is_the_mean_backed_up_value_per_root_action():
+    """3 iterations try 3 root actions once each, one turn deep (no battle ends there), so each visited
+    slot's q is the network's 0.37 and the others' 0"""
+    state = GameState(scenario_battle(datagen.data_scenario(SEED, "Roark")))
+    _, counts, visits, dead_counts, q = datagen.search_counts(state, 3, _ConstantNet())
+    assert q.dtype == np.float32 and q.shape == (N_SLOTS,)
+    assert (visits == (q > 0)).all() and visits.sum() == 3
+    assert np.allclose(q[visits > 0], 0.37)
+    assert not counts.any() and not dead_counts.any()
+
+
+def test_search_shards_keep_q(tmp_path):
+    stats, shard = _run(tmp_path, "search")
+    q = shard["q"]
+    assert q.shape == (stats["states"], N_SLOTS) and q.dtype == np.float32
+    assert not q[shard["visits"] == 0].any()
+    assert ((q >= 0) & (q <= 1)).all()
+    assert shard["meta"]["format"] == datagen.SHARD_FORMAT and shard["meta"]["weights_hash"] is None
+
+
+def test_a_network_run_keeps_no_class_counts(tmp_path, monkeypatch):
+    weights = tmp_path / "value.npz"
+    weights.write_bytes(b"some weights")
+    monkeypatch.setattr(datagen, "_net", lambda path: _GreedyNet())
+    stats = datagen.run_shard(str(tmp_path / "run"), SEED, 1, "search", "Roark", ITERATIONS,
+                              weights=str(weights))
+    shard = datagen.read_shard(str(tmp_path / "run" / f"{SEED}.npz"))
+    assert stats["battles"] == 1 and stats["states"] > 0
+    assert not shard["counts"].any() and not shard["dead_counts"].any()
+    assert (shard["visits"].sum(axis=1) == ITERATIONS).all()
+    assert not shard["q"][shard["visits"] == 0].any() and shard["q"].max() > 0
+    assert shard["meta"]["weights_hash"] == datagen.weights_hash(str(weights))
+
+
+def test_a_format_2_shard_still_reads(tmp_path):
+    path = str(tmp_path / "old.npz")
+    datagen.write_shard(path, {"seed": np.zeros(0, dtype=np.int64)},
+                        {"format": 2, "layout_hash": datagen.layout_hash(),
+                         "engine_hash": datagen.source_hash(datagen.ENGINE_DIRS)})
+    shard = datagen.read_shard(path)
+    assert shard["meta"]["format"] == 2 and "q" not in shard
+
+
+def test_a_run_resumes_only_with_the_same_weights(tmp_path):
+    check_run = make_data._check_run  # pylint: disable=protected-access
+    settings = {"mode": "search", "model": "who_all", "weights_hash": "a"}
+    check_run(str(tmp_path), settings)
+    check_run(str(tmp_path), dict(settings))
+    with pytest.raises(SystemExit, match="Use another --name"):
+        check_run(str(tmp_path), dict(settings, weights_hash="b"))
+    assert make_data.run_name("search", "all", 1000, "who_all") == "search_all_1000_who_all"
+    assert make_data.run_name("search", "all", 1000) == "search_all_1000"
+
+
+def test_lam_below_1_refuses_a_network_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(datagen, "DATA_DIR", str(tmp_path))
+    for name, settings in (("rollouts", {"mode": "search"}), ("network", {"mode": "search", "model": "m"})):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "run.json").write_text(json.dumps(settings), encoding="utf-8")
+    make_model.check_lam(["rollouts", "network"], 1.0)
+    make_model.check_lam(["rollouts"], 0.5)
+    with pytest.raises(SystemExit, match="network"):
+        make_model.check_lam(["rollouts", "network"], 0.5)
 
 
 def test_data_scenarios_are_seeded_and_spread_over_splits():

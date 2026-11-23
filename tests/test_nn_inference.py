@@ -78,6 +78,16 @@ def test_matches_reference(states, model, net):
     assert not bad, bad
 
 
+def test_matches_reference_at_wider_widths(states):
+    """NN_PLAN 8g's 48/96/192: the slices and scratch follow the file's widths, the who head's input too"""
+    model = W.random_model(dict(W.DEFAULT_WIDTHS, move=48, pokemon=96, hidden=192), seed=12)
+    net = I.pack(model)
+    for arr in states:
+        probs, feats, ids, slot_map, who = _run(arr, net)
+        ref, ref_who = I.reference(model, feats, ids, slot_map)
+        assert np.abs(probs - ref).max() < TOL and np.abs(who - ref_who).max() < TOL
+
+
 def test_probabilities_are_masked_and_sum_to_one(states, net):
     """Wins with fewer deaths than already happened, or with the whole party dead, get 0"""
     saw_dead = False
@@ -202,6 +212,20 @@ def test_outcome_value_matches_brute_force_and_its_marginals_sum_to_dead():
         assert np.isclose(value, _brute_value(probs, who, exists, alive, worth, penalty), atol=1e-9)
         assert np.isclose(win, 1.0 - probs[0]) and np.isclose(marg.sum(), dead)
         assert (marg[[s for s in range(6) if not (exists >> s) & 1]] == 0).all()
+
+
+def test_outcome_value_takes_who_logits_far_apart():
+    """loop_gen3's crash (2026-11-22, seed 1130100597): six alive with who logits 2.5 to 38.6, so every set of
+    five weighs about e^-105, below float32. The leaf's classes, who logits, worths and marginals are float32"""
+    probs = np.array([0.0, 0.4306, 0.0624, 0.5055, 0.0015, 0.0, 1e-7], dtype=np.float32)
+    probs /= probs.sum()
+    who = np.array([38.5594, 13.382467, 5.5874166, 2.457941, 13.572811, 16.506338], dtype=np.float32)
+    worth = np.array([37, 39, 147, 355, 18, 1], dtype=np.float32)
+    marg = np.zeros(6, dtype=np.float32)
+    value, _, dead = I.outcome_value(probs, who, 63, 63, worth, 0.01, marg, np.zeros(7))
+    assert np.isfinite(value)
+    assert np.isclose(value, _brute_value(probs, who.astype(np.float64), 63, 63, worth, 0.01), atol=1e-6)
+    assert np.isclose(marg.sum(), dead, atol=1e-6)
 
 
 def test_a_certain_outcome_is_evaluate_terminal():

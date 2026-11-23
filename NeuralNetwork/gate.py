@@ -15,6 +15,9 @@ The network is the shipped njit forward (inference.network_outputs), not torch. 
 today's rollout_arr from a copy of the state, 16 times, seeded by the row, computed on pinned workers and
 cached per shard under .nn_data/<run>/rollouts16w/ (the classes, the mean real value and per Pokemon of mine
 the share won with it dead).
+
+onpolicy_calibration is Step 8's check on a loop generation's held-out rows: calibration only, no rollouts,
+also by how many decisions in a row had left the foe's HP where it was (the stalls the network overrates).
 """
 import multiprocessing as mp
 import os
@@ -173,6 +176,51 @@ def calibration(probs, outcome):
         if len(group):
             rows.append((100 * p_win[group].mean(), 100 * won[group].mean(), len(group)))
     return rows
+
+
+QUIET_GROUPS = ((0, 0), (1, 2), (3, 5), (6, 9), (10, None))  # decisions in a row that didn't hurt the foe
+_FOE_HP_COLS = (HALF + _BITS) * POK_LEN + _POK_CURRENT_HP
+
+
+def quiet_runs(states, seeds, decisions):
+    """Per row, how many of its battle's stored decisions in a row before it left the foe's party HP where it
+    was. Decisions with one valid action aren't stored, so one counts with the stored decision before it"""
+    foe = np.maximum(states[:, _FOE_HP_COLS], 0).sum(1)
+    out = np.zeros(len(seeds), dtype=np.int64)
+    order = np.lexsort((decisions, seeds))
+    for prev, cur in zip(order[:-1], order[1:]):
+        if seeds[cur] == seeds[prev]:
+            out[cur] = out[prev] + 1 if foe[cur] >= foe[prev] else 0
+    return out
+
+
+def onpolicy_calibration(shards, w, dims):
+    """The network's win estimate against the real outcome on the shards' held-out rows, so on positions the
+    run's search played (NN_PLAN Step 8): ten equal-count deciles, the QUIET_GROUPS, and the calibration
+    error, the deciles' distance from the real share in points, weighted by states"""
+    p_win, won, quiet, seeds = [], [], [], []
+    for shard in shards:
+        rows = load_rows(shard, val=True)
+        if not len(rows["outcome"]):
+            continue
+        probs, _, _ = network_outputs(rows["states"], w, dims)
+        p_win.append(1.0 - probs[:, 0])
+        won.append((rows["outcome"] > 0).astype(np.float64))
+        quiet.append(quiet_runs(rows["states"], rows["seed"], rows["decision"]))
+        seeds.append(rows["seed"])
+    p_win, won, quiet = np.concatenate(p_win), np.concatenate(won), np.concatenate(quiet)
+    # Plain floats and ints, so the loop's state.json can hold them
+    deciles = [(float(100 * p_win[g].mean()), float(100 * won[g].mean()), len(g))
+               for g in np.array_split(np.argsort(p_win, kind="stable"), DECILES) if len(g)]
+    groups = []
+    for low, high in QUIET_GROUPS:
+        sel = (quiet >= low) & (quiet <= (high if high is not None else quiet.max()))
+        if sel.any():
+            label = f"{low}+" if high is None else str(low) if low == high else f"{low}-{high}"
+            groups.append((label, int(sel.sum()), float(100 * p_win[sel].mean()),
+                           float(100 * won[sel].mean())))
+    return {"states": len(won), "battles": len(np.unique(np.concatenate(seeds))), "deciles": deciles,
+            "quiet": groups, "error": sum(n * abs(a - b) for a, b, n in deciles) / len(won)}
 
 
 def score(net, rows):

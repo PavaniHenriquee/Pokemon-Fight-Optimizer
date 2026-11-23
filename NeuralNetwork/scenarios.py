@@ -562,6 +562,30 @@ def load_contested_set():
     return bench
 
 
+CONTESTED_EXTRA_PATH = os.path.join(_ROOT, "NeuralNetwork", "data", "contested_extra.json")
+CONTESTED_EXTRA_SEED = 2_026_112_200
+CONTESTED_EXTRA = 1200  # per split, so the loop's arena has 1,500 per split (NN_PLAN Step 8)
+
+
+def make_contested_extra(keep, split):
+    """The loop's extra contested scenarios for a split (NN_PLAN Step 8): CONTESTED_EXTRA that keep accepts,
+    drawn like the contested set's from a seed of their own, named Extra-<split>-001 and up"""
+    rng = random.Random(CONTESTED_EXTRA_SEED + SPLITS.index(split))
+    return _named_draws(rng, split, CONTESTED_EXTRA, BOSS_SHARE, f"Extra-{split}", keep)
+
+
+def load_contested_extra():
+    """{split name in lower case: {name: scenario}, "estimates": {name: [win share, mean value]}}, like
+    load_contested_set. Refuses another sampler's"""
+    with open(CONTESTED_EXTRA_PATH, encoding="utf-8") as f:
+        extra = json.load(f)
+    if extra.get("sampler_version") != SAMPLER_VERSION:
+        raise ValueError(f"{CONTESTED_EXTRA_PATH} was drawn by sampler version "
+                         f"{extra.get('sampler_version')}, this code is version {SAMPLER_VERSION}: redraw it "
+                         "(make_bench_set --contested-extra)")
+    return extra
+
+
 def load_bench_set():
     """{"roark": {name: scenario}, "cost_sample": {name: scenario}}. Refuses a set from another sampler"""
     with open(BENCH_PATH, encoding="utf-8") as f:

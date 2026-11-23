@@ -40,6 +40,8 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "_session", None)
     monkeypatch.setattr(main, "_worth_job", None)
     monkeypatch.setattr(main, "_worth_cache", None)  # its file sits next to the redirected box
+    # Rollouts: with JIT off a network leaf takes about 30 ms. The network's own tests set it
+    monkeypatch.setattr(main, "_app_net", lambda: None)
     with TestClient(main.app) as c:
         yield c
     sess = main._session  # pylint: disable=protected-access
@@ -591,6 +593,71 @@ def test_warm_up_runs_a_throwaway_search(monkeypatch, capsys):
     main._warm_up()  # pylint: disable=protected-access
     assert "engine ready" in capsys.readouterr().out
     assert main._session is None and not main._warmup_running  # pylint: disable=protected-access
+
+
+def test_warm_up_searches_with_the_network_then_rollouts(monkeypatch):
+    """The network's path for the searches, rollouts for worth's (and for searches without the network)"""
+    nets = []
+    monkeypatch.setattr(main, "_mcts_worker", lambda session, state: nets.append(session.net))
+    main._warm_up()  # pylint: disable=protected-access
+    assert isinstance(nets[0], main.Net) and nets[1:] == [None]
+    nets.clear()
+    monkeypatch.setattr(main, "_app_net", lambda: None)
+    main._warm_up()  # pylint: disable=protected-access
+    assert nets == [None]
+
+
+def test_the_shipped_network_loads():
+    """NeuralNetwork/data/<APP_MODEL>.npz fits this code's battle layout and encoder. After a change to either
+    the app searches with rollouts until a model trained on the new layout ships"""
+    w, dims = main._load_net(main.APP_WEIGHTS)  # pylint: disable=protected-access
+    assert w.dtype == np.float32 and len(dims) == 8
+
+
+@pytest.mark.parametrize("bad", ["missing", "not an npz", "another layout"])
+def test_weights_that_dont_load_leave_rollouts(tmp_path, capsys, bad):
+    """A missing, broken or mismatched file is None, with the reason in the log"""
+    from NeuralNetwork import weights  # pylint: disable=import-outside-toplevel
+    path = tmp_path / "model.npz"
+    if bad == "not an npz":
+        path.write_bytes(b"not an npz")
+    elif bad == "another layout":
+        model = weights.random_model()
+        model.meta["layout_hash"] = "another"
+        weights.save(str(path), model)
+    assert main._load_net(str(path)) is None  # pylint: disable=protected-access
+    assert "not loaded, the search uses rollouts" in capsys.readouterr().out
+
+
+def test_searches_use_the_network_each_with_its_own_buffers(client, monkeypatch, tmp_path):
+    """Start and Continue search with the app's network, a Net per search sharing its weights, the record
+    names it and the replay repeats the search. Without the network a search records none"""
+    from backend.replay_search import load, load_network, replay  # pylint: disable=import-outside-toplevel
+    loaded = main._load_net(main.APP_WEIGHTS)  # pylint: disable=protected-access
+    monkeypatch.setattr(main, "_app_net", lambda: loaded)
+    record = str(tmp_path / "logs" / main.LAST_SEARCH)
+    client.post("/start", json={"my_team": [TEAM_MEMBER], "opp_team": [OPP_MEMBER], "iterations": 8})
+    sess = main._session  # pylint: disable=protected-access
+    _wait(sess)
+    assert sess.net.w is loaded[0] and sess.root.visits == 8
+    assert load_network(record) == main.APP_MODEL
+
+    def visits(root):
+        return {str(action): sum(c.visits for c in children) for action, children in root.children.items()}
+
+    battle, seed, iterations = load(record)
+    net = main._search_net()  # pylint: disable=protected-access
+    assert visits(replay(battle, seed, iterations, net).root) == visits(sess.root)
+
+    client.post("/continue_from_node", json={"node_id": str(id(sess.root)), "iterations": 4})
+    new = main._session  # pylint: disable=protected-access
+    _wait(new)
+    assert new.net.w is loaded[0] and new.net.buffers[3] is not sess.net.buffers[3]
+
+    monkeypatch.setattr(main, "_app_net", lambda: None)
+    client.post("/start", json={"my_team": [TEAM_MEMBER], "opp_team": [OPP_MEMBER], "iterations": 4})
+    _wait(main._session)  # pylint: disable=protected-access
+    assert main._session.net is None and load_network(record) == ""  # pylint: disable=protected-access
 
 
 def test_no_warm_up_with_jit_off(client):
