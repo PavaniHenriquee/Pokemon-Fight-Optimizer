@@ -229,6 +229,17 @@ FEATS_LEN = FIELD_OFFSET + FIELD_FEATS
 MOVE_IDS_OFFSET = SLOTS * N_POK_IDS
 IDS_LEN = MOVE_IDS_OFFSET + SLOTS * N_MOVES
 
+# The policy head's own inputs per Pokemon of mine (policy_feats). encode doesn't write them, so encoder_hash
+# doesn't cover them: policy_hash does
+POLICY_NAMES = (
+    'best_in', 'second_in', 'ko_in', 'kos_in', 'mean_in', 'best_out', 'ko_out', 'mean_out',
+    'speed_ratio', 'faster', 'hp',
+)
+POLICY_FEATS = len(POLICY_NAMES)
+POLICY_VERSION = 1  # bump by hand like ENCODER_VERSION
+_DAMAGE_COL = MOVE_STATIC_LEN + MOVE_DYN_NAMES.index('damage')
+_KO_COL = MOVE_STATIC_LEN + MOVE_DYN_NAMES.index('ko')
+
 # Bump by hand when a feature's meaning changes without its name changing (a scale, a formula)
 ENCODER_VERSION = 1
 _LAYOUT_PREFIXES = ("_POK_", "_FIELD_", "_MOVE_", "_FLAGS_", "_SEC_", "_ITEM_")
@@ -254,6 +265,11 @@ def encoder_hash() -> str:
     text = repr((ENCODER_VERSION, SLOTS, N_MOVES, MOVE_STATIC_NAMES, MOVE_DYN_NAMES, POK_NAMES,
                  FIELD_NAMES, POK_ID_NAMES))
     return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def policy_hash() -> str:
+    """What policy_feats writes: POLICY_NAMES and POLICY_VERSION"""
+    return hashlib.sha256(repr((POLICY_VERSION, POLICY_NAMES)).encode()).hexdigest()[:16]
 
 # Same order as SIDE_NAMES' timers, relative to the side's SIDE_COND
 _SIDE_TIMERS = (
@@ -664,6 +680,78 @@ def encode(battle_array, feats, ids, slot_map):
             _write_move_dyn(feats, c, pok, m, foe, weather, gravity, atk_side, def_side, party)
 
     _write_field(feats, FIELD_OFFSET, battle_array, my_act, opp_act, weather)
+
+
+@njit
+def _damage_in(foe, me, weather, gravity, opp_side, my_side, party):
+    """(best, second, KO moves, mean) of foe's moves into me, as shares of me's HP up to 1.5"""
+    hp = me[_POK_CURRENT_HP]
+    best = second = total = 0.0
+    kos = n = 0
+    for m in range(N_MOVES):
+        mv = foe[OFFSET_MOVE + m * MOVE_STRIDE:OFFSET_MOVE + (m + 1) * MOVE_STRIDE]
+        if mv[_MOVE_ID] == 0:
+            continue
+        dmg = _estimate_move(foe, me, mv, weather, gravity, opp_side, my_side, party)[3]
+        share = min(1.5, dmg / hp)
+        total += share
+        n += 1
+        if share > best:
+            second = best
+            best = share
+        elif share > second:
+            second = share
+        if dmg >= hp:
+            kos += 1
+    return best, second, kos, total / max(n, 1)
+
+
+@njit
+def _damage_out(feats, s):
+    """(best, any KO, mean) of slot s's moves into the foe's active, the encoder's numbers"""
+    best = ko = total = 0.0
+    for k in range(N_MOVES):
+        c = MOVES_OFFSET + (s * N_MOVES + k) * MOVE_LEN
+        best = max(best, feats[c + _DAMAGE_COL])
+        ko = max(ko, feats[c + _KO_COL])
+        total += feats[c + _DAMAGE_COL]
+    return best, ko, total / N_MOVES
+
+
+@njit
+def policy_feats(battle_array, feats, slot_map, out):
+    """The policy head's inputs (POLICY_NAMES) per slot of mine: what the foe's active does to it and how much
+    it does back, as shares of the target's HP, then its speed against the foe's and its HP. Zeros for a slot
+    that isn't live, and for all of them when the foe's active has fainted. feats and slot_map are encode's.
+    Speed is the raw stat, no stages or Tailwind"""
+    out[:] = 0.0
+    opp_base = (battle_array[_FIELD_OPP_POK] + 6) * POK_LEN
+    foe = battle_array[opp_base:opp_base + POK_LEN]
+    if foe[_POK_CURRENT_HP] <= 0:
+        return
+    weather = effective_weather(battle_array)
+    gravity = battle_array[_FIELD_GRAVITY_TURNS] > 0
+    party = battle_array[6 * POK_LEN:12 * POK_LEN]
+    for s in range(SLOTS // 2):
+        p = slot_map[s]
+        if p < 0:
+            continue
+        me = battle_array[p * POK_LEN:(p + 1) * POK_LEN]
+        if me[_POK_CURRENT_HP] <= 0:
+            continue
+        best, second, kos, mean = _damage_in(
+            foe, me, weather, gravity, battle_array[_FIELD_OPP_SIDE_COND], battle_array[_FIELD_MY_SIDE_COND],
+            party,
+        )
+        out[s, 0] = best
+        out[s, 1] = second
+        out[s, 2] = kos > 0
+        out[s, 3] = kos / N_MOVES
+        out[s, 4] = mean
+        out[s, 5], out[s, 6], out[s, 7] = _damage_out(feats, s)
+        out[s, 8] = min(2.0, me[_POK_SPEED] / max(1, foe[_POK_SPEED])) / 2.0
+        out[s, 9] = me[_POK_SPEED] > foe[_POK_SPEED]
+        out[s, 10] = me[_POK_CURRENT_HP] / me[_POK_MAX_HP]
 
 
 def new_buffers():

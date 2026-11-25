@@ -66,6 +66,15 @@ STATS_COLS = 2
 ROOT_C = 1.2
 # c below the root, best_action's default (NN_PLAN.md Step 1a)
 TREE_C = 0.3
+# PUCT's c below the root, 0: UCB at TREE_C there (NN_PLAN.md Step 10b)
+PUCT_C = 0.0
+# The share of PUCT's prior spread evenly over the valid actions, the rest is the policy head's (NN_PLAN.md
+# Step 10d). 1: the prior is even and no network needs a policy head
+PRIOR_EVEN = 1.0
+# The same two in the app's search when its network has a policy head (backend/main.py). Apart from them, so
+# the worth, data and rollout searches stay on UCB
+APP_PUCT_C = 1.0
+APP_PRIOR_EVEN = 0.25
 _SLOT_TYPE = tuple(a[0] for a in ACTION_ORDER)
 _SLOT_IDX = tuple(a[1] for a in ACTION_ORDER)
 
@@ -773,6 +782,75 @@ def best_slot(stats, parent_visits, c):
 
 
 @njit
+def best_slot_puct(stats, mask, parent_visits, parent_mean, c):
+    """PUCT over mask's actions with an even prior: mean + c * prior * sqrt(parent_visits) / (1 + visits).
+    An action without visits counts as parent_mean. Returns the winning slot, -1 without an action. Ties
+    are broken evenly: every action of a new node ties, and no slot should be favoured there"""
+    n = 0
+    for i in range(N_SLOTS):
+        n += mask >> i & 1
+    if n == 0:
+        return -1
+    scale = c / n * math.sqrt(parent_visits)
+    best = -1
+    best_val = -np.inf
+    ties = 0
+    for i in range(N_SLOTS):
+        if not mask >> i & 1:
+            continue
+        visits = stats[i, 0]
+        mean = stats[i, 1] / visits if visits > 0 else parent_mean
+        puct_val = mean + scale / (1 + visits)
+        if puct_val > best_val:
+            best_val = puct_val
+            best = i
+            ties = 1
+        elif puct_val == best_val:
+            ties += 1
+            if random.randrange(ties) == 0:
+                best = i
+    return best
+
+
+@njit
+def best_slot_policy(stats, mask, parent_visits, parent_mean, c, priors, even):
+    """best_slot_puct with the policy's priors: each valid action's prior is even / n plus (1 - even) of its
+    share of the priors. Priors without any weight on a valid action count as even"""
+    n = 0
+    total = 0.0
+    for i in range(N_SLOTS):
+        if mask >> i & 1:
+            n += 1
+            total += priors[i]
+    if n == 0:
+        return -1
+    if total <= 0.0:
+        even = 1.0
+        total = 1.0
+    scale = c * math.sqrt(parent_visits)
+    flat = even / n
+    share = (1.0 - even) / total
+    best = -1
+    best_val = -np.inf
+    ties = 0
+    for i in range(N_SLOTS):
+        if not mask >> i & 1:
+            continue
+        visits = stats[i, 0]
+        mean = stats[i, 1] / visits if visits > 0 else parent_mean
+        puct_val = mean + scale * (flat + share * priors[i]) / (1 + visits)
+        if puct_val > best_val:
+            best_val = puct_val
+            best = i
+            ties = 1
+        elif puct_val == best_val:
+            ties += 1
+            if random.randrange(ties) == 0:
+                best = i
+    return best
+
+
+@njit
 def _advance(battle_array, slot):
     """GameState.step for an ACTION_ORDER slot, on the array: the trainer AI's pick (TURN_START
     only), step_arr, then what _select_expand needs of the new state: step_arr's answer, node_key,
@@ -798,6 +876,26 @@ def _select_step(battle_array, stats, parent_visits, c):
 
 
 @njit
+def _puct_step(battle_array, stats, mask, parent_visits, parent_mean, c):
+    """_select_step by PUCT: best_slot_puct over the valid actions, then _advance. Returns the slot first"""
+    slot = best_slot_puct(stats, mask, parent_visits, parent_mean, c)
+    if slot < 0:
+        raise ValueError("No valid action to select")
+    did, key, terminal, new_mask = _advance(battle_array, slot)
+    return slot, did, key, terminal, new_mask
+
+
+@njit
+def _policy_step(battle_array, stats, mask, parent_visits, parent_mean, c, priors, even):
+    """_puct_step by best_slot_policy. Returns the slot first"""
+    slot = best_slot_policy(stats, mask, parent_visits, parent_mean, c, priors, even)
+    if slot < 0:
+        raise ValueError("No valid action to select")
+    did, key, terminal, new_mask = _advance(battle_array, slot)
+    return slot, did, key, terminal, new_mask
+
+
+@njit
 def _expand_step(battle_array, untried):
     """The expansion in one call: a random untried slot, then _advance. Returns the slot first"""
     slot = random_untried_slot(untried)
@@ -809,7 +907,7 @@ class Node():
     """Tree node, stats holds one row per action: visits, total value"""
     __slots__ = (
         'snapshot', 'children', 'visits', 'total_value', 'key',
-        'wins', 'dead', 'win_chance', 'dead_avg', 'stats', 'expanded', 'opp_moves'
+        'wins', 'dead', 'win_chance', 'dead_avg', 'stats', 'expanded', 'opp_moves', 'priors'
     )
     def __init__(self, state, key=None):
         self.snapshot = NodeSnapshot.from_state(state)
@@ -824,6 +922,7 @@ class Node():
         self.dead_avg = 0
         self.stats = None
         self.opp_moves = {}
+        self.priors = None  # the policy's, filled by its leaf evaluation when PRIOR_EVEN is under 1
 
     def count_opp_move(self, move):
         """A visit got here with the foe doing this (step_arr's answer, None: it had no turn). node_key

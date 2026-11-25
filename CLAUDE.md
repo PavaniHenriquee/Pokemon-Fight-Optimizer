@@ -47,8 +47,8 @@ organization comes second.
   (terminal eval, rollout heuristic), `helper.py` (pruning).
 - `NeuralNetwork/`: the value network that scores the search's leaves (encoder `models.py`, njit
   `inference.py`, `weights.py`) and its tools (data, training, arena, the loop). The app's weights are
-  `NeuralNetwork/data/loop_gen3.npz` (`APP_MODEL` in `backend/main.py`). Rollouts only stand in when they
-  don't load.
+  `NeuralNetwork/data/loop_gen3_policy.npz` (`APP_MODEL` in `backend/main.py`), with a policy head that guides
+  its battle search. Rollouts only stand in when they don't load.
 - `backend/`: FastAPI + WebSocket, MCTS in a background thread. `frontend/`: React + TS +
   Vite + Tailwind + shadcn/ui, `frontend/electron/` is the desktop app.
 - `UserData/`: my box (`box.json`) and Tracker run (`nuzlocke.json`). Never let a test write them.
@@ -68,9 +68,11 @@ organization comes second.
   `python -m benchmarks.run quick` (~1.5 min).
 - Retrain the app's network (`requirements-train.txt`, `NN_PLAN.md` Step 8):
   `python -m NeuralNetwork.make_model train --data search_all_1000 loop_gen1 loop_gen2 loop_gen3 --name <name>`
-  (~45 min), then copy `.nn_data/models/<name>/value.npz` to `NeuralNetwork/data/<name>.npz` and set
+  (~45 min), then its policy head (`NN_PLAN.md` Step 10, a few minutes)
+  `python -m NeuralNetwork.make_policy train --model <name> --name <name>_policy`,
+  then copy `.nn_data/models/<name>_policy/value.npz` to `NeuralNetwork/data/<name>_policy.npz` and set
   `APP_MODEL`. An encoder change needs only that. A battle-layout change also refuses the old data, so the
-  data is made again first (`make_data`, `loop`).
+  data is made again first (`make_data`, `loop`, `make_policy data`).
 
 ## Generated / derived files: don't hand-edit
 

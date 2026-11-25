@@ -18,6 +18,15 @@ Parameters are kept in training form, W as (out, in) like torch.nn.Linear, b as 
   who1.W (who, pokemon + hidden + 1)        input: one Pokemon of mine, head2's output, whether it's active
   who2.W (1, who)                           its logit for "among the dead", given how many die
 
+Only in a file whose widths have "policy", so a file without a policy head loads as before:
+
+  pmove1.W (policy, move + pokemon + hidden + POLICY_FEATS)     input: a move's encoding (zeros for
+                                            Struggle), the foe's active, head2's output, my active's inputs
+  pmove2.W (1, policy)                      the move's logit
+  pswitch1.W (policy, 2 * pokemon + hidden + 2 * POLICY_FEATS)  input: a Pokemon of mine, the foe's active,
+                                            head2's output, its inputs, my active's inputs
+  pswitch2.W (1, policy)                    the switch's logit
+
 Vocabularies are names, so an id shift in the enums doesn't break a model: inference.pack maps
 the engine's ids to these rows at load.
 
@@ -34,7 +43,7 @@ from DataBase.AbilitiesDB import AbilityNames
 from DataBase.ItemDB import ItemNames
 from Utils.jit_cache import source_hash
 from NeuralNetwork.models import (
-    MOVE_LEN, POK_LEN_NN, FIELD_FEATS, ENCODER_VERSION, layout_hash, encoder_hash,
+    MOVE_LEN, POK_LEN_NN, FIELD_FEATS, POLICY_FEATS, ENCODER_VERSION, layout_hash, encoder_hash, policy_hash,
 )
 
 FORMAT = 2  # 2: the who head (WORTH_PLAN.md Step 7)
@@ -92,7 +101,7 @@ def param_shapes(widths, vocab) -> dict:
     m, p, h = widths["move"], widths["pokemon"], widths["hidden"]
     pok_in = POK_LEN_NN + m + widths["emb_species"] + widths["emb_ability"] + widths["emb_item"]
     head_in = 4 * p + FIELD_FEATS
-    return {
+    shapes = {
         "emb.move": (len(vocab["move"]), widths["emb_move"]),
         "emb.species": (len(vocab["species"]), widths["emb_species"]),
         "emb.ability": (len(vocab["ability"]), widths["emb_ability"]),
@@ -105,11 +114,20 @@ def param_shapes(widths, vocab) -> dict:
         "who1.W": (widths["who"], p + h + 1), "who1.b": (widths["who"],),
         "who2.W": (1, widths["who"]), "who2.b": (1,),
     }
+    if "policy" in widths:
+        n = widths["policy"]
+        shapes |= {
+            "pmove1.W": (n, m + p + h + POLICY_FEATS), "pmove1.b": (n,),
+            "pmove2.W": (1, n), "pmove2.b": (1,),
+            "pswitch1.W": (n, 2 * p + h + 2 * POLICY_FEATS), "pswitch1.b": (n,),
+            "pswitch2.W": (1, n), "pswitch2.b": (1,),
+        }
+    return shapes
 
 
 def make_meta(widths, train=None) -> dict:
     """The meta block for a model built against the current code"""
-    return {
+    meta = {
         "format": FORMAT,
         "encoder_version": ENCODER_VERSION,
         "encoder_hash": encoder_hash(),
@@ -119,6 +137,9 @@ def make_meta(widths, train=None) -> dict:
         "classes": list(CLASS_NAMES),
         "train": dict(train or {}),
     }
+    if "policy" in widths:
+        meta["policy_hash"] = policy_hash()
+    return meta
 
 
 def random_model(widths=None, seed=0) -> Model:
@@ -159,6 +180,8 @@ def check(model: Model):
             f"weights were made for a different encoder (version {meta.get('encoder_version')}, "
             f"this code is version {ENCODER_VERSION})"
         )
+    if "policy" in meta["widths"] and meta.get("policy_hash") != policy_hash():
+        raise WeightsMismatch("the policy head was made for other inputs than POLICY_NAMES")
     if set(model.vocab) != set(ID_KINDS):
         raise WeightsMismatch(f"vocabularies {sorted(model.vocab)}, expected {sorted(ID_KINDS)}")
     shapes = param_shapes(meta["widths"], model.vocab)

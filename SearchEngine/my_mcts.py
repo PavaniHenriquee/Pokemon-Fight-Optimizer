@@ -13,8 +13,8 @@ import numpy as np
 from SearchEngine.mcts_eval import rollout_arr, evaluate_terminal
 from SearchEngine.helper import multiple_nodes, find_best_terminal_node, prune_dominated
 from SearchEngine.models import (
-    GameState, Node, ActionType, ROOT_C, TREE_C, ACTION_SLOT, ACTION_ORDER, N_SLOTS, STATS_COLS,
-    valid_action_mask, _select_step, _expand_step
+    GameState, Node, ActionType, ROOT_C, TREE_C, PUCT_C, PRIOR_EVEN, ACTION_SLOT, ACTION_ORDER, N_SLOTS,
+    STATS_COLS, valid_action_mask, _select_step, _expand_step, _puct_step, _policy_step
 )
 from Models.helper import StatustoName, BattlePhase
 from Models.idx_const import Pok, POK_LEN, MOVE_STRIDE, Move, Field
@@ -199,8 +199,57 @@ def print_best_path(root, battle_array, depth=0, max_depth=50, min_visits=1):
         print_best_path(best_node, battle_array, depth + 1, max_depth, min_visits)
 
 
+_NO_STATS = np.zeros((N_SLOTS, STATS_COLS))  # a node's stats before its first visited action, never written
+
+
+def _select_expand_puct(state: GameState, node: Node, c, even):
+    """_select_expand with PUCT at c below the root, even is the share of the prior spread evenly over the
+    valid actions. The root keeps UCB at ROOT_C and tries every action once.
+    The iteration stops at the first new node, so a node's own evaluation is there before its actions, and
+    so are its priors when the policy has them (a node without counts as even)"""
+    path = [node]
+    actions = []
+    terminal = state.is_terminal()
+    mask = 0 if terminal else valid_action_mask(state.battle_array)
+    while not terminal:
+        if len(path) > 1:
+            stats = _NO_STATS if node.stats is None else node.stats
+            mean = node.total_value / node.visits
+            if node.priors is None:
+                slot, did, key, terminal, mask = _puct_step(
+                    state.battle_array, stats, mask, node.visits, mean, c
+                )
+            else:
+                slot, did, key, terminal, mask = _policy_step(
+                    state.battle_array, stats, mask, node.visits, mean, c, node.priors, even
+                )
+        elif mask & ~node.expanded:
+            slot, did, key, terminal, mask = _expand_step(state.battle_array, mask & ~node.expanded)
+        else:
+            slot, did, key, terminal, mask = _select_step(state.battle_array, node.stats, node.visits, ROOT_C)
+        action = ACTION_ORDER[slot]
+        state.after_step(did)
+        outcomes = node.children.setdefault(action, [])
+        node.expanded |= 1 << slot
+        new_node = multiple_nodes(outcomes, key)
+        is_new = new_node is None
+        if is_new:
+            new_node = Node(state, key)
+            outcomes.append(new_node)
+        new_node.count_opp_move(state.opp_move_last)
+        node = new_node
+        path.append(node)
+        actions.append(action)
+        if is_new:
+            break
+
+    return state, path, actions
+
+
 def _select_expand(state: GameState, node: Node):
     """Phases 1 and 2 of MCTS, also returns the action taken at each step of the path"""
+    if PUCT_C > 0:
+        return _select_expand_puct(state, node, PUCT_C, PRIOR_EVEN)
     path = [node]
     actions = []
     untried = 0
@@ -247,11 +296,22 @@ def _rollout(state: GameState):
     return rollout_arr(state.battle_array)
 
 
-def _evaluate_leaf(state: GameState, net=None):
+def _policy_leaf(state: GameState, net, node):
+    """_evaluate_leaf for a search with the policy: node, the leaf, also gets its priors"""
+    if state.is_terminal():
+        return evaluate_terminal(state.battle_array)
+    node.priors = np.empty(N_SLOTS, dtype=np.float32)
+    return net.leaf_policy(state.battle_array, valid_action_mask(state.battle_array), node.priors)
+
+
+def _evaluate_leaf(state: GameState, net=None, node=None):
     """Phase 3 with a value network (NeuralNetwork/inference.Net, None: a rollout): exact on a terminal
-    state, the network's (value, win, dead) otherwise, win and dead as fractions"""
+    state, the network's (value, win, dead) otherwise, win and dead as fractions. node, the leaf, gets the
+    policy's priors when the search uses them (PUCT_C over 0 and PRIOR_EVEN under 1)"""
     if net is None:
         return _rollout(state)
+    if node is not None and PUCT_C > 0 and PRIOR_EVEN < 1.0:
+        return _policy_leaf(state, net, node)
     if state.is_terminal():
         return evaluate_terminal(state.battle_array)
     return net.leaf_value(state.battle_array)
@@ -284,7 +344,7 @@ def mcts_loop(
         node = root
         state = root_state.clone()
         state, path, actions = _select_expand(state, node)
-        value, win, dead = _evaluate_leaf(state, net)
+        value, win, dead = _evaluate_leaf(state, net, path[-1])
         _backprop(path, actions, value, win, dead)
 
         # Cutoff when results are good enough

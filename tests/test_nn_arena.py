@@ -2,6 +2,7 @@
 The compiled run on pinned workers is `python -m benchmarks.run baseline --smoke`."""
 import json
 import math
+import pytest
 from Models.constants import _POK_CURRENT_HP
 from Models.idx_const import FIELD_LEN, POK_LEN
 from NeuralNetwork import arena, weights
@@ -9,7 +10,7 @@ from NeuralNetwork.scenarios import (
     SPLITS, is_boss, load_bench_set, load_contested_extra, load_contested_set, scenario_battle,
 )
 from SearchEngine import my_mcts
-from SearchEngine.models import ROOT_C, TREE_C
+from SearchEngine.models import PRIOR_EVEN, PUCT_C, ROOT_C, TREE_C
 
 BENCH = load_bench_set()
 SMALL = "Roark-012"  # one of mine against Dawn 1-P's one
@@ -125,12 +126,30 @@ def test_a_stall_is_quiet_run_decisions_that_left_the_foe_hp():
 
 
 def test_an_agent_sets_and_restores_c():
-    default = (TREE_C, ROOT_C)
-    assert (my_mcts.TREE_C, my_mcts.ROOT_C) == default  # the battle test put them back
-    arena._apply(arena.Agent("x", 0.1, c=0.5, root_c=0.7))  # pylint: disable=protected-access
-    assert (my_mcts.TREE_C, my_mcts.ROOT_C) == (0.5, 0.7)
-    arena._apply(arena.Agent("x", 0.1))  # pylint: disable=protected-access
-    assert (my_mcts.TREE_C, my_mcts.ROOT_C) == default
+    def current():
+        return my_mcts.TREE_C, my_mcts.ROOT_C, my_mcts.PUCT_C, my_mcts.PRIOR_EVEN
+
+    default = (TREE_C, ROOT_C, PUCT_C, PRIOR_EVEN)
+    assert current() == default  # the battle test put them back
+    # pylint: disable=protected-access
+    arena._apply(arena.Agent("x", 0.1, c=0.5, root_c=0.7, puct=0.9, even=0.25))
+    assert current() == (0.5, 0.7, 0.9, 0.25)
+    arena._apply(arena.Agent("x", 0.1))
+    assert current() == default
+
+
+def test_an_agent_with_a_policy_prior_needs_a_head(tmp_path):
+    """even under 1 asks for a network with a policy head, and the setting doesn't outlive the refusal"""
+    plain, headed = str(tmp_path / "plain.npz"), str(tmp_path / "headed.npz")
+    weights.save(plain, weights.random_model(seed=1))
+    weights.save(headed, weights.random_model(dict(weights.DEFAULT_WIDTHS, policy=8), seed=1))
+    # pylint: disable=protected-access
+    with pytest.raises(ValueError, match="no policy head"):
+        arena._apply(arena.Agent("x", 0.1, "network", weights=plain, puct=1.0, even=0.25))
+    net = arena._apply(arena.Agent("x", 0.1, "network", weights=headed, puct=1.0, even=0.25))
+    assert net.policy is not None
+    arena._apply(arena.Agent("x", 0.1))
+    assert my_mcts.PRIOR_EVEN == PRIOR_EVEN
 
 
 def test_bench_set_is_stored_and_builds():

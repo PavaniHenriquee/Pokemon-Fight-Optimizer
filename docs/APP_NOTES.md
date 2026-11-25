@@ -23,8 +23,10 @@ Read before frontend, backend, Tracker, box, installer or database-import work. 
   app keeps its own in `%APPDATA%\Nuzlocke Optimizer`, empty on first launch (the installer never
   bundles `UserData`). `UserData/nuzlocke.json`:
   the run in the Tracker tab (gitignored, the installed app keeps it in the same folder).
-- `NeuralNetwork/data/loop_gen3.npz`: the value network the app's searches score their leaves with
-  (`APP_MODEL` in `backend/main.py`, `NN_PLAN.md` Step 9). The warm-up or the first search loads it once,
+- `NeuralNetwork/data/loop_gen3_policy.npz`: the network the app's searches score their leaves with
+  (`APP_MODEL` in `backend/main.py`, `NN_PLAN.md` Step 9), with a policy head that guides them (PUCT below the
+  first decision, `APP_PUCT_C` and `APP_PRIOR_EVEN` in `SearchEngine/models.py`, Step 10). A model without a head
+  searches with UCB. Only the app's battle search uses the policy. The warm-up or the first search loads it once,
   and each search gets its own buffers. A missing, broken or mismatched file leaves the searches on rollouts,
   and only the backend log says so (your call: the app doesn't show which one runs). The worth computation
   searches with rollouts. The installer leaves `NeuralNetwork/data`'s test sets out (`TEST_SETS` in

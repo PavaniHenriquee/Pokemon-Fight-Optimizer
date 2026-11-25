@@ -202,6 +202,17 @@ def test_an_arena_model_at_other_iterations_plays_them_and_is_cached_apart(tmp_p
     assert out["a"]["s0"]["seed"] == 0 and out["a@2000"]["s0"]["seed"] == loop.ARENA_SEED
     assert json.loads((cache / "a@2000.json").read_text(encoding="utf-8"))["iterations"] == 2000
     assert loop.arena_model("a") == ("a", loop.ARENA_ITERATIONS)
+    assert loop.arena_settings("a") == loop.arena_settings("a@2000") == {}
+
+
+def test_an_arena_model_takes_search_settings():
+    """MODEL@puct=0.3 (NN_PLAN 10b), alone or with an iteration count"""
+    assert loop.arena_model("a@puct=0.3") == ("a", loop.ARENA_ITERATIONS)
+    assert loop.arena_model("a@2000,c=0.1,puct=0.3") == ("a", 2000)
+    assert loop.arena_settings("a@2000,c=0.1,puct=0.3") == {"c": 0.1, "puct": 0.3}
+    assert loop.arena_settings("a@puct=1,even=0.25") == {"puct": 1.0, "even": 0.25}
+    with pytest.raises(ValueError):
+        loop.arena_settings("a@model=b")
 
 
 def _gen(k, player, cands):

@@ -5,7 +5,8 @@ import numpy as np
 import pytest
 from SearchEngine.models import (
     valid_action_mask, valid_actions_array, is_terminal_arr, step_arr, node_key, _hp_bracket,
-    best_slot, GameState, Node, NodeSnapshot, reconstruct_battle_array, random_untried_slot,
+    best_slot, best_slot_policy, best_slot_puct, GameState, Node, NodeSnapshot, reconstruct_battle_array,
+    random_untried_slot,
     opp_turns, foe_pp_along_path, real_position, ACTION_ORDER, ACTION_SLOT, N_SLOTS, ROOT_C,
     TREE_C, STATS_COLS, VOL2_KEY_BITS, VOL2_UNKEYED, AB_KEY_BITS, AB_KEY_SHIFT, TURN_AB_KEY_BIT, OPP_DIDNT_MOVE,
     OPP_STRUGGLED, OPP_SWITCHED, OPP_USED_ITEM, OPP_TURN_BITS, SIDE_KEY_SHIFT, CHOICE_KEY_SHIFT,
@@ -537,6 +538,218 @@ def test_best_slot_explores_rarely_visited():
     """With exploration a barely-tried action beats a well-known slightly better one"""
     stats = _stats([(0, 1000, 600.0), (1, 2, 1.0)])
     assert best_slot(stats, 1002, 2.0) == 1
+
+
+def test_best_slot_puct_takes_valid_actions_only():
+    """No exploration: the higher mean wins, an action the mask leaves out never does, and one without
+    visits counts as the parent's mean"""
+    stats = _stats([(0, 10, 2.0), (3, 10, 8.0)])
+    assert best_slot_puct(stats, 0b1001, 20, 0.5, 0.0) == 3
+    assert best_slot_puct(stats, 0b0001, 20, 0.5, 0.0) == 0
+    assert best_slot_puct(stats, 0b1011, 20, 0.9, 0.0) == 1
+    assert best_slot_puct(stats, 0b1011, 20, 0.7, 0.0) == 3
+    assert best_slot_puct(stats, 0, 20, 0.5, 0.3) == -1
+
+
+def test_best_slot_puct_explores_by_visits():
+    """mean + c / actions * sqrt(parent) / (1 + visits), by hand"""
+    stats = _stats([(0, 99, 60.0), (1, 4, 2.0)])
+    parent = 104
+    score = [60 / 99 + 0.15 * parent ** 0.5 / 100, 0.5 + 0.15 * parent ** 0.5 / 5]
+    assert score[1] > score[0]
+    assert best_slot_puct(stats, 0b11, parent, 0.0, 0.3) == 1
+    assert best_slot_puct(stats, 0b11, parent, 0.0, 0.03) == 0
+
+
+def test_best_slot_puct_breaks_ties_evenly():
+    """Every action of a new node ties, each is taken about as often"""
+    random.seed(1)
+    picks = [best_slot_puct(_stats([]), 0b1110, 1, 0.4, 0.3) for _ in range(3000)]
+    assert set(picks) == {1, 2, 3}
+    assert all(abs(picks.count(s) - 1000) < 120 for s in (1, 2, 3))
+
+
+def _count_nodes(node):
+    return 1 + sum(_count_nodes(c) for kids in node.children.values() for c in kids)
+
+
+def _puct_tree(monkeypatch, iterations):
+    """A seeded PUCT search. Returns the root and how many nodes each iteration added"""
+    monkeypatch.setattr("SearchEngine.my_mcts.PUCT_C", 0.3)
+    random.seed(11)
+    np.random.seed(11)
+    root_state = GameState(build_scenario("starters"))
+    root = Node(root_state)
+    added = []
+    for _ in range(iterations):
+        before = _count_nodes(root)
+        state, path, actions = _select_expand(root_state.clone(), root)
+        added.append(_count_nodes(root) - before)
+        _backprop(path, actions, *_rollout(state))
+    return root, added
+
+
+def test_puct_search_keeps_the_tree_consistent(monkeypatch):
+    """Every root action is tried, an iteration adds at most one node, and the rows match the children"""
+    root, added = _puct_tree(monkeypatch, 300)
+    assert root.visits == 300 and max(added) == 1
+    assert root.expanded == int(valid_action_mask(build_scenario("starters")))
+    _rows_match_children(root)
+
+
+def test_puct_only_below_the_root(monkeypatch):
+    """The root keeps UCB at ROOT_C, every node below it goes through _puct_step at PUCT_C"""
+    calls = {"root": set(), "below": set()}
+    real_select, real_puct = search_models._select_step, search_models._puct_step
+
+    def select(battle_array, stats, parent_visits, c):
+        calls["root"].add(c)
+        return real_select(battle_array, stats, parent_visits, c)
+
+    def puct(battle_array, stats, mask, parent_visits, parent_mean, c):
+        calls["below"].add(c)
+        return real_puct(battle_array, stats, mask, parent_visits, parent_mean, c)
+
+    monkeypatch.setattr("SearchEngine.my_mcts._select_step", select)
+    monkeypatch.setattr("SearchEngine.my_mcts._puct_step", puct)
+    _puct_tree(monkeypatch, 150)
+    assert calls == {"root": {ROOT_C}, "below": {0.3}}
+
+
+def test_puct_is_off_by_default(monkeypatch):
+    """Without PUCT_C no search goes through _puct_step"""
+    def puct(*_):
+        raise AssertionError("PUCT ran")
+
+    monkeypatch.setattr("SearchEngine.my_mcts._puct_step", puct)
+    root_state = GameState(build_scenario("starters"))
+    root = Node(root_state)
+    mcts_loop(root, root_state, max_iterations=100, terminal_iterations=10**9)
+    assert root.visits == 100
+
+
+def _priors(*pairs):
+    out = np.zeros(N_SLOTS, dtype=np.float32)
+    for slot, p in pairs:
+        out[slot] = p
+    return out
+
+
+def test_best_slot_policy_follows_the_prior():
+    """mean + c * prior * sqrt(parent) / (1 + visits), the prior mixed with an even share, by hand"""
+    stats = _stats([(0, 99, 60.0), (1, 4, 2.0)])
+    parent = 104
+    priors = _priors((0, 0.9), (1, 0.1))
+    # even 0: the policy alone
+    score = [60 / 99 + 0.3 * 0.9 * parent ** 0.5 / 100, 0.5 + 0.3 * 0.1 * parent ** 0.5 / 5]
+    assert score[0] > score[1]
+    assert best_slot_policy(stats, 0b11, parent, 0.0, 0.3, priors, 0.0) == 0
+    # an even half: 0.7 and 0.3, and the less visited one is worth it
+    score = [60 / 99 + 2.0 * 0.7 * parent ** 0.5 / 100, 0.5 + 2.0 * 0.3 * parent ** 0.5 / 5]
+    assert score[1] > score[0]
+    assert best_slot_policy(stats, 0b11, parent, 0.0, 2.0, priors, 0.5) == 1
+    # even 1: the same pick best_slot_puct makes
+    for c in (0.03, 0.3, 2.0):
+        assert best_slot_policy(stats, 0b11, parent, 0.0, c, priors, 1.0) == best_slot_puct(
+            stats, 0b11, parent, 0.0, c)
+
+
+def test_best_slot_policy_only_takes_valid_actions():
+    """A prior on an action that isn't valid counts for nothing, and no weight at all counts as even"""
+    stats = _stats([])
+    priors = _priors((0, 0.9), (1, 0.05), (2, 0.05))
+    random.seed(1)
+    picks = {best_slot_policy(stats, 0b110, 4, 0.5, 1.0, priors, 0.0) for _ in range(200)}
+    assert picks == {1, 2}
+    picks = [best_slot_policy(stats, 0b1110, 1, 0.5, 1.0, _priors(), 0.0) for _ in range(3000)]
+    assert all(abs(picks.count(s) - 1000) < 120 for s in (1, 2, 3))
+    assert best_slot_policy(stats, 0, 4, 0.5, 1.0, priors, 0.25) == -1
+
+
+class _FakePolicyNet:
+    """Counts its calls and always prefers the last valid action"""
+    def __init__(self):
+        self.calls = 0
+        self.values = 0
+
+    def leaf_policy(self, _battle_array, mask, priors):
+        """The value of _FakeNet, and 0.8 of the prior on the last valid action"""
+        self.calls += 1
+        valid = [a for a in range(N_SLOTS) if mask >> a & 1]
+        priors[:] = 0.0
+        for a in valid:
+            priors[a] = 0.2 / len(valid)
+        priors[valid[-1]] += 0.8
+        return 0.5, 0.7, 0.35
+
+    def leaf_value(self, _battle_array):
+        """Never called while the policy is on"""
+        self.values += 1
+        return 0.5, 0.7, 0.35
+
+
+def _policy_tree(monkeypatch, net, iterations, even=0.25):
+    monkeypatch.setattr("SearchEngine.my_mcts.PUCT_C", 1.0)
+    monkeypatch.setattr("SearchEngine.my_mcts.PRIOR_EVEN", even)
+    random.seed(11)
+    np.random.seed(11)
+    root_state = GameState(build_scenario("starters"))
+    root = Node(root_state)
+    mcts_loop(root, root_state, max_iterations=iterations, terminal_iterations=10**9, net=net)
+    return root
+
+
+def _walk(node):
+    yield node
+    for kids in node.children.values():
+        for kid in kids:
+            yield from _walk(kid)
+
+
+def test_policy_search_fills_each_new_node_s_priors(monkeypatch):
+    """The root keeps UCB and has none, every other live node has the policy's, and the tree stays
+    consistent"""
+    net = _FakePolicyNet()
+    root = _policy_tree(monkeypatch, net, 300)
+    assert root.visits == 300 and root.priors is None and net.values == 0
+    nodes = [n for n in _walk(root) if n is not root]
+    live = [n for n in nodes if not n.snapshot.terminal]
+    assert live and all(n.priors is not None and np.isclose(n.priors.sum(), 1.0) for n in live)
+    assert all(n.priors is None for n in nodes if n.snapshot.terminal)
+    assert net.calls == len(live)
+    _rows_match_children(root)
+
+
+def test_policy_search_follows_the_prior_below_the_root(monkeypatch):
+    """Equal values everywhere, so the preferred action of a busy node gets most of its visits"""
+    root = _policy_tree(monkeypatch, _FakePolicyNet(), 600, even=0.0)
+    busy = [n for n in _walk(root) if n is not root and n.visits > 15 and n.children]
+    assert busy
+    for node in busy:
+        visits = {ACTION_SLOT[a]: sum(k.visits for k in kids) for a, kids in node.children.items()}
+        assert max(visits, key=visits.get) == int(np.argmax(node.priors))
+
+
+def test_policy_is_off_by_default(monkeypatch):
+    """PUCT without PRIOR_EVEN under 1 only asks for the value, and so does a search without PUCT"""
+    for puct in (0.3, 0.0):
+        monkeypatch.setattr("SearchEngine.my_mcts.PUCT_C", puct)
+        net = _FakePolicyNet()
+        root_state = GameState(build_scenario("starters"))
+        root = Node(root_state)
+        mcts_loop(root, root_state, max_iterations=100, terminal_iterations=10**9, net=net)
+        assert net.calls == 0 and net.values > 0 and all(n.priors is None for n in _walk(root))
+
+
+def test_a_node_without_priors_counts_as_even(monkeypatch):
+    """A pruned or otherwise unvisited node's children are picked by the even prior, the search goes on"""
+    net = _FakePolicyNet()
+    root = _policy_tree(monkeypatch, net, 200)
+    for node in _walk(root):
+        node.priors = None
+    root_state = GameState(build_scenario("starters"))
+    mcts_loop(root, root_state, max_iterations=50, terminal_iterations=10**9, net=net)
+    assert root.visits == 250
 
 
 def test_only_the_root_uses_root_c(monkeypatch):

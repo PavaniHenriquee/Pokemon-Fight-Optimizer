@@ -26,16 +26,19 @@ from Models.helper import ActionType
 from Engine.engine_helper import SPITE_PP
 from SearchEngine.models import (
     GameState, Node, reconstruct_battle_array, real_position, foe_pp_along_path, opp_turns,
-    OPP_SWITCHED, bench_max_hp,
+    OPP_SWITCHED, bench_max_hp, APP_PUCT_C, APP_PRIOR_EVEN,
 )
-from SearchEngine.my_mcts import _select_expand, _evaluate_leaf, _backprop, find_best_terminal_node
+from SearchEngine.my_mcts import (
+    _select_expand, _select_expand_puct, _evaluate_leaf, _policy_leaf, _backprop, find_best_terminal_node,
+)
 from SearchEngine.helper import prune_dominated, _truncate_subtree
 from Utils.jit import njit
 from Utils.memory import physical_memory
 from Utils.build import build_battle, MY_FRIENDSHIP
 from SearchEngine.worth import worth as compute_worth_values, fight_list, D_REF as WORTH_D_REF
 from NeuralNetwork.scenarios import TRAINERS as SCENARIO_TRAINERS, base_form
-from NeuralNetwork.inference import Net, load_net
+from NeuralNetwork.inference import Net, pack, pack_policy
+from NeuralNetwork.weights import load as load_weights
 from Utils.loader import natures
 from Utils.exp_tables import EXP_TABLE
 from DataBase.loader import pkDB, moveDB, abDB, itemDB
@@ -85,9 +88,10 @@ _LOG_DIR = _log_dir()
 LAST_SEARCH = "last_search.npz"
 PREV_SEARCH = "prev_search.npz"
 
-# The value network for the search's leaves (NN_PLAN Step 9), Step 8's best. Another model ships by copying
-# its value.npz here under its name and changing APP_MODEL
-APP_MODEL = "loop_gen3"
+# The network for the search's leaves (NN_PLAN Step 9), Step 8's best with Step 10's policy head. Another
+# model ships by copying its value.npz here under its name and changing APP_MODEL. Without a head the search
+# uses its values alone
+APP_MODEL = "loop_gen3_policy"
 APP_WEIGHTS = os.path.join(_ROOT, "NeuralNetwork", "data", f"{APP_MODEL}.npz")
 
 @njit
@@ -185,18 +189,20 @@ _warmup_running = False  # True while the startup warm-up compiles / loads the e
 
 
 def _load_net(path: str) -> tuple | None:
-    """(w, dims) of a weights file, or None with the reason in the log: a missing, broken or mismatched file
-    leaves the search on rollouts. A file made before an engine change still loads, its warning logged"""
+    """(w, dims, policy) of a weights file, policy None without a policy head, or None with the reason in the
+    log: a missing, broken or mismatched file leaves the search on rollouts. A file made before an engine
+    change still loads, its warning logged"""
     try:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            loaded = load_net(path)
+            model = load_weights(path)
+            loaded = *pack(model), pack_policy(model)
     except Exception as exc:  # missing, not a weights file, or made for another layout or encoder
         print(f"[network] {path} not loaded, the search uses rollouts: {type(exc).__name__}: {exc}")
         return None
     for warning in caught:
         print(f"[network] {warning.message}")
-    print(f"[network] {os.path.basename(path)} loaded")
+    print(f"[network] {os.path.basename(path)} loaded{'' if loaded[2] else ', no policy head'}")
     return loaded
 
 
@@ -215,7 +221,10 @@ def _search_net() -> Net | None:
     running when the first real one starts. None: rollouts"""
     with _net_lock:
         loaded = _app_net()
-    return None if loaded is None else Net(*loaded, APP_WEIGHTS)
+    if loaded is None:
+        return None
+    w, dims, policy = loaded
+    return Net(w, dims, APP_WEIGHTS, policy)
 
 
 class WorthJob:
@@ -503,14 +512,19 @@ def _mcts_worker(session: Session, root_state: GameState) -> None:
     try:
         _seed_all(session.seed)
         root = session.root
+        policy = session.net is not None and session.net.policy is not None
 
         for i in range(sys.maxsize if session.max_iterations is None else session.max_iterations):
             if session.stop_event.is_set():
                 break
 
             state = root_state.clone()
-            state, path, actions = _select_expand(state, root)
-            value, win, dead = _evaluate_leaf(state, session.net)
+            if policy:
+                state, path, actions = _select_expand_puct(state, root, APP_PUCT_C, APP_PRIOR_EVEN)
+                value, win, dead = _policy_leaf(state, session.net, path[-1])
+            else:
+                state, path, actions = _select_expand(state, root)
+                value, win, dead = _evaluate_leaf(state, session.net)
             _backprop(path, actions, value, win, dead)
             session.iterations = i + 1
 

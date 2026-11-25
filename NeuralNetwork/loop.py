@@ -8,6 +8,8 @@ search, then candidates trained on a window of the data, checked, and kept only 
     python -m NeuralNetwork.loop --compare A B C    model A against B and C in the arena
     python -m NeuralNetwork.loop --compare A@2100 B A at 2,100 iterations per decision (equal time at other
                                                     widths, NN_PLAN 8g), cached apart
+    python -m NeuralNetwork.loop --compare A@puct=0.3 A    A with another search setting (c=, root_c=, puct=
+                                                    or even=, joined by commas, NN_PLAN 10b), cached apart
 
 Generation k:
 - data: make_data with the current best at the leaves, 1000 iterations, every split, --hours, into
@@ -201,11 +203,25 @@ def _weights(model):
     return os.path.join(_data_dir(), "models", model, "value.npz")
 
 
+def arena_settings(spec):
+    """{c, root_c, puct or even: value} of an arena entry MODEL@puct=0.3 (NN_PLAN 10b), {} for SearchEngine's
+    own"""
+    out = {}
+    for part in spec.partition("@")[2].split(","):
+        key, equals, value = part.partition("=")
+        if equals:
+            if key not in ("c", "root_c", "puct", "even"):
+                raise ValueError(f"{spec}: {part!r} isn't c=, root_c=, puct= or even=")
+            out[key] = float(value)
+    return out
+
+
 def arena_model(spec):
     """(model, iterations per decision) of an arena entry: a model name at ARENA_ITERATIONS, or MODEL@N at N,
     for a model whose widths make an iteration cost more (NN_PLAN 8g). The entry names its cache file"""
-    model, _, iterations = spec.partition("@")
-    return model, int(iterations) if iterations else ARENA_ITERATIONS
+    model, _, rest = spec.partition("@")
+    iterations = [part for part in rest.split(",") if part and "=" not in part]
+    return model, int(iterations[0]) if iterations else ARENA_ITERATIONS
 
 
 def arena_scenarios():
@@ -301,7 +317,7 @@ class Stages:
                 todo.setdefault(missing, []).append(model)
         for missing, group in todo.items():
             agents = [Agent(m, 0.0, "network", weights=_weights(arena_model(m)[0]),
-                            iterations=arena_model(m)[1]) for m in group]
+                            iterations=arena_model(m)[1], **arena_settings(m)) for m in group]
             start = time.perf_counter()
 
             def progress(done, total, start=start):
@@ -515,7 +531,7 @@ def main():
                         help="decide the generations again on today's arena set (redecide)")
     parser.add_argument("--compare", nargs="+", metavar="MODEL",
                         help="the first model against each of the others in the arena (MODEL@N: N "
-                             "iterations per decision)")
+                             "iterations per decision, MODEL@puct=0.3: another search setting)")
     args = parser.parse_args()
 
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")

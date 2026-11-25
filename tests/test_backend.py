@@ -608,10 +608,83 @@ def test_warm_up_searches_with_the_network_then_rollouts(monkeypatch):
 
 
 def test_the_shipped_network_loads():
-    """NeuralNetwork/data/<APP_MODEL>.npz fits this code's battle layout and encoder. After a change to either
-    the app searches with rollouts until a model trained on the new layout ships"""
-    w, dims = main._load_net(main.APP_WEIGHTS)  # pylint: disable=protected-access
+    """NeuralNetwork/data/<APP_MODEL>.npz fits this code's battle layout and encoder, and has a policy head.
+    After a change to either the app searches with rollouts until a model trained on the new layout ships"""
+    w, dims, policy = main._load_net(main.APP_WEIGHTS)  # pylint: disable=protected-access
     assert w.dtype == np.float32 and len(dims) == 8
+    assert policy is not None and policy[0].dtype == np.float32
+
+
+def _visits(root):
+    """Visits per action at the root"""
+    return {action: sum(c.visits for c in kids) for action, kids in root.children.items()}
+
+
+def _walk(node):
+    yield node
+    for kids in node.children.values():
+        for kid in kids:
+            yield from _walk(kid)
+
+
+def _worker_root(net, iterations=60, seed=5):
+    """The tree of an app search with net, started as _launch starts it"""
+    state = GameState(build_scenario("starters"))
+    session = main.Session(Node(state), state.battle_array.copy(), iterations)
+    session.seed, session.net = seed, net
+    main._mcts_worker(session, state)  # pylint: disable=protected-access
+    assert session.error is None and session.root.visits == iterations
+    return session.root
+
+
+def test_the_app_search_uses_the_policy(monkeypatch):
+    """With a policy head the app's search is PUCT at APP_PUCT_C with APP_PRIOR_EVEN, as Gate 4 played it: the
+    same seeded tree as the arena's settings give. The root has no priors, every other live node has them"""
+    net = main._search_net()  # pylint: disable=protected-access
+    root = _worker_root(net)
+    nodes = [n for n in _walk(root) if n is not root]
+    live = [n for n in nodes if not n.snapshot.terminal]
+    assert root.priors is None and live
+    assert all(n.priors is not None and abs(float(n.priors.sum()) - 1.0) < 1e-5 for n in live)
+    assert all(n.priors is None for n in nodes if n.snapshot.terminal)
+
+    monkeypatch.setattr("SearchEngine.my_mcts.PUCT_C", main.APP_PUCT_C)
+    monkeypatch.setattr("SearchEngine.my_mcts.PRIOR_EVEN", main.APP_PRIOR_EVEN)
+    main._seed_all(5)  # pylint: disable=protected-access
+    state = GameState(build_scenario("starters"))
+    same = Node(state)
+    mcts_loop(same, state, max_iterations=60, terminal_iterations=10**9, net=net)
+    assert _visits(same) == _visits(root) and same.total_value == root.total_value
+
+
+def test_only_the_app_search_uses_the_policy():
+    """The settings stay with the app's search: the globals are off, so a rollout search (worth's, or the
+    app's without the network) and a network without a head give the trees they gave before, with no priors"""
+    from SearchEngine import my_mcts  # pylint: disable=import-outside-toplevel
+    net = main._search_net()  # pylint: disable=protected-access
+    headless = main.Net(net.w, net.dims)
+    for searcher in (None, headless):
+        _worker_root(net)
+        root = _worker_root(searcher)
+        assert my_mcts.PUCT_C == 0.0 and my_mcts.PRIOR_EVEN == 1.0
+        main._seed_all(5)  # pylint: disable=protected-access
+        state = GameState(build_scenario("starters"))
+        same = Node(state)
+        mcts_loop(same, state, max_iterations=60, terminal_iterations=10**9, net=searcher)
+        assert _visits(same) == _visits(root) and same.total_value == root.total_value
+        assert all(n.priors is None for n in _walk(root))
+
+
+def test_a_model_without_a_head_still_loads(tmp_path, capsys, monkeypatch):
+    """Its values are used and the log says it has no policy head"""
+    from NeuralNetwork import weights  # pylint: disable=import-outside-toplevel
+    path = str(tmp_path / "plain.npz")
+    weights.save(path, weights.random_model(seed=1))
+    loaded = main._load_net(path)  # pylint: disable=protected-access
+    assert loaded[2] is None and "no policy head" in capsys.readouterr().out
+    monkeypatch.setattr(main, "_app_net", lambda: loaded)
+    net = main._search_net()  # pylint: disable=protected-access
+    assert net.policy is None and _worker_root(net, 10).visits == 10
 
 
 @pytest.mark.parametrize("bad", ["missing", "not an npz", "another layout"])

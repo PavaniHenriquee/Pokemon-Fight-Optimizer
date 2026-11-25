@@ -785,3 +785,368 @@ Both runs, rollouts / network. Stalls: battles with 10+ decisions in a row that 
   don't repeat battles. The loop's gain at 2,500 iterations is about +0.02, below what 900 battles can see.
 - What did change is how it plays: 13.0 decisions against `who_all`'s 15.1, and 17% less search time. The 59
   stalled battles still lose (61% won, rollouts 81% of the same scenarios), the other 841 are +0.058 ± 0.031.
+
+## Step 10, before building (2026-11-23)
+
+Scratch measurements (not in the repo). 480 random held-out decisions of `loop_gen3`'s data, leaves by `loop_gen3`.
+References: the mean of 2 searches of 40,000 iterations at `TREE_C` 0.3 (ref 0.3) and at 0.1 (ref 0.1). Value lost:
+the reference's best value minus its value for the action picked.
+
+How decisive the stored searches are (31,297 rows of `loop_gen3`, 1,000 iterations, `ROOT_C` 1.2):
+
+- The best action has 24% of the visits, an even split over the 6.0 valid actions would be 17%, and the entropy
+  is 98% of an even split's. The two best actions' shares are 0.4 points apart (median).
+- The most visited action is also the best by `q` in 83% of rows. The best two `q` are less than 0.005 apart in 54%.
+
+Who finds the reference's best action (the 243 states whose actions differ by more than 0.02, ref 0.3):
+
+| Pick by                     | Top-1 | Value lost    |
+| --------------------------- | ----- | ------------- |
+| Random                      | -     | 0.122 ± 0.015 |
+| One-move look, 8 samples    | 49%   | 0.035 ± 0.008 |
+| Stored `q` or visits, 1,000 | 60%   | 0.025 ± 0.008 |
+| Fresh search, 2,500         | 73%   | 0.013 ± 0.006 |
+
+The tree (`TREE_C` 0.3): at 2,500 iterations the mean leaf is 3.4 decisions deep, at 40,000 4.7. Nodes with 100-300
+visits give their best action 27% (an even split: 21%). Effective actions per node about 5 of 5.7, effective chance
+outcomes per action about 2.5.
+
+Value saved per decision against today's search, 2,500 iterations, all 480 states, 2 runs per state, paired. Today's
+loses 0.0064 (ref 0.3) and 0.0096 (ref 0.1). PUCT is below the root only and stops at a new node. The stand-in
+prior is a softmax of the one-move look (one sample, temperature 0.05), its cost not counted.
+
+| Arm                         | Ref 0.3          | Ref 0.1          | Leaf depth |
+| --------------------------- | ---------------- | ---------------- | ---------- |
+| `TREE_C` 0.1                | +0.0001 ± 0.0023 | +0.0022 ± 0.0021 | 3.5        |
+| `TREE_C` 0.05               | -0.0001 ± 0.0020 | +0.0013 ± 0.0020 | 3.6        |
+| `TREE_C` 0.02               | -0.0004 ± 0.0024 | +0.0022 ± 0.0024 | 3.7        |
+| `ROOT_C` 0.5                | -0.0015 ± 0.0013 | -0.0009 ± 0.0016 | 3.4        |
+| UCB, stops at a new node    | -0.0009 ± 0.0011 | -0.0007 ± 0.0015 | 3.2        |
+| PUCT, even prior, c 0.3     | +0.0009 ± 0.0023 | +0.0030 ± 0.0023 | 3.4        |
+| PUCT, stand-in prior, c 0.3 | -0.0011 ± 0.0032 | +0.0022 ± 0.0027 | 3.6        |
+
+Where the loss is, both references together (442 turn decisions, 208 in play: best value 0.05-0.95, 151 where the
+best kind of action, attack, status move or switch, is 0.02 or more ahead of the next kind):
+
+- Those 151 are 31% of the states and 85% of what today's search loses at 2,500 iterations. In play is 43% and 93%.
+- On them, the wrong kind picked and the value lost, by the kind that is best:
+
+| Pick by                      | All 151    | Attack (85) | Status (22) | Switch (44) |
+| ---------------------------- | ---------- | ----------- | ----------- | ----------- |
+| One-move look                | 34%, 0.046 | 27%, 0.039  | 55%, 0.063  | 36%, 0.052  |
+| Stored `q`, 1,000            | 19%, 0.033 | 7%, 0.015   | 23%, 0.034  | 41%, 0.065  |
+| Search 2,500, today          | 14%, 0.020 | 8%, 0.013   | 11%, 0.014  | 27%, 0.036  |
+| Search 2,500, `TREE_C` 0.1   | 15%, 0.016 | 10%, 0.015  | 5%, 0.003   | 30%, 0.024  |
+| Search 2,500, PUCT even 0.3  | 12%, 0.014 | 9%, 0.014   | 5%, 0.002   | 22%, 0.020  |
+
+- PUCT with an even prior saves +0.0059 ± 0.0070 on the 151, `TREE_C` 0.1 +0.0038 ± 0.0063: not separated from 0.
+- Stored rows (63,013 of `loop_gen1` to `loop_gen3`, by `q` at 1,000): 38% lost (best below 0.05), 4% won, 51% in
+  play, 42% in play with actions 0.05+ apart, 30% where the best kind is 0.02+ ahead (attack 17.6%, status 6.6%,
+  switch 5.7%), 23% in play with a status move or switch best.
+
+## Step 10a: the decision set and its first scores (2026-11-23)
+
+`.nn_data/decisions/hard.npz`, 4,723 candidates examined (one turn decision per held-out battle of `loop_gen1` to
+`loop_gen3`), about 70 minutes: 1,050 hard positions (350 for each kind of best action) and 450 obvious ones. Of the
+candidates, 29% are out (best value below 0.05 or above 0.95), 26% obvious, 35% hard (attack 14%, switch 13%,
+status 7%), 7% unclear (the two `TREE_C` references disagree) and 3% flat. By split: 143 to 218 each.
+Scores are at 2,500 iterations, 2 searches per position, `python -m NeuralNetwork.make_decisions score`.
+
+| Pick by       | Hard attack | Hard status | Hard switch | Hard, all    | Obvious      |
+| ------------- | ----------- | ----------- | ----------- | ------------ | ------------ |
+| One-move look | 0.099, 78%  | 0.064, 52%  | 0.063, 47%  | 0.075, 59%   | 0.0015, 0%   |
+| Today         | 0.022, 23%  | 0.021, 20%  | 0.036, 32%  | 0.0264, 25%  | 0.0049, 6%   |
+| `TREE_C` 0.1  | 0.014, 19%  | 0.014, 14%  | 0.019, 21%  | 0.0158, 18%  | 0.0038, 4%   |
+| `TREE_C` 0.05 | 0.016, 20%  | 0.011, 12%  | 0.018, 18%  | 0.0152, 17%  | 0.0050, 5%   |
+
+The one-move look's own numbers look worse than they are on the hard columns: the set was chosen partly by where it
+fails.
+
+The same picks scored against each half of the reference, value saved against today (0.3) on the hard positions,
+paired. The set's reference is the mean of both `TREE_C`, so its tilt is about the size of what it measures at 10,000:
+
+| Arm, iterations       | Both refs        | Ref 0.3 only     | Ref 0.1 only     |
+| --------------------- | ---------------- | ---------------- | ---------------- |
+| `TREE_C` 0.1, 2,500   | +0.0107 ± 0.0031 | +0.0094 ± 0.0034 | +0.0119 ± 0.0032 |
+| `TREE_C` 0.05, 2,500  | +0.0113 ± 0.0034 | +0.0085 ± 0.0037 | +0.0140 ± 0.0035 |
+| `TREE_C` 0.1, 10,000  | +0.0024 ± 0.0023 | -0.0017 ± 0.0027 | +0.0064 ± 0.0027 |
+| `TREE_C` 0.05, 10,000 | -0.0002 ± 0.0026 | -0.0058 ± 0.0032 | +0.0055 ± 0.0031 |
+
+- At 2,500 iterations a lower `TREE_C` is better whichever half judges it, so that isn't the reference's doing.
+- At 10,000 it isn't settled: each half favours its own `TREE_C`. By both, 0.1 gains 0.0024 and has fewer mistakes
+  (9% against 14%), 0.05 gains nothing. Today's own loss on the hard positions falls from 0.0264 to 0.0116, so more
+  iterations fix most of what a lower `TREE_C` fixes at 2,500. The app searches about 150,000 iterations in 10 s,
+  well past this table and past the 40,000 of the references.
+- The 480 random positions above showed no gain at 2,500 by ref 0.3 (+0.0001) and +0.0022 ± 0.0021 by ref 0.1. The
+  hard positions hold most of the loss, so a set of only those measures it better.
+- The references use the same network and the same UCB search, so they're self-consistent, not the truth.
+- Exploration: big mistakes (0.10 or more lost) on the hard positions, ref 0.3. At 2,500 today 10.0%, `TREE_C` 0.1
+  5.9%, 0.05 6.6%. At 10,000 3.7%, 4.1% and 5.8%: 0.1 is about level and 0.05 worse. The same action in both
+  searches of a position (10,000): 89%, 84%, 80%, so a lower `TREE_C` leans more on early luck.
+
+## Step 10b: PUCT without a policy on the decision set (2026-11-23)
+
+PUCT below the root with an even prior (`PUCT_C`, 0 = off), on the 1,050 hard positions, 2 searches per position, paired.
+References as in Step 10a: UCB searches, so PUCT has no half of its own. Each cell: value saved against today
+(`TREE_C` 0.3) with both references, then against the 0.3 half only.
+
+| Arm          | 2,500, both      | 2,500, ref 0.3   | 10,000, both     | 10,000, ref 0.3  |
+| ------------ | ---------------- | ---------------- | ---------------- | ---------------- |
+| `TREE_C` 0.1 | +0.0107 ± 0.0031 | +0.0094 ± 0.0034 | +0.0024 ± 0.0023 | -0.0017 ± 0.0027 |
+| PUCT 0.3     | +0.0105 ± 0.0032 | +0.0082 ± 0.0035 | +0.0015 ± 0.0024 | -0.0041 ± 0.0030 |
+| PUCT 0.6     | +0.0086 ± 0.0029 | +0.0075 ± 0.0031 | +0.0023 ± 0.0021 | -0.0014 ± 0.0027 |
+| PUCT 1       | +0.0045 ± 0.0026 | +0.0045 ± 0.0029 | +0.0022 ± 0.0016 | -0.0001 ± 0.0019 |
+| PUCT 2       | -0.0024 ± 0.0021 | -0.0025 ± 0.0022 | -0.0051 ± 0.0021 | -0.0061 ± 0.0024 |
+
+Mistakes (0.02 or more lost) and big mistakes (0.10 or more) at both references, the share of positions where both
+searches pick the same, and how widely a node below the root (100+ visits) spreads, in effective actions:
+
+| Arm          | Mistakes 2,500 / 10,000 | Big 2,500 / 10,000 | Same pick, 10,000 | Effective actions, 2,500 / 10,000 |
+| ------------ | ----------------------- | ------------------ | ----------------- | --------------------------------- |
+| Today        | 25.0% / 13.6%           | 9.2% / 3.9%        | 89%               | 5.2 / 4.7                         |
+| `TREE_C` 0.1 | 18.0% / 9.5%            | 4.9% / 3.0%        | 84%               | 3.6 / 3.2                         |
+| PUCT 0.3     | 17.2% / 10.0%           | 5.0% / 3.2%        | 84%               | 3.1 / 2.9                         |
+| PUCT 0.6     | 19.8% / 10.0%           | 5.7% / 3.0%        | 86%               | -                                 |
+| PUCT 1       | 22.6% / 11.9%           | 7.6% / 2.4%        | 88%               | 4.8 / 4.4                         |
+| PUCT 2       | 27.9% / 18.4%           | 10.7% / 5.3%       | 91%               | -                                 |
+
+- PUCT with an even prior is about as good as a lower `TREE_C`, not better. Its best `c` trades short searches for spread:
+  0.3 gains the most at 2,500 and leans on early luck like `TREE_C` 0.1, 1 keeps today's spread and gains less.
+- By the 0.3 reference at 10,000 PUCT 1 is level with today, 0.1 and 0.6 are slightly behind within the noise, and PUCT
+  0.3 (-0.0041 ± 0.0030) and 2 are clearly behind. At 2,500 PUCT 1 saves the same against both halves (+0.0045).
+- At 10,000 the hard attack positions lose a little with most arms, clearly only with PUCT 0.3 and 2 (-0.0045 ± 0.0040
+  and -0.0033 ± 0.0026). The status ones gain about 0.004 with every arm but PUCT 2.
+- Every arm but PUCT 2 gains more by the 0.1 half (+0.0044 to +0.0071) than by the 0.3 half (-0.0041 to -0.0001) at
+  10,000, as with `TREE_C`: the reference's tilt.
+- Speed: PUCT runs as many iterations per second as UCB (18,600-20,400) and makes 0.72-0.95 nodes per iteration against
+  1.04-1.15, so equal iterations is equal time and a tree takes less memory.
+
+## Step 10b: the arena and the app's search length (2026-11-24)
+
+**Arena**, the 13,500 scenarios, 2,500 iterations per decision, paired against `loop_gen3` (win 75.1%, value 0.628, 1.20
+deaths, stalled 7.7%). About 50 minutes per arm:
+
+| Arm      | Value           | Wins, points | Deaths         | Decisions    | Stalled, points |
+| -------- | --------------- | ------------ | -------------- | ------------ | --------------- |
+| PUCT 1   | +0.012 ± 0.008  | +0.1 ± 0.8   | -0.06 ± 0.03   | -0.8 ± 0.2   | -1.1 ± 0.5      |
+| PUCT 0.6 | +0.019 ± 0.008  | +0.9 ± 0.8   | -0.09 ± 0.02   | -1.0 ± 0.2   | -1.8 ± 0.5      |
+
+PUCT 0.6 over PUCT 1: +0.007 ± 0.008. `TREE_C` 0.1 wasn't played.
+
+**The app's length**, 360 positions of the decision set (100 hard ones per kind, 60 obvious), 150,000 iterations (10 s in
+the app), 2 searches per arm. References: one search of 400,000 each of UCB 0.3, UCB 0.1 and PUCT 1 (the stop rule ends
+40% of them early, 310,000 on average). Value saved against today on the 300 hard positions, by which reference judges:
+
+| Arm          | Both UCB         | All three        | UCB 0.3          | UCB 0.1          | PUCT 1           |
+| ------------ | ---------------- | ---------------- | ---------------- | ---------------- | ---------------- |
+| `TREE_C` 0.1 | -0.0055 ± 0.0043 | -0.0068 ± 0.0043 | -0.0138 ± 0.0068 | +0.0028 ± 0.0052 | -0.0094 ± 0.0061 |
+| PUCT 0.6     | -0.0049 ± 0.0050 | -0.0044 ± 0.0045 | -0.0088 ± 0.0071 | -0.0011 ± 0.0059 | -0.0033 ± 0.0058 |
+| PUCT 1       | -0.0008 ± 0.0035 | +0.0004 ± 0.0029 | -0.0022 ± 0.0050 | +0.0005 ± 0.0042 | +0.0030 ± 0.0038 |
+
+| Arm          | Mistakes, all three | Big mistakes, all three | Big mistakes, both UCB | Same pick |
+| ------------ | ------------------- | ----------------------- | ---------------------- | --------- |
+| Today        | 8.2%                | 2.2%                    | 3.0%                   | 91%       |
+| `TREE_C` 0.1 | 11.5%               | 4.8%                    | 5.7%                   | 87%       |
+| PUCT 0.6     | 9.3%                | 3.3%                    | 4.2%                   | 89%       |
+| PUCT 1       | 6.5%                | 1.5%                    | 2.8%                   | 93%       |
+
+- The order turns round with the length. At 2,500 iterations narrow searches win (0.6 and `TREE_C` 0.1), at 150,000 they
+  lose about 0.005 and make more big mistakes. `TREE_C` 0.1 isn't clearly better even by its own reference.
+- At 150,000 PUCT 1 is level with today and better than `TREE_C` 0.1 (+0.0046 ± 0.0039 by both UCB) and PUCT 0.6
+  (+0.0041 ± 0.0034). Fewer mistakes by all three references counts its own one, by both UCB it's level.
+- The lower `TREE_C` loses the most on switches (big mistakes 5.5% against 1.0%, all three).
+- At 150,000 on the obvious ones no arm differs from today within the noise (PUCT 0.6: -0.005 ± 0.008, 3.3% big mistakes).
+- The references are 2.7 times as long as the arms and share the network, so they say where more search leads, not what's
+  right. They pick the same action 81% (UCB 0.3 and 0.1) to 89% (UCB 0.3 and PUCT 1) of the time.
+
+## Step 10c: policy experiments (2026-11-24)
+
+Prototypes outside the repo, to choose the head before building it. The policy scores `ACTION_ORDER`'s slots: moves from
+[move encoding, context], switches from [that Pokemon's encoding, context], one hidden layer of 32, context = the foe's
+active, the network's hidden layer. Target: softmax of the action values over 0.05.
+
+**The policy's own pick** on 27,000 held-out positions of `policy_10k` (the one-move look on 6,000 of them), scored by the
+10,000-iteration search that made them. Value lost, mistakes (0.02 or more), big mistakes (0.10 or more), and value lost
+where the best action is an attack, a status move or a switch:
+
+| Pick                                            | Lost   | Mistakes | Big   | Attack | Status | Switch |
+| ----------------------------------------------- | ------ | -------- | ----- | ------ | ------ | ------ |
+| Random                                          | 0.1183 | 66.4%    | 36.3% | 0.1268 | 0.0842 | 0.1192 |
+| Stored `q`, 1,000 iterations                    | 0.0150 | 14.3%    | 4.7%  | 0.0116 | 0.0129 | 0.0258 |
+| One-move look                                   | 0.0317 | 28.2%    | 10.1% | 0.0278 | 0.0323 | 0.0416 |
+| Frozen `loop_gen3`, no foe active in the context | 0.0419 | 32.7%    | 13.1% | 0.0249 | 0.0571 | 0.0776 |
+| Frozen                                          | 0.0388 | 31.2%    | 12.3% | 0.0244 | 0.0511 | 0.0694 |
+| Frozen, foe damage inputs                       | 0.0349 | 29.1%    | 10.9% | 0.0227 | 0.0496 | 0.0576 |
+| Frozen, foe damage, 4.6M stored rows first      | 0.0347 | 28.6%    | 10.8% | 0.0223 | 0.0500 | 0.0577 |
+| Whole network                                   | 0.0356 | 29.2%    | 11.3% | 0.0225 | 0.0481 | 0.0623 |
+| Whole network, 4.6M stored rows first           | 0.0334 | 27.4%    | 10.5% | 0.0215 | 0.0422 | 0.0597 |
+| Whole network, foe damage                       | 0.0322 | 27.6%    | 10.0% | 0.0216 | 0.0436 | 0.0529 |
+| Whole network, foe damage, 4.6M rows first      | 0.0305 | 25.8%    | 9.5%  | 0.0200 | 0.0412 | 0.0516 |
+
+- The rows were trained at different times, on 252,000 to 303,000 positions, so differences of about 0.001 mean nothing.
+- Frozen fails the check: worse than the one-move look, and it stops improving (10%, 30% and all of 252,000 positions:
+  0.0419, 0.0401, 0.0388). The whole network keeps improving with data (with the foe damage, half of 303,000 positions
+  0.0342, all 0.0322), but it isn't `loop_gen3`'s values any more.
+- **The encoder doesn't have what the foe's active does to my bench.** "Foe damage" adds 13 numbers per Pokemon of mine: the
+  foe's best, second and mean damage into it, whether and how many of its moves KO, its own best damage and KO against the
+  foe, speed and HP. With the network frozen it gains 0.0043, more than 10 times the data does (0.0031). The trainer AI's pick on top: 0.0342
+  (one pick), 0.0334 (eight), at 12 µs a state with the damage table: not used.
+- Hidden width 128: 0.0336 frozen with foe damage. `T` 0.01, 0.02 and 0.1: within 0.0007 of 0.05. Three layers of
+  128 are no better (0.0401 without the foe damage). Training on
+  the expected value lost instead of the softmax is better at attacks (0.0188) and worse at the rest (0.0408 overall).
+- Only the last row is better than the one-move look overall. It's still worse at status moves and switches.
+
+**In the search**, PUCT below the root with the policy as prior, 1 in 4 of the prior spread evenly (`eps`), `c` 1, at equal
+iterations. `loop_gen3`'s values for "frozen", a second network for "whole" (its 2x cost isn't counted). Value lost on the
+1,050 hard positions, both references, 2 runs at 2,500 and 1 at 10,000, with the saving against PUCT 1 paired:
+
+| Arm                         | 2,500  | Saved over PUCT 1 | Big   | 10,000 | Saved over PUCT 1 | Big  |
+| --------------------------- | ------ | ----------------- | ----- | ------ | ----------------- | ---- |
+| Today                       | 0.0264 | -0.0045 ± 0.0026  | 9.2%  | 0.0119 | -0.0028 ± 0.0022  | 4.2% |
+| PUCT 1                      | 0.0220 |                   | 7.6%  | 0.0092 |                   | 2.5% |
+| Frozen, foe damage, `c` 1   | 0.0162 | +0.0057 ± 0.0029  | 4.7%  | 0.0102 | -0.0010 ± 0.0028  | 2.8% |
+| Frozen, foe damage, `c` 2   | 0.0200 | +0.0020 ± 0.0023  | 6.3%  | 0.0129 | -0.0037 ± 0.0027  | 3.7% |
+| Whole, foe damage, `c` 1    | 0.0156 | +0.0064 ± 0.0027  | 5.0%  |        |                   |      |
+| The same, `eps` 0.1         | 0.0147 | +0.0072 ± 0.0029  | 4.4%  | 0.0123 | -0.0032 ± 0.0029  | 3.8% |
+| Whole, foe damage, `c` 2    | 0.0180 | +0.0039 ± 0.0024  | 5.6%  | 0.0121 | -0.0029 ± 0.0027  | 3.4% |
+| Frozen, fading, `N0` 30     |        |                   |       | 0.0111 | -0.0019 ± 0.0027  | 3.4% |
+| Frozen, fading, `N0` 100    |        |                   |       | 0.0109 | -0.0018 ± 0.0028  | 3.3% |
+| Whole, fading, `N0` 30      |        |                   |       | 0.0113 | -0.0021 ± 0.0028  | 3.1% |
+| Whole, fading, `N0` 100     |        |                   |       | 0.0106 | -0.0014 ± 0.0026  | 2.9% |
+| The same, `c` 2             |        |                   |       | 0.0144 | -0.0053 ± 0.0029  | 4.3% |
+
+Fading: the policy's share of the prior is `N0` / (`N0` + the node's visits), the rest even. The frozen rows use the head
+"Frozen, foe damage, 4.6M stored rows first" above.
+
+**Arena**, every third of the 13,500 scenarios (4,500), 2,500 iterations, frozen with foe damage, `c` 1:
+
+| Arm      | Wins  | Value | Deaths | Stalled |
+| -------- | ----- | ----- | ------ | ------- |
+| Today    | 76.2% | 0.638 | 1.164  | 8.0%    |
+| PUCT 1   | 75.9% | 0.647 | 1.106  | 6.5%    |
+| PUCT 0.6 | 75.5% | 0.647 | 1.100  | 5.8%    |
+| Policy   | 77.5% | 0.666 | 1.016  | 5.2%    |
+
+Policy minus today +0.0281 ± 0.0129 value, minus PUCT 1 +0.0195 ± 0.0128 (wins +1.62 ± 1.34 points). Equal iterations, not
+equal time.
+
+**The app's length**, the 300 hard positions of Step 10b's check, same references, 2 runs. Saved against today:
+
+| Arm                      | Lost, all three | All three        | Both UCB         | UCB 0.3          | UCB 0.1          | Big, all three |
+| ------------------------ | --------------- | ---------------- | ---------------- | ---------------- | ---------------- | -------------- |
+| PUCT 1                   | 0.0058          | +0.0004 ± 0.0029 | -0.0008 ± 0.0035 | -0.0022 ± 0.0050 | +0.0005 ± 0.0042 | 1.5%           |
+| Frozen, `c` 1            | 0.0140          | -0.0077 ± 0.0056 | -0.0075 ± 0.0054 | -0.0138 ± 0.0081 | -0.0011 ± 0.0062 | 5.2%           |
+| Frozen, fading, `N0` 100 | 0.0127          | -0.0064 ± 0.0048 | -0.0078 ± 0.0049 | -0.0155 ± 0.0071 | -0.0002 ± 0.0062 | 4.3%           |
+
+- The policy makes short searches better (in the arena too), gains nothing at 10,000 and by these references is behind today
+  at 150,000, the most on switches (0.0186 against 0.0040). It behaves like the narrow searches of Step 10b.
+- The references are searches of the same network, and a wide one favours wide arms, so whether the policy plays worse at
+  150,000 was checked by playing the disputed positions out (next section): it isn't confirmed.
+- Cost: the head with the foe damage takes 8 µs in njit (the damage 3-4) beside 41 µs for a leaf, on a busy PC: about 20%, over
+  the 15% of 10c's check. In the prototype the search ran 18% fewer iterations a second.
+- A node can be reached that has no priors: a 10,000 run stopped on one. The cause isn't known (a guess: two states share a
+  `node_key`, one of them over; 125 more searches of 10,000 never hit one). Whatever is built needs an even prior there.
+- The first scores of every policy arm were plain UCB's: the prototype's policy was silently off under one file name, the
+  cause not found (a stale compiled copy is a guess). Every run above printed how often its picks differ from the first arm's.
+
+## Step 10c: the disputed positions played out (2026-11-24)
+
+No reference search judges here. From a position, each action is played and the battle finished by today's search at 1,500
+iterations, the same seeds for every action of a position. The value is `evaluate_terminal`'s.
+
+**Control: can it see what the references see?** The 198 hard positions of Step 10b's check where all 12 searches of 150,000
+pick the same action and it isn't the tempting one. That pick against the tempting pick, 32 battles each (12,672):
+
+| References (mean of three) predict | Positions | Predicted | Played           |
+| ---------------------------------- | --------- | --------- | ---------------- |
+| under 0.02                         | 12        | +0.007    | -0.024 ± 0.049   |
+| 0.02 to 0.05                       | 20        | +0.038    | +0.001 ± 0.021   |
+| 0.05 to 0.10                       | 35        | +0.072    | +0.058 ± 0.024   |
+| 0.10 to 0.20                       | 71        | +0.148    | +0.068 ± 0.025   |
+| 0.20 and more                      | 60        | +0.339    | +0.220 ± 0.040   |
+| all                                | 198       | +0.173    | +0.100 ± 0.020   |
+
+The pick is better on 79%, correlation +0.71, slope 0.64 (each reference alone 0.69-0.72 and 0.60-0.66). So the play-outs work,
+and the references are right about clear gaps and overstate them. Gaps under 0.05 aren't confirmed, though 32 positions can't
+say much.
+
+**The disputed ones:** the 102 of 300 hard positions where the 12 searches (six arms, two each) don't all agree, 250 actions,
+64 battles each (16,000). Minus today's picks, what each reference predicts on these positions and what was played:
+
+| Arm                      | UCB 0.3 | UCB 0.1 | PUCT 1  | All three | Played           |
+| ------------------------ | ------- | ------- | ------- | --------- | ---------------- |
+| PUCT 1                   | -0.0065 | +0.0016 | +0.0088 | +0.0013   | +0.0032 ± 0.0049 |
+| `TREE_C` 0.1             | -0.0405 | +0.0083 | -0.0276 | -0.0199   | +0.0026 ± 0.0068 |
+| PUCT 0.6                 | -0.0258 | -0.0033 | -0.0098 | -0.0130   | +0.0050 ± 0.0068 |
+| Policy, frozen, `c` 1    | -0.0407 | -0.0033 | -0.0243 | -0.0228   | +0.0089 ± 0.0110 |
+| Policy, fading, `N0` 100 | -0.0455 | -0.0005 | -0.0109 | -0.0190   | +0.0098 ± 0.0106 |
+
+- **The losses the references gave `TREE_C` 0.1, PUCT 0.6 and the policy at 150,000 aren't there when the positions are played
+  out.** The predicted -0.013 to -0.023 (all three) are outside every interval, and no arm is separated from today. So Step
+  10b's "narrow searches lose at 150,000" isn't confirmed, and neither is "the policy is behind at 150,000".
+- Between the played actions of a disputed position the references don't predict the play-outs: correlation -0.07 to -0.17
+  (halves of the play-outs against each other +0.41). Each reference's favourite is worth the same as today's pick (-0.0016
+  to +0.0026, all within noise).
+- What this doesn't show: the battles are finished by a short search, so a line that only pays with a strong follow-up
+  counts for less than it's worth to a 10 s search. It isn't a proof that the arms are equal at the app's length.
+- The small gaps of the decision set (a mistake is 0.02 or more) are within the references' error at this length, the big
+  ones (0.10 or more) aren't.
+
+## Step 10d: Gate 4, the policy in the search (2026-11-25)
+
+`loop_gen3_policy` (the values are `loop_gen3`'s bit for bit), PUCT 1 below the root, 1 in 4 of the prior spread evenly
+(`even` 0.25). Value kernels of 2026-11-24, 8 processes. The arms are interleaved, the same scenarios and seeds for each.
+
+**0.1 s per decision**, all 13,500 arena scenarios:
+
+| Arm    | Wins  | Value  | Deaths | Stalled | Decisions | Iterations per decision |
+| ------ | ----- | ------ | ------ | ------- | --------- | ----------------------- |
+| Today  | 74.8% | 0.6257 | 1.210  | 7.3%    | 14.6      | 2,985                   |
+| PUCT 1 | 75.7% | 0.6430 | 1.134  | 6.4%    | 14.0      | 3,020                   |
+| Policy | 76.9% | 0.6643 | 1.034  | 5.1%    | 12.8      | 2,790                   |
+
+| Difference          | Value            | Wins, points | Deaths         |
+| ------------------- | ---------------- | ------------ | -------------- |
+| Policy minus PUCT 1 | +0.0213 ± 0.0076 | +1.18 ± 0.79 | -0.100 ± 0.024 |
+| Policy minus today  | +0.0386 ± 0.0076 | +2.07 ± 0.80 | -0.176 ± 0.025 |
+| PUCT 1 minus today  | +0.0173 ± 0.0076 | +0.89 ± 0.81 | -0.075 ± 0.025 |
+
+By scenario group, policy minus PUCT 1: ahead in 15 of 18, the other three (the early contested set, Fantina and Volkner
+contested, 300 scenarios each) within noise.
+
+**12,500 iterations per decision**, every third scenario (4,500). Today's battles are from 2026-11-24, with the kernels before
+the speed-up:
+
+| Arm    | Wins  | Value  | Deaths | Stalled | Decisions | Iterations a second |
+| ------ | ----- | ------ | ------ | ------- | --------- | ------------------- |
+| Today  | 77.2% | 0.6547 | 1.069  | 7.0%    |           |                     |
+| PUCT 1 | 78.3% | 0.6721 | 1.006  | 6.2%    | 13.3      | 23,292              |
+| Policy | 78.1% | 0.6782 | 0.964  | 5.3%    | 12.5      | 20,727              |
+
+| Difference                              | Value            | Wins, points | Deaths         |
+| --------------------------------------- | ---------------- | ------------ | -------------- |
+| Policy minus PUCT 1                     | +0.0062 ± 0.0126 | -0.18 ± 1.30 | -0.042 ± 0.040 |
+| Policy minus today                      | +0.0235 ± 0.0128 | +0.89 ± 1.33 | -0.105 ± 0.041 |
+| PUCT 1 minus today                      | +0.0174 ± 0.0127 | +1.07 ± 1.30 | -0.062 ± 0.041 |
+| Policy at 0.1 s minus PUCT 1 at 12,500  | -0.0036 ± 0.0128 | -1.13 ± 1.33 | +0.009 ± 0.041 |
+| Policy at 0.1 s minus today at 12,500   | +0.0138 ± 0.0129 | -0.07 ± 1.33 | -0.054 ± 0.042 |
+| Policy at 12,500 minus policy at 0.1 s  | +0.0097 ± 0.0129 | +0.96 ± 1.34 | -0.051 ± 0.041 |
+| PUCT 1 at 12,500 minus PUCT 1 at 0.1 s  | +0.0298 ± 0.0130 | +2.91 ± 1.37 | -0.119 ± 0.041 |
+
+Search time a fight, same 4,500: policy at 0.1 s 1.27 s, PUCT 1 at 12,500 7.02 s, policy at 12,500 7.37 s.
+
+**Decision set**, 2,500 iterations, value lost (`.nn_data/decisions/hard_scores.md`, 2026-11-24 22:22):
+
+| Arm    | Attack | Status | Switch | Hard   | Obvious | Big mistakes, hard |
+| ------ | ------ | ------ | ------ | ------ | ------- | ------------------ |
+| Today  | 0.0215 | 0.0211 | 0.0369 | 0.0265 | 0.0048  | 9.5%               |
+| PUCT 1 | 0.0205 | 0.0190 | 0.0274 | 0.0223 | 0.0044  | 7.9%               |
+| Policy | 0.0174 | 0.0117 | 0.0175 | 0.0155 | 0.0034  | 4.5%               |
+
+Policy minus PUCT 1, saved on the hard ones: +0.0068 ± 0.0027.
+
+- **Gate 4 passes:** the 0.1 s interval is above 0, no kind of the decision set is worse, and at 12,500 the policy isn't behind
+  PUCT 1. At 12,500 its lead is inside the noise (4,500 battles see about 0.013), so the gain shrinks as the search gets longer.
+- Deaths are the part that still shows at 12,500 (-0.042 ± 0.040), and it wins the same number of fights.
+- Not measured: full battles at the app's search length (it runs until the main path is settled, often 100,000 and more).
+  Step 10c's reference searches and play-outs at 150,000 disagree with each other there.

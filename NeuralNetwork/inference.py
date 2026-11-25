@@ -14,6 +14,10 @@ vocabulary is applied while folding. A data fix to MOVE_TABLE is picked up at th
 
 layout(dims) is the one place the packed offsets are derived; pack and the kernels both use it.
 
+Every layer is kept by column (one input's weights to every unit together) and an input of 0 is skipped:
+the encoder's features and everything after a relu are mostly 0, so a leaf multiplies about a fifth of
+its weights.
+
 Pooling is over what exists: a Pokemon's moves by mean over its non-empty move slots, the bench by
 mean over live bench Pokemon (zero if none). Fainted and empty slots don't enter at all.
 
@@ -30,6 +34,12 @@ dead included), the turn penalty and the floor. So the value is exact for any wo
 given the classes and the who weights. The who logits, the worths and the per-slot P(win and dead)
 sit in the last VALUE_SCRATCH floats of scratch.
 
+The policy head (NN_PLAN Step 10c), in files that have one, scores the actions of ACTION_ORDER (N_ACTIONS
+slots: 4 moves, Struggle, 6 switches) from what the value's forward leaves in scratch: a move's encoding
+or that Pokemon's, the foe's active, head2's output, and policy_feats, which the value doesn't use.
+leaf_policy does both in one call and turns the valid actions' logits into priors. pack_policy keeps its
+weights by column too.
+
 reference(...) is the same network in plain numpy without folding, for tests and the Step 6 parity
 check.
 """
@@ -41,7 +51,7 @@ from Models.idx_const import POK_LEN, DEFAULT_WORTH
 from NeuralNetwork.models import (
     SLOTS, N_MOVES, N_POK_IDS, MOVE_STATIC_LEN, MOVE_DYN_LEN, MOVE_LEN, POK_LEN_NN, POK_NAMES,
     FIELD_FEATS, FEATS_LEN, IDS_LEN, MOVES_OFFSET, POKS_OFFSET, FIELD_OFFSET, MOVE_IDS_OFFSET,
-    encode, write_move_static,
+    POLICY_FEATS, encode, policy_feats, write_move_static,
 )
 from NeuralNetwork.weights import CLASSES, ID_KINDS, engine_rows, load
 from SearchEngine.mcts_eval import DEATH_STEP, DEATH_COST, MIN_WIN_VALUE
@@ -51,6 +61,8 @@ HALF = SLOTS // 2
 N_DIMS = 8  # move, pokemon, hidden widths, move, species, ability, item id counts, who width
 # The end of scratch: who logits, worths and P(win and dead) per slot of mine, then the e_k sums
 VALUE_SCRATCH = 3 * HALF + CLASSES
+# ACTION_ORDER's slots: moves, Struggle, switches to party slots 0-5
+N_ACTIONS = N_MOVES + 1 + HALF
 
 
 # ── Layout ────────────────────────────────────────────────────────────────────
@@ -80,12 +92,12 @@ def layout(dims):
 
 @njit
 def scratch_len(dims):
-    """Floats of scratch the forward needs: move pools, Pokemon embeddings, the Pokemon input,
-    the head input, two hidden layers, the who layer's shared part and VALUE_SCRATCH"""
+    """Floats of scratch the forward needs: move pools, Pokemon embeddings, a move's encoding, the head
+    input, two hidden layers, the who layer's shared part and units, and VALUE_SCRATCH"""
     m = dims[0]
     p = dims[1]
     h = dims[2]
-    return (SLOTS * m + SLOTS * p + (POK_LEN_NN + m) + (4 * p + FIELD_FEATS) + 2 * h + dims[7]
+    return (SLOTS * m + SLOTS * p + m + (4 * p + FIELD_FEATS) + 2 * h + 2 * dims[7]
             + VALUE_SCRATCH)
 
 
@@ -100,30 +112,34 @@ def value_scratch(scratch):
 # ── Kernels ───────────────────────────────────────────────────────────────────
 
 @njit(fastmath=True)
+def _add_columns(w, at, n, x, acc):
+    """acc += W x, acc's n units, W by column from at. Inputs of 0 are skipped"""
+    for j in range(x.shape[0]):
+        v = x[j]
+        if v != 0.0:
+            col = w[at + j * n:at + (j + 1) * n]
+            for i in range(n):
+                acc[i] += col[i] * v
+
+
+@njit(fastmath=True)
 def _dense_relu(layer, x, out):
-    """out = relu(W x + b), layer holds W row by row and then b"""
-    n_in = x.shape[0]
+    """out = relu(W x + b), layer holds W by column and then b"""
     n_out = out.shape[0]
-    bias = n_in * n_out
+    bias = x.shape[0] * n_out
+    out[:] = layer[bias:bias + n_out]
+    _add_columns(layer, 0, n_out, x, out)
     for i in range(n_out):
-        s = layer[bias + i]
-        row = layer[i * n_in:(i + 1) * n_in]
-        for j in range(n_in):
-            s += row[j] * x[j]
-        out[i] = s if s > 0.0 else 0.0
+        if not out[i] > 0.0:
+            out[i] = 0.0
 
 
 @njit(fastmath=True)
 def _output(layer, x, probs):
     """The last layer, then softmax"""
-    n_in = x.shape[0]
-    bias = n_in * CLASSES
-    for i in range(CLASSES):
-        s = layer[bias + i]
-        row = layer[i * n_in:(i + 1) * n_in]
-        for j in range(n_in):
-            s += row[j] * x[j]
-        probs[i] = s
+    bias = x.shape[0] * CLASSES
+    probs[:] = layer[bias:bias + CLASSES]
+    _add_columns(layer, 0, CLASSES, x, probs)
     top = probs[0]
     for i in range(1, CLASSES):
         if probs[i] > top:
@@ -142,8 +158,19 @@ def _live(feats, s):
 
 
 @njit(fastmath=True)
-def _move_pool(move_table, w_dyn, m, feats, ids, s, pool):
-    """Mean of the relu move encodings of slot s's non-empty moves"""
+def _move_encoding(move_table, w_dyn, move_id, dyn, enc):
+    """The relu encoding of move_id with these dynamic inputs"""
+    m = enc.shape[0]
+    enc[:] = move_table[move_id * m:(move_id + 1) * m]
+    _add_columns(w_dyn, 0, m, dyn, enc)
+    for i in range(m):
+        if not enc[i] > 0.0:
+            enc[i] = 0.0
+
+
+@njit(fastmath=True)
+def _move_pool(move_table, w_dyn, m, feats, ids, s, pool, enc):
+    """Mean of the relu move encodings of slot s's non-empty moves. enc is scratch"""
     for i in range(m):
         pool[i] = 0.0
     n = 0
@@ -151,16 +178,10 @@ def _move_pool(move_table, w_dyn, m, feats, ids, s, pool):
         move_id = ids[MOVE_IDS_OFFSET + s * N_MOVES + k]
         if move_id == 0:
             continue
-        pre = move_table[move_id * m:(move_id + 1) * m]
         c = MOVES_OFFSET + (s * N_MOVES + k) * MOVE_LEN + MOVE_STATIC_LEN
-        dyn = feats[c:c + MOVE_DYN_LEN]
+        _move_encoding(move_table, w_dyn, move_id, feats[c:c + MOVE_DYN_LEN], enc)
         for i in range(m):
-            acc = pre[i]
-            row = w_dyn[i * MOVE_DYN_LEN:(i + 1) * MOVE_DYN_LEN]
-            for j in range(MOVE_DYN_LEN):
-                acc += row[j] * dyn[j]
-            if acc > 0.0:
-                pool[i] += acc
+            pool[i] += enc[i]
         n += 1
     if n > 0:
         inv = 1.0 / n
@@ -169,28 +190,22 @@ def _move_pool(move_table, w_dyn, m, feats, ids, s, pool):
 
 
 @njit(fastmath=True)
-def _pokemon(w, offs, p, feats, ids, s, pool, pin, emb):
+def _pokemon(w, offs, p, feats, ids, s, pool, emb):
     """Slot s's Pokemon encoding: its features and move pool through the Pokemon layer, plus its
     folded species, ability and item rows"""
     o_pok, o_species, o_ability, o_item = offs[2], offs[3], offs[4], offs[5]
-    m = pool.shape[0]
-    n_in = POK_LEN_NN + m
     features = feats[POKS_OFFSET + s * POK_LEN_NN:POKS_OFFSET + (s + 1) * POK_LEN_NN]
-    for k in range(POK_LEN_NN):
-        pin[k] = features[k]
-    for k in range(m):
-        pin[POK_LEN_NN + k] = pool[k]
     base = s * N_POK_IDS
     species = w[o_species + ids[base] * p:o_species + (ids[base] + 1) * p]
     ability = w[o_ability + ids[base + 1] * p:o_ability + (ids[base + 1] + 1) * p]
     item = w[o_item + ids[base + 2] * p:o_item + (ids[base + 2] + 1) * p]
-    w_pok = w[o_pok:o_species]
     for i in range(p):
-        acc = species[i] + ability[i] + item[i]
-        row = w_pok[i * n_in:(i + 1) * n_in]
-        for j in range(n_in):
-            acc += row[j] * pin[j]
-        emb[i] = acc if acc > 0.0 else 0.0
+        emb[i] = species[i] + ability[i] + item[i]
+    _add_columns(w, o_pok, p, features, emb)
+    _add_columns(w, o_pok + POK_LEN_NN * p, p, pool, emb)
+    for i in range(p):
+        if not emb[i] > 0.0:
+            emb[i] = 0.0
 
 
 @njit(fastmath=True)
@@ -224,32 +239,28 @@ def _head_input(feats, emb, p, hin):
 
 
 @njit(fastmath=True)
-def _who(w_who1, w_who2, feats, emb, p, hidden, shared, logits):
+def _who(w_who1, w_who2, feats, emb, p, hidden, shared, unit, logits):
     """The who logit of each live slot of mine (0 for the others): who1 on [its encoding, hidden,
-    active], relu, then who2. who1's hidden part is the same for every slot, so it's done once"""
+    active], relu, then who2. who1's hidden part is the same for every slot, so it's done once. unit is
+    scratch"""
     h = hidden.shape[0]
     k = shared.shape[0]
-    n_in = p + h + 1
-    for i in range(k):
-        row = w_who1[i * n_in:(i + 1) * n_in]
-        acc = w_who1[k * n_in + i]
-        for j in range(h):
-            acc += row[p + j] * hidden[j]
-        shared[i] = acc
+    active = w_who1[(p + h) * k:(p + h + 1) * k]
+    shared[:] = w_who1[(p + h + 1) * k:(p + h + 2) * k]
+    _add_columns(w_who1, p * k, k, hidden, shared)
     for s in range(HALF):
         logits[s] = 0.0
         if not _live(feats, s):
             continue
-        e = emb[s * p:(s + 1) * p]
-        active = 1.0 if s == 0 else 0.0
+        unit[:] = shared
+        if s == 0:
+            for i in range(k):
+                unit[i] += active[i]
+        _add_columns(w_who1, 0, k, emb[s * p:(s + 1) * p], unit)
         out = w_who2[k]
         for i in range(k):
-            row = w_who1[i * n_in:(i + 1) * n_in]
-            acc = shared[i] + row[p + h] * active
-            for j in range(p):
-                acc += row[j] * e[j]
-            if acc > 0.0:
-                out += w_who2[i] * acc
+            if unit[i] > 0.0:
+                out += w_who2[i] * unit[i]
         logits[s] = out
 
 
@@ -288,25 +299,27 @@ def forward(feats, ids, slot_map, w, dims, scratch, probs):
     used = SLOTS * m
     emb = scratch[used:used + SLOTS * p]
     used += SLOTS * p
-    pin = scratch[used:used + POK_LEN_NN + m]
-    used += POK_LEN_NN + m
+    enc = scratch[used:used + m]
+    used += m
     hin = scratch[used:used + 4 * p + FIELD_FEATS]
     used += 4 * p + FIELD_FEATS
     a = scratch[used:used + h]
     b = scratch[used + h:used + 2 * h]
     shared = scratch[used + 2 * h:used + 2 * h + k]
+    unit = scratch[used + 2 * h + k:used + 2 * h + 2 * k]
     for s in range(SLOTS):
         if not _live(feats, s):
             continue
         pool = pools[s * m:(s + 1) * m]
-        _move_pool(move_table, w_dyn, m, feats, ids, s, pool)
-        _pokemon(w, offs, p, feats, ids, s, pool, pin, emb[s * p:(s + 1) * p])
+        _move_pool(move_table, w_dyn, m, feats, ids, s, pool, enc)
+        _pokemon(w, offs, p, feats, ids, s, pool, emb[s * p:(s + 1) * p])
     _head_input(feats, emb, p, hin)
     _dense_relu(w[offs[6]:offs[7]], hin, a)
     _dense_relu(w[offs[7]:offs[8]], a, b)
     _output(w[offs[8]:offs[9]], b, probs)
     mask_classes(feats, slot_map, probs)
-    _who(w[offs[9]:offs[10]], w[offs[10]:offs[11]], feats, emb, p, b, shared, value_scratch(scratch)[0])
+    _who(w[offs[9]:offs[10]], w[offs[10]:offs[11]], feats, emb, p, b, shared, unit,
+         value_scratch(scratch)[0])
 
 
 @njit
@@ -409,6 +422,107 @@ def leaf_value(battle_array, w, dims, feats, ids, slot_map, scratch, probs):
     return outcome_value(probs, logits, exists, alive, worth, turn_penalty, marg, e)
 
 
+# ── Policy head ───────────────────────────────────────────────────────────────
+
+@njit
+def policy_layout(dims, n):
+    """Offsets into pack_policy's array for n hidden units: the part both heads share ((pokemon + hidden +
+    POLICY_FEATS) inputs, 2n units, moves first), its bias, the move encoding, the switch's Pokemon and its
+    inputs, the two output layers (n weights and a bias each), end"""
+    p = dims[1]
+    o_bias = (p + dims[2] + POLICY_FEATS) * 2 * n
+    o_move = o_bias + 2 * n
+    o_switch = o_move + dims[0] * n
+    o_move_out = o_switch + (p + POLICY_FEATS) * n
+    o_switch_out = o_move_out + n + 1
+    return o_bias, o_move, o_switch, o_move_out, o_switch_out, o_switch_out + n + 1
+
+
+@njit(fastmath=True)
+def _output_unit(pw, at, acc):
+    """relu(acc) times the output weights at at, plus its bias"""
+    n = acc.shape[0]
+    z = pw[at + n]
+    row = pw[at:at + n]
+    for i in range(n):
+        if acc[i] > 0.0:
+            z += row[i] * acc[i]
+    return z
+
+
+@njit(fastmath=True)
+def policy_logits(mask, w, dims, feats, ids, slot_map, scratch, pw, n, extra, acc, logits):
+    """The logits of the valid actions (mask's bits), 0 for the others. After evaluate on the same state
+    (feats, ids, slot_map and scratch are its) and policy_feats (extra). acc is 3n + move floats of scratch"""
+    m = dims[0]
+    p = dims[1]
+    h = dims[2]
+    offs = layout(dims)
+    o_bias, o_move, o_switch, o_move_out, o_switch_out, _ = policy_layout(dims, n)
+    emb_at = SLOTS * m
+    hidden_at = emb_at + SLOTS * p + m + 4 * p + FIELD_FEATS + h
+    emb = scratch[emb_at:emb_at + SLOTS * p]
+    both = acc[:2 * n]
+    unit = acc[2 * n:3 * n]
+    enc = acc[3 * n:3 * n + m]
+    both[:] = pw[o_bias:o_bias + 2 * n]
+    if _live(feats, HALF):
+        _add_columns(pw, 0, 2 * n, emb[HALF * p:(HALF + 1) * p], both)
+    _add_columns(pw, p * 2 * n, 2 * n, scratch[hidden_at:hidden_at + h], both)
+    _add_columns(pw, (p + h) * 2 * n, 2 * n, extra[0], both)
+    for a in range(N_ACTIONS):
+        logits[a] = 0.0
+    for k in range(N_MOVES + 1):
+        if not mask >> k & 1:
+            continue
+        unit[:] = both[:n]
+        if k < N_MOVES:
+            c = MOVES_OFFSET + k * MOVE_LEN + MOVE_STATIC_LEN
+            _move_encoding(w[offs[0]:offs[1]], w[offs[1]:offs[2]], ids[MOVE_IDS_OFFSET + k],
+                           feats[c:c + MOVE_DYN_LEN], enc)
+            _add_columns(pw, o_move, n, enc, unit)
+        logits[k] = _output_unit(pw, o_move_out, unit)
+    for s in range(HALF):
+        party = slot_map[s]
+        if party < 0 or not mask >> (N_MOVES + 1 + party) & 1:
+            continue
+        unit[:] = both[n:2 * n]
+        if _live(feats, s):
+            _add_columns(pw, o_switch, n, emb[s * p:(s + 1) * p], unit)
+            _add_columns(pw, o_switch + p * n, n, extra[s], unit)
+        logits[N_MOVES + 1 + party] = _output_unit(pw, o_switch_out, unit)
+
+
+@njit
+def policy_priors(logits, mask, priors):
+    """Softmax of the valid actions' logits (mask's bits), 0 for the others. All 0 without a valid action (a
+    battle that's over)"""
+    top = 0.0
+    first = True
+    for a in range(N_ACTIONS):
+        if mask >> a & 1 and (first or logits[a] > top):
+            top = logits[a]
+            first = False
+    total = 0.0
+    for a in range(N_ACTIONS):
+        priors[a] = np.exp(logits[a] - top) if mask >> a & 1 else 0.0
+        total += priors[a]
+    if total > 0.0:
+        for a in range(N_ACTIONS):
+            priors[a] /= total
+
+
+@njit
+def leaf_policy(battle_array, mask, w, dims, feats, ids, slot_map, scratch, probs, pw, n, extra, acc, logits,
+                priors):
+    """leaf_value, and the policy's priors over mask's actions in priors"""
+    out = leaf_value(battle_array, w, dims, feats, ids, slot_map, scratch, probs)
+    policy_feats(battle_array, feats, slot_map, extra)
+    policy_logits(mask, w, dims, feats, ids, slot_map, scratch, pw, n, extra, acc, logits)
+    policy_priors(logits, mask, priors)
+    return out
+
+
 @njit
 def _buffers(dims):
     return (np.zeros(FEATS_LEN, dtype=np.float32), np.zeros(IDS_LEN, dtype=np.int32),
@@ -475,7 +589,8 @@ def _static_move_rows(n):
 
 
 def _layer(W, b):
-    return np.concatenate((np.asarray(W, dtype=np.float64).ravel(), np.asarray(b, dtype=np.float64)))
+    """W by column, then b"""
+    return np.concatenate((np.asarray(W, dtype=np.float64).T.ravel(), np.asarray(b, dtype=np.float64)))
 
 
 def _engine_embeddings(model):
@@ -507,13 +622,37 @@ def pack(model):
     tables[0] = tables[0] + P["pok.b"]
     dims = np.array([m, p, h, n_move] + [t.shape[0] for t in tables] + [P["who1.b"].shape[0]], dtype=np.int64)
     w = np.concatenate([
-        move_table.ravel(), w_dyn.ravel(), pok_W[:, :POK_LEN_NN + m].ravel(),
+        move_table.ravel(), w_dyn.T.ravel(), pok_W[:, :POK_LEN_NN + m].T.ravel(),
         *(t.ravel() for t in tables),
         _layer(P["head1.W"], P["head1.b"]), _layer(P["head2.W"], P["head2.b"]),
         _layer(P["out.W"], P["out.b"]), _layer(P["who1.W"], P["who1.b"]), _layer(P["who2.W"], P["who2.b"]),
     ]).astype(np.float32)
     assert w.shape[0] == layout(dims)[-1], "pack and layout disagree"
     return w, dims
+
+
+def pack_policy(model):
+    """(policy array, hidden units) for policy_logits, None for a model without a policy head"""
+    if "pmove1.W" not in model.params:
+        return None
+    P = {k: v.astype(np.float64) for k, v in model.params.items()}
+    m = P["move.b"].shape[0]
+    p = P["pok.b"].shape[0]
+    h = P["head1.b"].shape[0]
+    move_W, switch_W = P["pmove1.W"], P["pswitch1.W"]
+    # The units' inputs in the weights file are [move encoding, foe, hidden, active's] and
+    # [that Pokemon, foe, hidden, its, active's]
+    shared = np.concatenate((move_W[:, m:], switch_W[:, np.r_[p:2 * p + h, 2 * p + h + POLICY_FEATS:
+                                                              2 * p + h + 2 * POLICY_FEATS]]))
+    own = switch_W[:, np.r_[0:p, 2 * p + h:2 * p + h + POLICY_FEATS]]
+    n = P["pmove1.b"].shape[0]
+    w = np.concatenate([
+        shared.T.ravel(), P["pmove1.b"], P["pswitch1.b"], move_W[:, :m].T.ravel(),
+        own.T.ravel(), P["pmove2.W"].ravel(), P["pmove2.b"], P["pswitch2.W"].ravel(), P["pswitch2.b"],
+    ]).astype(np.float32)
+    dims = np.array([m, p, h] + [0] * (N_DIMS - 3), dtype=np.int64)
+    assert w.shape[0] == policy_layout(dims, n)[-1], "pack_policy and policy_layout disagree"
+    return w, n
 
 
 def load_net(path):
@@ -532,21 +671,34 @@ def new_buffers(dims):
 
 class Net:
     """A loaded network and its buffers, for the search's leaves (SearchEngine/my_mcts._evaluate_leaf)"""
-    def __init__(self, w, dims, path=None):
+    def __init__(self, w, dims, path=None, policy=None):
         self.w = w
         self.dims = dims
         self.path = path
         self.buffers = new_buffers(dims)
+        self.policy = policy
+        if policy is not None:
+            n = policy[1]
+            self.policy_buffers = (
+                np.zeros((HALF, POLICY_FEATS), dtype=np.float32),
+                np.zeros(3 * n + int(dims[0]), dtype=np.float32), np.zeros(N_ACTIONS),
+            )
 
     @classmethod
     def load(cls, path):
         """From a weights file, checked by weights.load"""
-        w, dims = load_net(path)
-        return cls(w, dims, path)
+        model = load(path)
+        return cls(*pack(model), path, pack_policy(model))
 
     def leaf_value(self, battle_array):
         """(value, win, dead), see leaf_value"""
         return leaf_value(battle_array, self.w, self.dims, *self.buffers)
+
+    def leaf_policy(self, battle_array, mask, priors):
+        """leaf_value, and the policy's priors over mask's actions in priors (N_ACTIONS floats). Only for a
+        network with a policy head"""
+        return leaf_policy(battle_array, mask, self.w, self.dims, *self.buffers, *self.policy,
+                           *self.policy_buffers, priors)
 
 
 def evaluate_array(battle_array, w, dims):

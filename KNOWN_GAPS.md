@@ -408,12 +408,11 @@
   it isn't comparable with the earlier models'. `val_ce` still is.
 - `.nn_data/search_all_1000/rollouts16/` holds the 7-class rollout cache for the old Gate 1. Since Step 7 the gate
   reads `rollouts16w/`, so the old folder is unused (not deleted).
-- Leaf cost since Step 7's who head and set enumeration (measured 2026-11-20, random weights): `leaf_value` is
-  22.1 µs (Roark) to 30.7 µs (Champion), about 2.8 µs of it the who head and 0.5-0.7 µs the enumeration, so
-  Champion is just over the 30 µs budget. `benchmarks.run quick`'s "Leaf" column is encode and forward only.
 - Loop (`loop.add_measurement`): a generation's row goes at the end of `docs/NN_MEASUREMENTS.md`, not under its
   table, so a section added after the table would get the next rows. `--redecide` run twice adds each
   generation's row twice.
+- Decision set (`NeuralNetwork/decisions.py`, NN_PLAN Step 10a): turn decisions only, not who to send in after a
+  faint. Its references are the same network and UCB search, so they're self-consistent, not the true best action.
 - Loop arena cache: a model's file is written when a group of models has played all its missing scenarios, so a
   killed arena loses that group's battles (up to about an hour), not the ones cached before.
 - Contested extra set (`NeuralNetwork/data/contested_extra.json`, NN_PLAN 8f): 20 MB with `indent=1` like the

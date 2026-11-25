@@ -22,6 +22,7 @@ from NeuralNetwork.scenarios import scenario, scenario_battle, SPLITS
 from Utils.jit_cache import cache_dir
 from Models.constants import _FIELD_TURN
 from SearchEngine.mcts_eval import DEATH_STEP, DEATH_COST, MIN_WIN_VALUE
+from SearchEngine.models import valid_action_mask
 
 pytestmark = pytest.mark.jit
 
@@ -35,6 +36,7 @@ import numba
 sys.path.insert(0, "tests")
 import battle_driver as bd
 from SearchEngine.models import GameState, Node, real_position
+from SearchEngine import my_mcts
 from SearchEngine.my_mcts import mcts_loop
 from SearchEngine.mcts_eval import rollout_arr
 
@@ -129,6 +131,46 @@ except Exception as exc:
     results["network_search"] = f"{type(exc).__name__}: {exc}"
 
 try:
+    from SearchEngine.models import valid_action_mask
+    model = nn_weights.random_model(dict(nn_weights.DEFAULT_WIDTHS, policy=32), seed=11)
+    policy_net = nn_inference.Net(*nn_inference.pack(model), policy=nn_inference.pack_policy(model))
+    results["priors"] = {}
+    results["policy_leaf"] = {}
+    for key, arr in [(n, bd.build_scenario(n)) for n in bd.SCENARIOS] + [
+        (s, scenario_battle(scenario(1, s))) for s in SPLITS
+    ]:
+        priors = np.zeros(nn_inference.N_ACTIONS)
+        mask = int(valid_action_mask(arr))
+        results["policy_leaf"][key] = list(policy_net.leaf_policy(arr, mask, priors))
+        results["priors"][key] = priors.tolist()
+    results["policy"] = "ok"
+except Exception as exc:
+    results["policy"] = f"{type(exc).__name__}: {exc}"
+
+try:
+    my_mcts.PUCT_C = 0.3
+    root = Node(root_state)
+    mcts_loop(root, root_state, max_iterations=600, terminal_iterations=10**9, net=net)
+    assert root.visits == 600
+    results["puct_search"] = "ok"
+except Exception as exc:
+    results["puct_search"] = f"{type(exc).__name__}: {exc}"
+finally:
+    my_mcts.PUCT_C = 0.0
+
+try:
+    my_mcts.PUCT_C, my_mcts.PRIOR_EVEN = 1.0, 0.25
+    root = Node(root_state)
+    mcts_loop(root, root_state, max_iterations=600, terminal_iterations=10**9, net=policy_net)
+    assert root.visits == 600 and root.priors is None
+    assert any(k.priors is not None for kids in root.children.values() for k in kids)
+    results["policy_search"] = "ok"
+except Exception as exc:
+    results["policy_search"] = f"{type(exc).__name__}: {exc}"
+finally:
+    my_mcts.PUCT_C, my_mcts.PRIOR_EVEN = 0.0, 1.0
+
+try:
     from SearchEngine.worth import worth
 
     def mon(name, gender, level, ability, nature, moves):
@@ -155,7 +197,9 @@ except Exception as exc:
 print("JIT_RESULTS=" + json.dumps(results))
 """
 
-CASES = list(SCENARIOS) + ["mcts", "encoder", "inference", "network_search", "worth"]
+CASES = list(SCENARIOS) + [
+    "mcts", "encoder", "inference", "network_search", "policy", "puct_search", "policy_search", "worth",
+]
 
 
 @pytest.fixture(scope="module", name="jit_results")
@@ -239,6 +283,19 @@ def test_compiled_leaf_value_follows_the_probabilities(jit_results):
         assert np.isclose(win, 1 - probs[0], atol=1e-5)
         assert np.isclose(dead, sum(probs[1 + d] * d for d in range(6)), atol=1e-5)
         assert np.isclose(value, expected, atol=1e-5)
+
+
+def test_compiled_policy_matches_python(jit_results):
+    """leaf_policy compiled gives the same leaf and priors as the same code run in Python (JIT is off here)"""
+    assert jit_results["policy"] == "ok", jit_results["policy"]
+    model = nn_weights.random_model(dict(nn_weights.DEFAULT_WIDTHS, policy=32), seed=11)
+    net = nn_inference.Net(*nn_inference.pack(model), policy=nn_inference.pack_policy(model))
+    arrays = {n: build_scenario(n) for n in SCENARIOS} | {s: scenario_battle(scenario(1, s)) for s in SPLITS}
+    for key, arr in arrays.items():
+        priors = np.zeros(nn_inference.N_ACTIONS)
+        leaf = net.leaf_policy(arr, int(valid_action_mask(arr)), priors)
+        assert np.allclose(jit_results["priors"][key], priors, atol=1e-4), key
+        assert np.allclose(jit_results["policy_leaf"][key], leaf, atol=1e-4), key
 
 
 def test_compiled_worth_orders_the_party(jit_results):

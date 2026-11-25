@@ -44,7 +44,7 @@ QUIET_RUN = 10
 
 @dataclass(frozen=True)
 class Agent:
-    """A search setting. c and root_c None keep SearchEngine's values"""
+    """A search setting. c, root_c, puct and even None keep SearchEngine's values"""
     name: str
     seconds: float
     evaluator: str = "rollout"  # or "network", with weights
@@ -54,6 +54,8 @@ class Agent:
     # A fixed iteration count per decision instead of the clock (NN_PLAN Step 8): equal time between networks
     # of the same widths, and the same battles whatever the load
     iterations: int | None = None
+    puct: float | None = None  # PUCT's c below the root, None and 0: UCB (NN_PLAN Step 10b)
+    even: float | None = None  # the even share of PUCT's prior, under 1 a policy head's (NN_PLAN Step 10d)
 
 
 @njit
@@ -80,7 +82,7 @@ def dead_mask(battle_array):
     return bits
 
 
-_DEFAULTS = (my_mcts.TREE_C, my_mcts.ROOT_C)
+_DEFAULTS = (my_mcts.TREE_C, my_mcts.ROOT_C, my_mcts.PUCT_C, my_mcts.PRIOR_EVEN)
 
 
 _NETS = {}  # weights path -> Net, loaded once per process
@@ -93,14 +95,19 @@ def _net(path):
 
 
 def _apply(agent):
-    """Selection reads my_mcts.TREE_C and ROOT_C on every step, so an agent sets them per battle.
-    Returns the agent's Net, None for rollouts"""
+    """Selection reads my_mcts.TREE_C, ROOT_C, PUCT_C and PRIOR_EVEN on every step, so an agent sets them per
+    battle. Returns the agent's Net, None for rollouts"""
     my_mcts.TREE_C = _DEFAULTS[0] if agent.c is None else agent.c
     my_mcts.ROOT_C = _DEFAULTS[1] if agent.root_c is None else agent.root_c
+    my_mcts.PUCT_C = _DEFAULTS[2] if agent.puct is None else agent.puct
+    my_mcts.PRIOR_EVEN = _DEFAULTS[3] if agent.even is None else agent.even
     if agent.evaluator == "rollout":
         return None
     if agent.evaluator == "network" and agent.weights:
-        return _net(agent.weights)
+        net = _net(agent.weights)
+        if my_mcts.PRIOR_EVEN < 1.0 and net.policy is None:
+            raise ValueError(f"{agent.weights} has no policy head, even needs one")
+        return net
     raise ValueError(f"Unknown evaluator {agent.evaluator} (a network needs weights)")
 
 
@@ -120,7 +127,7 @@ def search(state, seconds, net=None, iterations=None):
     stopped = False
     while iterations is None or i < iterations:
         path_state, path, actions = _select_expand(state.clone(), root)
-        value, win, dead = _evaluate_leaf(path_state, net)
+        value, win, dead = _evaluate_leaf(path_state, net, path[-1])
         _backprop(path, actions, value, win, dead)
         i += 1
         if i % CHECK_EVERY == 0:
