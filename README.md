@@ -1,186 +1,82 @@
-# Pokemon Battle Optimizer
+# Nuzlocke Battle Optimizer
 
-A decision-support tool that uses Monte Carlo Tree Search (MCTS) to recommend
-battle actions in a Nuzlocke-style Pokemon playthrough, where losing a Pokemon
-is permanent. Built as a personal learning project to go deep on search
-algorithms, performance-critical Python, and risk-aware decision making —
-using, for now a Generation IV Pokemon battle engine as the test domain, the same way
-chess or Go are often used as clean, rule-bound sandboxes for search/AI work.
+A desktop app that helps you play a Pokemon Nuzlocke, where a Pokemon that faints is gone for good. You give it your team and the trainer you're about to fight. It searches the battle and tells you which move or switch wins while losing the fewest Pokemon, and which ones the search would rather risk.
 
-## Why this project
+Under the hood it's Monte Carlo Tree Search (MCTS) over a Generation IV battle engine I wrote from scratch, guided by a small neural network trained on the search's own battles. The first target is Renegade Platinum, Drayano's harder version of Pokemon Platinum: every singles trainer, up to and including the Champion.
 
-I wanted to build something with:
+![Analyze: Prinplup's first turn against Roark's Nosepass. Bubble is best, and the panel shows what Nosepass's answers leave behind](docs/images/analyze.png)
 
-- A simulation environment complex enough to have real edge cases and bugs.
-- A search problem with genuine stakes — in a Nuzlocke, a bad decision have
-  lasting consequences. That gives a natural reason to explore risk-aware
-  search instead of only maximizing wins.
-- Performance constraints tight enough to justify real profiling and
-  optimization work, since it needs a lot of iterations because of the
-  randomness it needs to run at an acceptable time and not take hours.
+## Why I built it
 
-The domain is Pokemon because I know its rules well and they're precisely
-defined, which let me focus on the algorithm and engine architecture instead
-of also having to invent and balance a game from scratch. Also because of the
-randomness it has, since most MCTS algorithms are based on deterministic games
+I wanted a project with three things at once:
 
-## Architecture
+- **A simulation big enough to have real edge cases.** Gen IV has hundreds of moves, abilities and items that interact, a trainer AI with its own quirks, and plenty of randomness.
+- **A search problem where mistakes cost something.** In a Nuzlocke a win that loses your best Pokemon can be worse than a slower, safer one. That's a reason to value the risk of a death, not only the chance of winning.
+- **Performance that matters.** Randomness means a good answer needs hundreds of thousands of simulated turns, and it has to arrive while you're sitting at the game.
 
-Three layers, all built from scratch:
+Pokemon fits because I know its rules well and they're precisely defined, so the work goes into the engine and the search, not into designing a game. Most MCTS examples are deterministic games like chess or Go. This one is full of chance: damage rolls, critical hits, accuracy, and an opponent that picks moves with weighted randomness.
 
-1. **Battle Engine** (`Engine/`, `Models/`, `DataBase/`) — A Generation IV
-   Pokemon battle simulator. State is a single flat `int32` NumPy array
-   (`battle_array`), passed through `@njit`-compiled functions with no Python
-   object overhead in the hot path. Currently implements the Gen IV moves,
-   abilities, and items of Renegade Platinum up to the Champion (see Status below).
+## What the app does
 
-2. **Search Engine** (`SearchEngine/`) — MCTS over the battle engine, with:
-   - Rollouts compiled with Numba for speed (synchronous search is now
-     faster than the earlier multiprocess-parallel version, since the
-     rollouts themselves stopped being the bottleneck).
-   - **Risk priced into the result**: a win that loses a Pokemon scores far
-     below a clean win (0.57 against 1.0) and each further death lowers it more,
-     so picking by average score already avoids needless deaths.
-   - **More exploration at the root**: a safe first move that needs follow-up
-     moves gets enough visits to show its real value.
+**Setup.** Build your party from your box (it imports your box straight from the game's save file), pick the trainer, and check their team, held items and bag. Each of your Pokemon gets a worth: how much its death should cost, computed from how much it helps in the fights left in the run.
 
-3. **Frontend + Backend** (`frontend/`, `backend/`) — A FastAPI + WebSocket
-   backend runs MCTS in a background thread and streams the live search tree;
-   a React/TypeScript frontend visualizes it (win-rate per branch, expected
-   deaths, bench state, item/ability info) and lets you continue search from
-   any explored node with adjusted HP values.
+![Setup: a Piplup run's party against Gym Leader Roark, each member with its worth](docs/images/setup.png)
 
-4. **Value network** (`NeuralNetwork/`) — scores the positions the search
-   reaches, in place of random rollouts: a small network (about 110k parameters,
-   compiled with Numba, no PyTorch at run time) that predicts how the battle
-   ends, including which of my Pokemon die. It learned from battles the search
-   played, then from three generations of its own play. At the same search time
-   it plays better than rollouts, mostly by losing fewer Pokemon. It's framed as
-   a single-player prediction problem, so it's for Nuzlockes, not for
-   competitive games like VGC.
+**Analyze.** The search runs live. Every move and switch shows its chance of winning, the expected deaths when it wins, and how much the search looked at it. The best one is marked, and a "Settled" label says when it has stopped changing. Pick a move to see what the opponent can answer with and where each outcome leaves both sides. Picking the outcome that happened in your game starts the search again from there.
 
-## Tried and removed: CVaR
+![Analyze, turn 2: Prinplup was paralyzed, and the search would switch to Luxio, whose Intimidate lowers Nosepass's Attack](docs/images/analyze_turn2.png)
 
-The search used to penalize actions whose worst outcomes sat far below their
-average, using CVaR (Conditional Value at Risk) over a histogram of outcomes per
-action. The goal was safer runs. It didn't work, and in some positions it caused
-the risk it was meant to avoid.
+**Tracker.** Your run: the first encounter on every route, what you can still catch with the items you have, the item pickups, your bag, and the dead.
 
-The histogram counted every visit, including random rollout moves and bad lines
-still being explored. So a safe move that needed follow-up moves looked risky,
-and the penalty then kept it from being searched enough to correct that. In one
-test position a switch with no deaths in 300 played-out battles got 1% of the
-visits, while a move with about a 6% chance of a needless death got 98%.
+![Tracker: the same run, one encounter per location, Budew dead and a Magikarp missed](docs/images/tracker.png)
 
-Removing the penalty, with a lower exploration constant in the tree and a larger
-one at the root, gave these results:
+## How it works
 
-| | With CVaR | Without |
-| --- | --- | --- |
-| Right first move, in 7 test positions | 56% | 99% |
-| Roark, good team: win, deaths per win | 98.7%, 0.50 | 99.3%, 0.28 |
-| Roark, weak team: win, deaths per win | 75.0%, 3.93 | 80.0%, 3.44 |
-| Barry: win, deaths per win | 48.3%, 1.69 | 49.7%, 1.72 |
+1. **Battle engine** (`Engine/`, `Models/`, `DataBase/`). Gen IV singles: 467 moves, 123 abilities and 165 items, 505 species, the 464 trainers of Renegade Platinum's 9 splits with their real teams and items. The whole battle is one flat `int32` NumPy array, and every function on it is compiled with Numba, so there's no Python object in the hot path. Mechanics are checked against the game's decompilation and Pokemon Showdown.
+2. **Trainer AI** (`Models/trainer_ai.py`). The opponent picks its moves the way the real game does, including its quirks and its peeks at your hidden information, so the search plans against the opponent you'll actually face.
+3. **Search** (`SearchEngine/`). Single-threaded MCTS. Each move can lead to many outcomes, merged when they leave the same state. A battle is scored by its result: 1 for a clean win, less for each death, weighted by the worth of who died, and 0 for a loss. Picking by that average already avoids needless deaths, without a separate risk term.
+4. **Neural network** (`NeuralNetwork/`). It scores the positions the search reaches instead of playing them out at random: a value network of about 108,000 parameters and a policy head of 17,000 that tells the search which moves to look at first. It learned from 21.6 million positions of battles played by the search, then from three generations of its own play. Inference is hand-written and compiled with Numba, about 20 µs per position, and there's no PyTorch in the app.
+5. **Worth** (`SearchEngine/worth.py`, `sets.py`). For each Pokemon, short network-guided searches of three of yours against three of each boss Pokemon left in the run, with each Pokemon at the level, evolution and best moveset (from a precomputed table) it can have by then. A new party takes about 13 seconds.
+6. **App** (`backend/`, `frontend/`). A FastAPI backend runs the search in a background thread and streams the tree over a WebSocket. A React and TypeScript frontend draws it. Electron packages both, with its own Python, into a Windows installer.
 
-The fights are 300 battles each at 5000 iterations per decision, on seeds that
-played no part in choosing the values. The win rate changes aren't statistically
-significant, and the 7 positions also helped choose the values, so 99% won't
-carry over to new positions. A small penalty played about the same as none, so
-there was no reason to keep it.
+## Results
 
-The larger root constant has its own cost at very low budgets: at 200 iterations
-per decision the weak-team win rate falls from about 8% to 2%. The app is far from that:
-it runs until 30,000 visits on a finished battle. The full tables are in `docs/NN_LOG.md`, Step 1a.
+Each comparison is paired: the same scenarios and the same random seeds on both sides. "Value" is the battle's score described above, averaged, with its 95% confidence interval.
 
-## Status
+| Change                                 | Measured on                         | Result                                                                                                                               |
+| -------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| The network instead of random playouts | 900 hard battles, 10 s per decision | +0.052 ± 0.031 value, nearly all of it from fewer deaths                                                                             |
+| The policy head                        | 13,500 battles, 0.1 s per decision  | +0.021 ± 0.008 value. It plays as well as without it at 12,500 iterations per decision, in 1.3 s of search per battle instead of 7.0 |
+| Worth for each Pokemon                 | 160 battles against Roark's split   | Worth lost per win down from 82 to 43, and the win rate not lower (94.4% against 92.5%)                                              |
+| No separate risk penalty               | 7 test positions                    | The right first move 99% of the time, against 56% with the penalty                                                                   |
 
-The first game I'm targeting is Renegade Platinum, a ROM hack by Drayano, where
-it is a more difficult version of the base game, but also not extra challenging,
-whereas i can still be able to manually check if the results are expected
-and realistic
+**Known limits.** The search runs until you stop it, and it reaches "Settled" in about 7 to 9 seconds on average. The win chance it shows is careful: about 3 points lower than the battles really go, with about 0.15 more deaths per win. Double battles and the post-game aren't covered, and the app runs on Windows only. Everything that isn't done yet is in [KNOWN_GAPS.md](KNOWN_GAPS.md).
 
-This is an active, incrementally-built side project — not a finished
-Pokemon simulator. The engine now runs every singles trainer battle of Renegade
-Platinum up to the Champion (their Pokemon, abilities, moves and items).
+## Project layout
 
-**Working:**
+| Folder                  | What's in it                                                                       |
+| ----------------------- | ---------------------------------------------------------------------------------- |
+| `Engine/`, `Models/`    | The battle engine, the trainer AI, the battle array's layout                       |
+| `DataBase/`             | Pokemon, moves, abilities, items, trainers, encounters, as JSON                    |
+| `SearchEngine/`         | MCTS, battle scoring, worth and the moveset table                                  |
+| `NeuralNetwork/`        | The network, its compiled inference, and the tools that make its data and train it |
+| `backend/`, `frontend/` | The FastAPI server, the React app and its Electron shell                           |
+| `benchmarks/`, `tests/` | Measurements and the test suite                                                    |
 
-- Core damage/type/stat-stage calculations
-- Every move, ability and item of the 489 trainers up to the Champion and of my
-  own Pokemon (467 moves, 122 abilities, 165 items)
-- Full MCTS search loop, live tree visualization, through local server
-- Trainer AI (approximating in-game AI decision logic)
-- Desktop app and installer
+The notes in `docs/` go deeper: [ENGINE_NOTES](docs/ENGINE_NOTES.md) (engine rules and settled decisions), [APP_NOTES](docs/APP_NOTES.md) (data files, commands, the app), [TESTING_NOTES](docs/TESTING_NOTES.md), [NN_PLAN](docs/NN_PLAN.md) (the network and how to retrain it) and [WORTH_PLAN](docs/WORTH_PLAN.md) (worth). The measurements and the history of each step are in the `*_LOG` and `NN_MEASUREMENTS` files next to them.
 
-**Not yet implemented:**
+## Sources
 
-- Double and multi battles, post-game trainers and rematches
-- A policy network to guide the search (the value network is done)
+Mechanics are checked against these, not memory:
 
-The engine is complete for that target, now I want to play the game with this
-tool by the side to check for effectiveness of the results and bugs.
-
-## Tech
-
-- **Engine**: Python, Numba (`@njit`), NumPy — flat-array, JIT-compiled
-  simulation with no Python-object overhead in the hot path
-- **Search**: MCTS with UCB1, with a larger exploration constant at the root
-- **Backend**: FastAPI, WebSocket streaming
-- **Frontend**: React, TypeScript, Vite, Tailwind
-- **Profiling**: py-spy (flamegraphs), kernprof/line_profiler
-
-## Running locally
-
-Requires Python 3.x and Node.js installed.
-
-One-time setup:
-
-```
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-
-cd frontend
-npm install
-cd ..
-```
-
-Then start both servers:
-
-```
-dev.bat  //Or just double click the file
-```
-
-This opens the backend (`uvicorn backend.main:app`, port 8000) and frontend
-(Vite dev server) in separate terminal windows. After both terminals are running
-open the URL shown in the frontend terminal
-
-## Sources & Inspiration
-
-Mechanic accuracy for the battle engine is checked against these references
-rather than memory or guesswork:
-
-- **[Bulbapedia](https://bulbapedia.bulbagarden.net/)** — move, ability, and
-  item data, and Gen IV-specific mechanic details.
-- **[Pokemow](https://pokemow.com/Gen4/TrainerAI/)** — Source for the trainer
-  AI of the base game
-- **[pokeplatinum](https://github.com/pret/pokeplatinum)** — Decompilation of
-  Pokemon Platinum. Also source for trainer AI and general Gen IV mechanics
-- **[Pokemon Showdown](https://github.com/smogon/pokemon-showdown)** — the
-  reference implementation used to cross-check tricky mechanic interactions
-  (its source is also the origin of the sprite/icon assets fetched at
-  runtime for the frontend).
-- **[PokeAPI](https://pokeapi.co/)** — sprite assets used in the frontend.
-
-The MCTS design was informed by general Monte Carlo Tree Search literature (UCB1
-selection, standard in game-playing AI like chess/Go engines). CVaR, a
-risk-adjustment technique from quantitative finance/decision theory, was tried
-and removed (see above).
+- **[pokeplatinum](https://github.com/pret/pokeplatinum)**: the decompilation of Pokemon Platinum, for the trainer AI and Gen IV mechanics.
+- **[Pokemon Showdown](https://github.com/smogon/pokemon-showdown)**: the reference simulator, for tricky interactions.
+- **[Pokemow](https://pokemow.com/Gen4/TrainerAI/)**: the Gen IV trainer AI, documented.
+- **[Bulbapedia](https://bulbapedia.bulbagarden.net/)**: move, ability and item details.
+- **Renegade Platinum's documentation** by Drayano: the hack's Pokemon, moves, trainers and encounters.
+- **[Dynamic-Calc](https://github.com/hzla/Dynamic-Calc)**: how to read a Platinum save file.
+- **[PokeAPI](https://github.com/PokeAPI/sprites)** and **Pokemon Showdown**: sprites and icons.
 
 ## Notes
 
-This is a solo hobby project developed outside working hours, primarily for
-learning. It is not affiliated with or endorsed by Nintendo/Game Freak/The
-Pokemon Company. No game assets are redistributed; sprites/icons are fetched
-at runtime from public community sources (PokeAPI, Pokemon Showdown) for
-local display only.
+A solo hobby project, built outside working hours to learn. Not affiliated with or endorsed by Nintendo, Game Freak or The Pokemon Company. The repository holds no game assets: `fetch_sprites.py` downloads sprites and icons from PokeAPI and Pokemon Showdown for local display, and an installer you build yourself bundles that local copy.

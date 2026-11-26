@@ -30,6 +30,7 @@ export default function TopBar({
   displayIterations,
   actualIterations,
   stoppedBy,
+  settled,
   elapsed,
   autoContinue,
   onAutoContinue,
@@ -53,6 +54,7 @@ export default function TopBar({
   displayIterations: number;
   actualIterations: number;
   stoppedBy?: "converged" | "memory" | null;
+  settled: boolean; // the best move and its value stopped changing
   elapsed: number;
   autoContinue: boolean;
   onAutoContinue: (on: boolean) => void;
@@ -116,6 +118,11 @@ export default function TopBar({
                   <span className="text-bad">Backend not responding</span>
                 ) : running ? (
                   <>
+                    {settled && (
+                      <>
+                        <span className="text-good">Settled</span> ·{" "}
+                      </>
+                    )}
                     <span className="text-foreground">
                       {fmtInt(displayIterations)}
                     </span>{" "}
@@ -163,7 +170,9 @@ export default function TopBar({
                 ? "First start after a code change: compiling the engine (about 3 minutes). A search started now waits for it."
                 : !running && stoppedBy === "memory"
                   ? "The search stopped to leave the computer enough free memory"
-                  : "Connected to the backend"}
+                  : running && settled
+                    ? "The best move and its value have stopped changing, so you can act on it. The search goes on, and the label goes away if that changes"
+                    : "Connected to the backend"}
           </TooltipContent>
         </Tooltip>
 

@@ -1,6 +1,7 @@
 """Sets by split (WORTH_PLAN.md Step 4b): packages, the judge, the set search, the table, the party level"""
 import json
 from dataclasses import replace
+from types import SimpleNamespace
 import pytest
 import SearchEngine.sets as S
 import SearchEngine.set_table as T
@@ -201,6 +202,69 @@ def test_choose_set_reads_a_table_row():
     assert c["source"] == "table" and c["mon"]["name"] == "Garchomp"
     assert set(c["mon"]["moves"]) == set(good["moves"]) and c["move_worth"]["Earthquake"] == 0.5
     assert all("Spore" not in s[0] for _, s in c["ranked"])
+
+
+_NET = SimpleNamespace(path="stand_in.npz")  # a stand-in for worth's network: only its name is read here
+
+
+def _no_judging(*_args, **_kw):
+    raise AssertionError("judged a set")
+
+
+def test_table_set_takes_the_rows_best_fitting_set(monkeypatch):
+    """With the network a row's best set is taken as it is, with its move worths and no judge battle. An entry
+    with a move outside the member's pool or an item the run lacks is skipped"""
+    monkeypatch.setattr(S, "_battle", _no_judging)
+    gible = _mon("Gible", 20, "Sand Veil", ["Tackle", "Sand Attack", "Dragon Rage", "Sandstorm"])
+    moves = ["Crunch", "Earthquake", "Outrage", "Rock Climb"]
+    good = {"moves": moves, "item": "Leftovers", "score": 1.2, "item_worth": 0.1,
+            "move_worth": {"Crunch": 0.1, "Earthquake": 0.5, "Outrage": 0.3, "Rock Climb": 0.0}}
+    spore = {"moves": ["Earthquake", "Spore"], "item": None, "score": 1.9}
+    band = {"moves": moves, "item": "Choice Band", "score": 1.5}
+    rows = {row_key("Garchomp", "Sand Veil", "Volkner"): [spore, band, good]}
+    c = S.table_set(gible, "Volkner", [("Gym Leader Volkner 1", 3)], {"Leftovers": 1}, rows=rows)
+    assert c["source"] == "table" and c["mon"]["name"] == "Garchomp"
+    assert set(c["mon"]["moves"]) == set(moves) and c["mon"]["item"] == "Leftovers"
+    assert c["move_worth"]["Earthquake"] == 0.5 and c["item_worth"] == 0.1
+    assert [s for _, s in c["ranked"]] == [as_set(moves, "Leftovers")]
+
+
+def test_table_set_without_a_row_keeps_the_projected_moves(monkeypatch):
+    """No row entry fits: the projected moves without luck, no item it doesn't hold, and no judge battle"""
+    monkeypatch.setattr(S, "_battle", _no_judging)
+    gible = _mon("Gible", 20, "Sand Veil", ["Tackle", "Sand Attack", "Dragon Rage", "Sandstorm"])
+    c = S.table_set(gible, "Volkner", [("Gym Leader Volkner 1", 3)], {"Leftovers": 1}, rows={})
+    assert c["source"] == "moves" and c["mon"]["name"] == "Garchomp" and c["mon"]["item"] is None
+    assert 1 <= len(c["mon"]["moves"]) <= 4 and "Sand Attack" not in c["mon"]["moves"]
+    assert c["ranked"] == [(0.0, as_set(c["mon"]["moves"], None))]
+
+
+def test_project_sets_with_the_network_reads_the_table(monkeypatch):
+    """worth's network: every member's set comes from table_set, none is judged or searched"""
+    monkeypatch.setattr(S, "choose_set", _no_judging)
+    monkeypatch.setattr(S, "_battle", _no_judging)
+    party = [_mon("Gible", 20, "Sand Veil", ["Tackle", "Dragon Rage"]), _mon("Shinx", 14, "Intimidate", ["Spark"])]
+    out = project_sets(party, "Volkner", [("Gym Leader Volkner 1", 3)], TINY, {}, rows={}, net=_NET)
+    assert [m["name"] for m in out] == ["Garchomp", "Luxray"]
+    assert [m["set_source"] for m in out] == ["moves", "moves"]
+
+
+def test_team_checks_search_with_the_network(monkeypatch):
+    """The item check's sub-battles are searched with worth's network and cached under their own keys"""
+    nets = []
+
+    def value(_mine, _foes, _terrain, _iterations, _seed, net=None):
+        nets.append(net)
+        return 0.5
+    monkeypatch.setattr(S, "_search_value", value)
+    moves = ("Earthquake", "Outrage")
+    with_net, rollouts, net = {}, {}, _NET
+    for cache, searcher in ((with_net, net), (rollouts, None)):
+        a = _chosen("Garchomp", [(1.8, (moves, "Choice Band")), (1.7, (moves, "Leftovers"))])
+        check_items([a], [("Gym Leader Volkner 1", 3)], {"Choice Band": 1, "Leftovers": 1},
+                    Budget(support_samples=2), cache, samples=8, iterations=5, net=searcher)
+    assert nets and nets.count(net) == len(nets) // 2 and nets.count(None) == len(nets) // 2
+    assert with_net and not set(with_net) & set(rollouts)
 
 
 @pytest.mark.usefixtures("fake")

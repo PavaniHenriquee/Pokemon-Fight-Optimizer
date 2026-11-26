@@ -1,8 +1,9 @@
 """Pokemon worth (WORTH_PLAN.md): the fight list and the party projection"""
+from types import SimpleNamespace
 import pytest
 from SearchEngine.worth import (
     fight_list, project, project_pokemon, worth, _samples, move_pool, choose_moves, is_status, choose_items,
-    item_pool, REGULARS_PER_SPLIT, D_REF, LEFTOVERS_VALUE,
+    item_pool, REGULARS_PER_SPLIT, D_REF, D_REF_NET, LEFTOVERS_VALUE,
 )
 from Models.idx_const import WORTH_CAP
 import SearchEngine.sets as set_search
@@ -242,6 +243,39 @@ def test_worth_stops_early():
     """stop() returning True ends with None"""
     assert worth(SMALL, "Gym Leader Roark 1", "Chimchar", "Male", fights=ONE_FIGHT, stop=lambda: True,
                  **FAST) is None
+
+
+def _stand_in_net(calls):
+    """A network for worth's searches: a leaf's value depends on the position, so members differ. Counts its
+    leaves in calls"""
+    def leaf_value(battle_array):
+        calls.append(1)
+        return float(int(battle_array.sum()) % 7) / 10, 0.5, 0.0
+    return SimpleNamespace(path="C:/models/stand_in.npz", leaf_value=leaf_value)
+
+
+def test_worth_with_the_network(monkeypatch):
+    """With a network every sub-battle is searched with it, a later split's sets come from the table with no
+    judge battle, the sub-battles are cached apart from the rollouts', and the scale is D_REF_NET"""
+    def no_battle(*_args):
+        raise AssertionError("played a judge battle")
+    monkeypatch.setattr(set_search, "_battle", no_battle)
+    calls, cache = [], {}
+    _, details = worth(SMALL, "Gym Leader Roark 1", "Chimchar", "Male",
+                       fights=[("Gym Leader Roark 1", 1), ("Gym Leader Gardenia 1", 1)], cache=cache,
+                       net=_stand_in_net(calls),
+                       set_budget=set_search.Budget(support_samples=0), set_rows={}, **FAST)
+    assert calls
+    assert all(p["source"] == "moves" for d in details for p in d["plans"])  # set_rows has no row
+    for d in details:
+        drops = dict(d["drops"])
+        scale = 100 / D_REF_NET / 2
+        assert d["now"] == pytest.approx(scale * max(0.0, drops["Gym Leader Roark 1"]))
+        assert d["later"] == pytest.approx(scale * max(0.0, drops["Gym Leader Gardenia 1"]))
+    assert any(d["now"] > 0 for d in details)
+    rollouts = {}
+    worth(SMALL, "Gym Leader Roark 1", "Chimchar", "Male", fights=ONE_FIGHT, cache=rollouts, **FAST)
+    assert rollouts and not set(cache) & set(rollouts)
 
 
 def test_lone_member_is_worth_the_whole_fight():

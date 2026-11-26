@@ -7,6 +7,7 @@ short searches of sampled sub-battles. A party is a list of Pokemon dicts with P
 import hashlib
 import json
 import math
+import os
 import random
 import numpy as np
 from DataBase.loader import pkDB, moveDB, itemDB
@@ -411,24 +412,38 @@ CACHE_MAX = 200_000  # cached sub-battles kept, the oldest go first
 # The effect that counts as an average Pokemon (worth 100). Gate W1 (2026-11-19) measured it on the bench
 # set's cost-sample teams: the mean raw effect of 141 members (your call)
 D_REF = 0.0290
+# With the network (the app's way since 2026-11-25): a sub-battle is a NET_ITERATIONS search with it, and
+# a later split's sets come straight from the table. Its effects have their own scale: D_REF_NET is the
+# same mean raw effect on the same teams (benchmarks/worth_net.py, arm net50-table; docs/WORTH_LOG.md)
+NET_ITERATIONS = 50
+D_REF_NET = 0.0352
 _KEYS = ("name", "gender", "level", "ability", "nature", "moves", "ivs", "item", "friendship", "exp")  # no move_worth
 
 
-def _mini_key(mine, foes, terrain, iterations):
-    """What decides a sub-battle's value, as a short hash: both sides in order, the terrain, the budget"""
+def net_tag(net):
+    """What names a network in a sub-battle's cache key: its weights file, so another network starts afresh.
+    None for rollouts, whose keys stay as they were"""
+    return None if net is None else "net:" + os.path.basename(net.path or "")
+
+
+def _mini_key(mine, foes, terrain, iterations, tag=None):
+    """What decides a sub-battle's value, as a short hash: both sides in order, the terrain, the budget,
+    and the network that searched it (tag, net_tag's)"""
     mine = [{k: m.get(k) for k in _KEYS} for m in mine]
-    text = json.dumps([CACHE_VERSION, mine, foes, terrain, iterations], sort_keys=True)
+    text = json.dumps([CACHE_VERSION, mine, foes, terrain, iterations] + ([tag] if tag else []),
+                      sort_keys=True)
     return hashlib.sha256(text.encode()).hexdigest()[:20]
 
 
-def _search_value(mine, foes, terrain, iterations, seed):
+def _search_value(mine, foes, terrain, iterations, seed, net=None):
     """The value of the first move a short search picks (its most visited one) in mine against foes. No
-    trainer items: a boss's four Full Restores on three Pokemon would decide the sub-battle"""
+    trainer items: a boss's four Full Restores on three Pokemon would decide the sub-battle. net: the leaves
+    are the network's values (UCB, no policy), None: rollouts"""
     battle = build_battle([{k: m.get(k) for k in _KEYS} for m in mine], foes, (), terrain)
     seed_all(seed)
     state = GameState(battle)
     root = Node(state)
-    mcts_loop(root, state, max_iterations=iterations, terminal_iterations=10**9)
+    mcts_loop(root, state, max_iterations=iterations, terminal_iterations=10**9, net=net)
     stats = root.stats
     if stats is None:
         value = root.total_value / max(1, root.visits)
@@ -454,7 +469,7 @@ def _mean(values):
     return sum(values) / len(values) if values else 0.0
 
 
-def _fight_effects(team, trainer, samples, iterations, cache, stop, tick):
+def _fight_effects(team, trainer, samples, iterations, cache, stop, tick, net=None):
     """(effects, pairs) in a fight. A member's effect: the mean value of the sampled sub-battles it is in, less
     the mean of those it sits out of (a party of one: less a loss). A pair's: what the two add together beyond
     what each adds alone, mean(both) - mean(only i) - mean(only j) + mean(neither), 0 when a group has no
@@ -471,10 +486,10 @@ def _fight_effects(team, trainer, samples, iterations, cache, stop, tick):
         slots = [order[i] for i in mine_idx]
         mine = [team[i] for i in slots]
         foes = [entry["team"][i] for i in foe_idx]
-        key = _mini_key(mine, foes, terrain, iterations)
+        key = _mini_key(mine, foes, terrain, iterations, net_tag(net))
         value = cache.get(key)
         if value is None:
-            value = cache[key] = _search_value(mine, foes, terrain, iterations, int(key[:7], 16))
+            value = cache[key] = _search_value(mine, foes, terrain, iterations, int(key[:7], 16), net)
         for i in range(len(team)):
             (inside[i] if i in slots else outside[i]).append(value)
         played.append((set(slots), value))
@@ -490,7 +505,7 @@ def _fight_effects(team, trainer, samples, iterations, cache, stop, tick):
 
 
 def worth(party, trainer, starter, player, samples=SAMPLES, iterations=ITERATIONS, k=REGULARS_PER_SPLIT,
-          cache=None, progress=None, stop=None, fights=None, set_budget=None, set_rows=None):
+          cache=None, progress=None, stop=None, fights=None, set_budget=None, set_rows=None, net=None):
     """(w, details) for a party of my Pokemon dicts, before a fight with trainer (WORTH_PLAN.md decision 7).
     Every fight left in the run is sampled as short searches of sub-battles (three of mine against three of
     the foe's), later splits with the party projected to them. w: one int per member, in party order, 0 to
@@ -501,7 +516,10 @@ def worth(party, trainer, starter, player, samples=SAMPLES, iterations=ITERATION
     changed. progress(done, total) is called after each sub-battle; stop() returning True ends early with
     None. fights replaces fight_list's (trainer, weight) pairs, for tests. A later split's sets come from
     SearchEngine/sets.py (Step 4b): set_budget is its Budget (None: sets.BUDGET), set_rows its table (None:
-    DataBase/SetTable.json)"""
+    DataBase/SetTable.json). net (a NeuralNetwork.inference.Net, the app's way, with iterations
+    NET_ITERATIONS): every sub-battle is searched with the network at the leaves, each later split's set comes
+    straight from the table (sets.table_set, no judge battles), and the scale is D_REF_NET. None: rollouts,
+    judged sets, D_REF"""
     from SearchEngine.sets import project_sets, BUDGET, Stopped
     if fights is None:
         fights = fight_list(trainer, starter, player, k)
@@ -532,7 +550,7 @@ def worth(party, trainer, starter, player, samples=SAMPLES, iterations=ITERATION
                 split_fights = [(t, wt) for t, wt in fights if TRAINERS[t]["split"] == split]
                 try:
                     projected[split] = project_sets(party, split, split_fights, set_budget or BUDGET, cache, stop,
-                                                    tick, set_rows, samples, iterations)
+                                                    tick, set_rows, samples, iterations, net)
                 except Stopped:
                     return None
                 for i, mon in enumerate(projected[split]):
@@ -540,7 +558,7 @@ def worth(party, trainer, starter, player, samples=SAMPLES, iterations=ITERATION
                                      "moves": [[m, mon.get("move_worth", {}).get(m)] for m in mon["moves"]],
                                      "item": [mon.get("item"), mon.get("item_worth")],
                                      "source": mon.get("set_source")})
-        out = _fight_effects(projected[split], foe, samples, iterations, cache, stop, tick)
+        out = _fight_effects(projected[split], foe, samples, iterations, cache, stop, tick, net)
         if out is None:
             return None
         effects, fight_pairs = out
@@ -557,7 +575,7 @@ def worth(party, trainer, starter, player, samples=SAMPLES, iterations=ITERATION
                 later[i] += share
     while len(cache) > CACHE_MAX:
         del cache[next(iter(cache))]
-    scale = 100 / D_REF
+    scale = 100 / (D_REF if net is None else D_REF_NET)
     w = [min(WORTH_CAP, round(scale * (now[i] + later[i]))) for i in range(n)]
     details = [{"now": scale * now[i], "later": scale * later[i], "drops": drops[i], "plans": plans[i],
                 "pairs": pairs[i]} for i in range(n)]

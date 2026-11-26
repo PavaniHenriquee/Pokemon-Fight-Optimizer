@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 import numpy as np
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from Models.idx_const import Pok, POK_LEN, Move, MOVE_STRIDE, WORTH_CAP
+from Models.idx_const import Pok, POK_LEN, Move, MOVE_STRIDE, WORTH_CAP, DEFAULT_WORTH
 from Models.helper import ActionType
 from Engine.engine_helper import SPITE_PP
 from SearchEngine.models import (
@@ -30,12 +30,15 @@ from SearchEngine.models import (
 )
 from SearchEngine.my_mcts import (
     _select_expand, _select_expand_puct, _evaluate_leaf, _policy_leaf, _backprop, find_best_terminal_node,
+    mcts_loop,
 )
-from SearchEngine.helper import prune_dominated, _truncate_subtree
+from SearchEngine.helper import SettledPick, prune_dominated, _truncate_subtree
 from Utils.jit import njit
 from Utils.memory import physical_memory
 from Utils.build import build_battle, MY_FRIENDSHIP
-from SearchEngine.worth import worth as compute_worth_values, fight_list, D_REF as WORTH_D_REF
+from SearchEngine.worth import (
+    worth as compute_worth_values, fight_list, D_REF_NET as WORTH_D_REF, NET_ITERATIONS as WORTH_ITERATIONS,
+)
 from NeuralNetwork.scenarios import TRAINERS as SCENARIO_TRAINERS, base_form
 from NeuralNetwork.inference import Net, pack, pack_policy
 from NeuralNetwork.weights import load as load_weights
@@ -177,6 +180,7 @@ class Session:
         self.iterations = 0
         self.running = True
         self.stopped_by: str | None = None  # "converged" or "memory", None for Stop and a cap
+        self.settled = False  # the pick and its value stopped changing (SettledPick), the search goes on
         self.error: str | None = None
         self.stop_event = threading.Event()
         self.thread: threading.Thread | None = None
@@ -513,6 +517,7 @@ def _mcts_worker(session: Session, root_state: GameState) -> None:
         _seed_all(session.seed)
         root = session.root
         policy = session.net is not None and session.net.policy is not None
+        pick = SettledPick(CHECK_EVERY) if policy else None  # only measured with the policy
 
         for i in range(sys.maxsize if session.max_iterations is None else session.max_iterations):
             if session.stop_event.is_set():
@@ -531,6 +536,8 @@ def _mcts_worker(session: Session, root_state: GameState) -> None:
             if i % CHECK_EVERY == 0 and i > 0:
                 terminal_node, _, _ = find_best_terminal_node(root)
                 _ = prune_dominated(root)
+                if pick is not None:
+                    session.settled = pick.check(root)
                 if terminal_node.snapshot.terminal and terminal_node.visits >= CONVERGED_VISITS:
                     session.stopped_by = "converged"
                     print(f"[MCTS] converged at {i:,} iterations")
@@ -621,7 +628,10 @@ def _warm_up() -> None:
             session = Session(Node(state), battle.copy(), _WARMUP_CONFIG.iterations)
             session.net = net
             _mcts_worker(session, state)
-        # Rollouts: the worth computation's searches, and the searches when the network didn't load
+            # The worth computation's searches: the network's values without the policy
+            mcts_loop(Node(state), state, max_iterations=min(WORTH_ITERATIONS, _WARMUP_CONFIG.iterations),
+                      terminal_iterations=10**9, net=net)
+        # Rollouts: the searches when the network didn't load
         _mcts_worker(Session(Node(state), battle.copy(), _WARMUP_CONFIG.iterations), state)
         print(f"[warm-up] engine ready in {time.perf_counter() - t0:.1f}s")
     except Exception:
@@ -689,12 +699,20 @@ def _save_worth_cache() -> None:
         traceback.print_exc()
 
 
+WORTH_NO_NETWORK = f"The network didn't load, so worth isn't computed: every member counts as {DEFAULT_WORTH}"
+
+
 def _worth_worker(job: WorthJob, team: list[dict], req: WorthRequest) -> None:
     def progress(done, total):
         job.done, job.total = done, total
     try:
+        net = _search_net()
+        if net is None:
+            job.error = WORTH_NO_NETWORK
+            return
         out = compute_worth_values(team, req.trainer, base_form(req.starter), req.player,
-                                   cache=_load_worth_cache(), progress=progress, stop=job.stop_event.is_set)
+                                   cache=_load_worth_cache(), progress=progress, stop=job.stop_event.is_set,
+                                   net=net, iterations=WORTH_ITERATIONS)
         if out is not None:
             values, details = out
             scale = 100 / WORTH_D_REF
@@ -1008,6 +1026,7 @@ async def ws_endpoint(ws: WebSocket) -> None:
                         "iterations": iterations,
                         "running": sess.running,
                         "stopped_by": sess.stopped_by,
+                        "settled": sess.settled,
                         "error": sess.error,
                         "compiling": _warmup_running,
                         "worth": _worth_status(),
@@ -1020,6 +1039,7 @@ async def ws_endpoint(ws: WebSocket) -> None:
                         "iterations": iterations,
                         "running": sess.running,
                         "stopped_by": sess.stopped_by,
+                        "settled": sess.settled,
                         "error": sess.error,
                         "compiling": _warmup_running,
                         "worth": _worth_status(),

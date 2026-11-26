@@ -1,6 +1,7 @@
 """SearchEngine: structural checks only (no golden data, no tuning values asserted),
 so the search can keep changing without rewriting these"""
 import random
+from types import SimpleNamespace
 import numpy as np
 import pytest
 from SearchEngine.models import (
@@ -23,7 +24,9 @@ from SearchEngine.mcts_eval import (
 from SearchEngine.my_mcts import (
     _select_expand, _backprop, _evaluate_leaf, _rollout, mcts_loop, recursive_backup, print_best_path, wilson_lower_bound,
 )
-from SearchEngine.helper import find_best_terminal_node, prune_dominated
+from SearchEngine.helper import (
+    SettledPick, find_best_terminal_node, prune_dominated, SETTLED_DRIFT, SETTLED_FLAT, SETTLED_LEAD, SETTLED_SHARE,
+)
 from Models.idx_const import (
     Pok, Move, Field, Item, ITEM_LEN, SIDE_WISH_TURNS, SIDE_FUTURE_TURNS, SIDE_FUTURE_DAMAGE, POK_LEN,
     DEFAULT_WORTH,
@@ -1391,6 +1394,44 @@ def test_mcts_loop_small_search(capsys):
     recursive_backup(root)
     print_best_path(root, root_state.battle_array, max_depth=3)
     assert "Best at depth 0" in capsys.readouterr().out
+
+
+CHECK = 2500
+LEAD, FLAT = SETTLED_LEAD // CHECK, SETTLED_FLAT // CHECK  # checks after the first
+
+
+def _checks(*rows):
+    """SettledPick's answer after each row: (how many checks, the first action's share of the visits, its value)"""
+    pick, n, out = SettledPick(CHECK), 0, []
+    for count, share, value in rows:
+        for _ in range(count):
+            n += CHECK
+            stats = np.zeros((N_SLOTS, STATS_COLS))
+            stats[0, :2] = n * share, n * share * value
+            stats[3, :2] = n * (1 - share), n * (1 - share) * 0.1
+            out.append(pick.check(SimpleNamespace(stats=stats)))
+    return out
+
+
+@pytest.mark.parametrize("share, after", [(SETTLED_SHARE + 0.01, LEAD), (SETTLED_SHARE - 0.01, FLAT)])
+def test_a_pick_settles_once_its_value_holds_still(share, after):
+    """SETTLED_LEAD iterations for an action with SETTLED_SHARE of the visits, SETTLED_FLAT for any other"""
+    out = _checks((FLAT + 5, share, 0.5))
+    assert out.index(True) == after and all(out[after:])
+
+
+def test_a_pick_that_moves_isnt_settled():
+    """Its value climbs more than SETTLED_DRIFT within the window, then settles again where it stops"""
+    out = _checks((LEAD + 1, 0.9, 0.5), (1, 0.9, 0.5 + 2 * SETTLED_DRIFT), (LEAD + 1, 0.9, 0.5 + 2 * SETTLED_DRIFT))
+    assert out[LEAD] and not any(out[LEAD + 1:2 * LEAD + 1]) and all(out[2 * LEAD + 1:])
+    climb = _checks(*((1, 0.9, 0.3 + 0.1 * SETTLED_DRIFT * k) for k in range(2 * FLAT)))
+    assert not any(climb)
+
+
+def test_a_new_pick_starts_over():
+    """Another action takes the most visits with the same value: the window counts from there"""
+    out = _checks((LEAD + 1, 0.9, 0.1), (LEAD + 2, 0.1, 0.1))
+    assert out[LEAD] and not any(out[LEAD + 1:2 * LEAD + 1]) and out[2 * LEAD + 1]
 
 
 @pytest.mark.parametrize("vol, field, packed, moves", [

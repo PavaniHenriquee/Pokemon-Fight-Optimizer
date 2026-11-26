@@ -17,8 +17,9 @@ A round screens its candidates on the heaviest targets once, then judges the bes
 At party level, one-copy items go to the member that loses the most without them, and support sets
 (packages.SUPPORT: screens, Baton Pass, hazards outside a gauntlet...) are judged in the split's main 3v3
 sub-battles, after every member has its own set. The table (DataBase/SetTable.json, SearchEngine/set_table.py)
-holds the best few sets per species, ability and split; the app judges that shortlist with the real member
-and searches only when the table has no row for it.
+holds the best few sets per species, ability and split; choose_set judges that shortlist with the real member
+and searches only when the table has no row for it. With the network (worth's `net`, the app since 2026-11-25)
+table_set takes the row's best set as it is, with no judge battles.
 """
 import hashlib
 import json
@@ -38,7 +39,7 @@ from SearchEngine.packages import (
 )
 from SearchEngine.worth import (
     move_pool, item_pool, project_pokemon, _scores, _relevant, _move_row, _weight, _KEYS, _samples, _mini_key,
-    _search_value, _mean, SAMPLES, ITERATIONS, RELEARNER_SPLIT, is_status,
+    _search_value, _mean, SAMPLES, ITERATIONS, RELEARNER_SPLIT, is_status, net_tag,
 )
 from Utils.build import build_battle
 from Models.constants import _MOVE_TYPE
@@ -448,6 +449,36 @@ def choose_set(mon, split, fights, items, budget=BUDGET, cache=None, stop=None, 
             "pool": pool, "source": source}
 
 
+def table_set(mon, split, fights, items, _budget=None, _cache=None, _stop=None, rows=None):
+    """choose_set without judge battles (worth with the network): the table row's best set by its score whose
+    moves are all in the member's pool and whose item the run has, with the row's move worths. No row entry
+    fits (an item the run lacks, a move it can't have yet): its projected moves, source "moves". Takes
+    choose_set's arguments, so it can stand in for it"""
+    rows = table() if rows is None else rows
+    foes = [p for t, _ in fights for p in TRAINERS[t]["team"]]
+    base = project_pokemon(mon, split, foes)
+    base.pop("move_worth", None)
+    pool = move_pool(mon, base["name"], mon.get("level", 5), base["level"], split)
+    usable = {m for m in pool if not lucky(m)}
+    row = rows.get(row_key(base["name"], base["ability"], split)) or ()
+    fits = [e for e in row
+            if all(m in usable for m in e["moves"]) and (not e.get("item") or e["item"] in items)]
+    if fits:
+        ranked = sorted(((e["score"], as_set(e["moves"], e.get("item"))) for e in fits),
+                        key=lambda x: (-x[0], _order(x[1])))
+        best = ranked[0][1]
+        entry = next((e for e in fits if as_set(e["moves"], e.get("item")) == best and "move_worth" in e),
+                     None)
+        move_worth = dict(entry["move_worth"]) if entry else {m: None for m in best[0]}
+        item_worth = entry.get("item_worth") if entry else None
+        source = "table"
+    else:
+        best = _no_luck(as_set(base["moves"], mon.get("item") if mon.get("item") in items else None))
+        ranked, move_worth, item_worth, source = [(0.0, best)], {m: None for m in best[0]}, None, "moves"
+    return {"mon": with_set(base, best), "ranked": ranked, "move_worth": move_worth, "item_worth": item_worth,
+            "pool": pool, "source": source}
+
+
 def _one_round(budget):
     return replace(budget, rounds=1)
 
@@ -505,11 +536,11 @@ class _SubBattles:
     """The main fight's sampled 3v3 sub-battles, the estimator's own (same samples, budget and cache), for the
     team-level checks: a set that stays costs nothing more when the estimator plays them"""
 
-    def __init__(self, chosen, fights, cache, stop, samples, iterations):
+    def __init__(self, chosen, fights, cache, stop, samples, iterations, net=None):
         self.trainer = main_fight(fights)
         self.entry = TRAINERS[self.trainer]
         self.terrain = self.entry.get("terrain", "plain")
-        self.cache, self.stop, self.iterations = cache, stop, iterations
+        self.cache, self.stop, self.iterations, self.net = cache, stop, iterations, net
         n = len(chosen)
         order = sorted(range(n), key=lambda i: chosen[i]["mon"]["name"])
         self.picks = [([order[i] for i in mine_idx], foe_idx)
@@ -527,21 +558,23 @@ class _SubBattles:
                 raise Stopped
             mine = [team[s] for s in slots]
             foes = [self.entry["team"][f] for f in foe_idx]
-            key = _mini_key(mine, foes, self.terrain, self.iterations)
+            key = _mini_key(mine, foes, self.terrain, self.iterations, net_tag(self.net))
             if key not in self.cache:
-                self.cache[key] = _search_value(mine, foes, self.terrain, self.iterations, int(key[:7], 16))
+                self.cache[key] = _search_value(mine, foes, self.terrain, self.iterations, int(key[:7], 16),
+                                                self.net)
             values.append(self.cache[key])
         return _mean(values)
 
 
-def check_items(chosen, fights, copies, budget, cache, stop=None, samples=SAMPLES, iterations=ITERATIONS):
+def check_items(chosen, fights, copies, budget, cache, stop=None, samples=SAMPLES, iterations=ITERATIONS,
+                net=None):
     """The team-level item check: a duel or a chain can't switch, so a Choice lock, a Focus Sash or Leftovers
     weigh differently in a real battle. For each member (by species name), its best judged set with another
     item that has a copy left replaces its set when the mean value of the main fight's sub-battles with it in
     them (Budget.support_samples of them) rises by Budget.item_gain. "item_check" records the comparison"""
     if budget.support_samples <= 0 or not chosen:
         return
-    subs = _SubBattles(chosen, fights, cache, stop, samples, iterations)
+    subs = _SubBattles(chosen, fights, cache, stop, samples, iterations, net)
     left = dict(copies)
     for c in chosen:
         if c["mon"].get("item"):
@@ -566,13 +599,14 @@ def check_items(chosen, fights, copies, budget, cache, stop=None, samples=SAMPLE
             _take(c, alt)
 
 
-def add_support(chosen, fights, items, budget, cache, stop=None, samples=SAMPLES, iterations=ITERATIONS):
+def add_support(chosen, fights, items, budget, cache, stop=None, samples=SAMPLES, iterations=ITERATIONS,
+                net=None):
     """Support sets, judged at team level: for each member (by species name), each support package it can run
     replaces its least worth moves, and the best one stays when the mean value of the main fight's sampled
     sub-battles with it in them rises by Budget.support_gain (_SubBattles)"""
     if budget.support_samples <= 0 or not chosen:
         return
-    subs = _SubBattles(chosen, fights, cache, stop, samples, iterations)
+    subs = _SubBattles(chosen, fights, cache, stop, samples, iterations, net)
     n = len(chosen)
     for i in sorted(range(n), key=lambda i: (chosen[i]["mon"]["name"], i)):
         c = chosen[i]
@@ -598,20 +632,24 @@ def add_support(chosen, fights, items, budget, cache, stop=None, samples=SAMPLES
 
 
 def project_sets(party, split, fights, budget=BUDGET, cache=None, stop=None, tick=None, rows=None,
-                 samples=SAMPLES, iterations=ITERATIONS):
+                 samples=SAMPLES, iterations=ITERATIONS, net=None):
     """The party as it would be by a later split, each member with its set against the split's fights
     (worth.project's place, WORTH_PLAN.md Step 4b): "move_worth", "item_worth" and "set_source" say how it
-    was chosen. tick() after each member. Raises Stopped when stop() says so"""
+    was chosen. tick() after each member. Raises Stopped when stop() says so. net (worth's): each set straight
+    from the table (table_set), and the team checks' sub-battles searched with the network"""
     cache = {} if cache is None else cache
     items = item_pool(party, split)
     chosen = []
     for mon in party:
-        chosen.append(choose_set(mon, split, fights, items, budget, cache, stop, rows))
+        if net is None:
+            chosen.append(choose_set(mon, split, fights, items, budget, cache, stop, rows))
+        else:
+            chosen.append(table_set(mon, split, fights, items, rows=rows))
         if tick is not None:
             tick()
     share_items(chosen, items)
-    check_items(chosen, fights, items, budget, cache, stop, samples, iterations)
-    add_support(chosen, fights, items, budget, cache, stop, samples, iterations)
+    check_items(chosen, fights, items, budget, cache, stop, samples, iterations, net)
+    add_support(chosen, fights, items, budget, cache, stop, samples, iterations, net)
     out = []
     for c in chosen:
         mon = dict(c["mon"], move_worth=c["move_worth"], item_worth=c["item_worth"], set_source=c["source"])

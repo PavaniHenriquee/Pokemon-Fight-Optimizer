@@ -1,10 +1,14 @@
-# Pokemon Worth: Implementation Plan
+# Pokemon worth: log
+
+The plan as it stood in `WORTH_PLAN.md` until 2026-11-25, its text unchanged and one heading level down. What the code cites as "WORTH_PLAN.md Step N" or "decision N" is here. Where it says what's next, what's pending or not decided yet, it's out of date: `docs/WORTH_PLAN.md` is the current one. Step 7's network work is also in `docs/NN_LOG.md` and `docs/NN_MEASUREMENTS.md`. The last section, "Worth with the network", is new since (2026-11-25).
+
+## Implementation plan
 
 Plan written 2026-11-16, revised the same day (worth in the battle state, real magnitudes). Goal: give each of
 my Pokemon a **worth**, so the search knows how much each death costs: which one to sacrifice when one is
 forced, and whether a risk of losing this one is worth taking.
 
-## How to use this file across sessions
+### How to use this file across sessions
 
 - Start a session with: "Read `WORTH_PLAN.md` and `CLAUDE.md`, then do Step N."
 - Steps run in order. Each starts with a short note of what will change and waits for your OK (CLAUDE.md), and
@@ -37,14 +41,14 @@ forced, and whether a risk of losing this one is worth taking.
 how the search plays (two deaths can beat one), so data made without it teaches the network the old values.
 Stage A's Roark data stays the proof of concept it already is.
 
-## The problem
+### The problem
 
 `evaluate_terminal` (`SearchEngine/mcts_eval.py`) only counts deaths: a clean win is 1.0, a win with one death
 0.57, each further death -0.10, a loss 0. Losing the team's ace scores the same as losing its weakest member
 (`KNOWN_GAPS.md`, Search; `docs/NN_LOG.md`, Step 1a's notes). So the search can't pick the right sacrifice, and
 it can't tell a risk to the ace from a risk to fodder.
 
-## Design decisions
+### Design decisions
 
 1. **(your call) Worth is computed by the app, with a manual override.**
 2. **(your call) It is measured on the rest of the run,** against bosses and some regular trainers.
@@ -133,23 +137,23 @@ The rest are proposals until you OK them.
     generation draws each scenario's worths at random from the spread Step 5 measures. The search that plays
     the battle uses them, and each shard row records which slots ended dead.
 
-## Steps
+### Steps
 
-### Step 1: `Pok.WORTH` and the weighted death cost (done 2026-11-16)
+#### Step 1: `Pok.WORTH` and the weighted death cost (done 2026-11-16)
 
 `Pok.WORTH` sits after `BASE_IV_SPEED`; `to_battle_array` writes `DEFAULT_WORTH` (100, `idx_const.py`) into each
 of my Pokemon, the foe's stay 0. `evaluate_terminal` uses `dead_worth` and `MIN_WIN_VALUE` (0.05), written as
 `0.67 - 0.1 · Σw / 100` so worth 100 is bit-identical to the old values (tested); golden moved only in hashes.
 Since 2026-11-19 (decision 5) it is `0.90 - 0.33 · Σw / 100`. Step 2's override writes the slot after the array is built. Every old shard and weights file is refused.
 
-### Step 2: manual worth in Setup and the API (done 2026-11-16)
+#### Step 2: manual worth in Setup and the API (done 2026-11-16)
 
 `PokemonConfig.worth` (0 to `WORTH_CAP` 400, None = 100); `build_battle` writes it for my team only, so
 `NeuralNetwork/scenarios.py` can pass worths the same way in Step 6. Setup's card has a Worth box under or beside
 Level (empty = 100), kept in the party state only. `/continue_from_node` rebuilds from the session's root array,
 so worth carries over. Step 4's Compute fills `worth` on the party members.
 
-### Step 3: fight list and party projection (done 2026-11-16)
+#### Step 3: fight list and party projection (done 2026-11-16)
 
 `SearchEngine/worth.py`: `fight_list` (78 fights from Roark for a Chimchar / Male run; a fight met in variants,
 like the Elite Four's and Cynthia's 1-1 to 1-4, shares its weight between them; since 2026-11-19 the trainer's own
@@ -157,7 +161,7 @@ fight keeps only the trainer, the variant met, at the whole weight) and `project
 one with more than one evolution its gender could take, so a female Kirlia still becomes Gardevoir. Exp moves to
 the new level's start. RP's Onix evolves with a Metal Coat, so it waits for the split that reaches one.
 
-### Step 4: estimator, endpoint, Compute button (done 2026-11-16, reworked the same day)
+#### Step 4: estimator, endpoint, Compute button (done 2026-11-16, reworked the same day)
 
 **(your call, 2026-11-16) Sampled 3v3 searches, not rollouts.** Rollouts from a boss's start state are mostly lost
 by a party at the level cap, so bosses read 0 for everyone. A full 6v6 search reads well (Roark: Roserade +0.57,
@@ -193,7 +197,7 @@ Garchomp and Mamoswine for Volkner: Garchomp's worth went from 37 to 209 just by
   the strongest pair, +0.20 to +0.23, in both parties without a Garchomp. With Garchomp, worth 308 with
   Earthquake against Volkner, Gyarados's best partner became Staraptor.
 
-### Step 4b: sets by split (code done 2026-11-17, table built 2026-11-18, redone 2026-11-19)
+#### Step 4b: sets by split (code done 2026-11-17, table built 2026-11-18, redone 2026-11-19)
 
 `SearchEngine/packages.py` (mining with lift ≥ 3 on ≥ 3 distinct sets and ≥ 2 species, a (move, move) pair needs a
 status move, triangles merge; the hand list; `SUPPORT`), `SearchEngine/sets.py` (judge, search, party level),
@@ -299,7 +303,7 @@ status move, triangles merge; the hand list; `SUPPORT`), `SearchEngine/sets.py` 
   Gyarados Aqua Tail / Earthquake / Iron Head / Thrash @ Choice Band; Fantina's Luxray Thunderbolt / Crunch /
   Facade / Double Team @ Chesto Berry. Fillers and weak items come out of noise (`KNOWN_GAPS.md`).
 
-### Step 5: Gate W1 (done 2026-11-19)
+#### Step 5: Gate W1 (done 2026-11-19)
 
 `benchmarks/worth_gate.py` (`python -m benchmarks.run worthgate --long`): calibration, the sacrifice, risk and
 clean-line positions (`benchmarks/worth_positions.py`) and the arena. Passed 2026-11-19 (your call), D_REF 0.0290.
@@ -343,7 +347,7 @@ call). Gate W1 passed (your call).
 - The worth 100 arm won 0.925, below 2026-11-16's 0.963 (outside today's CI, 0.873-0.957). Not looked into; the
   new cost is one candidate, since a win with two deaths at worth 100 is now worth much less.
 
-### Step 6: data generation (done 2026-11-19)
+#### Step 6: data generation (done 2026-11-19)
 
 Sampler version 3 (`NeuralNetwork/scenarios.py`): each member's worth comes from `NeuralNetwork/data/worth_spread.json`,
 drawn after the team (Gate W1's members without the Champion split's 16, your call: 125 values, 13 / 36 / 93 / 158 /
@@ -359,7 +363,7 @@ states/h (Stage A 412k), 0.28 KB/state, 36% of draws dropped as nearly decided (
   only and sums to Σ d · counts[1 + d]. 11 of the 125 worths are 258 or more, where one death puts a win at the 0.05
   floor, so decision 12's inexact spot binds more often than at worth 100.
 
-### Step 7: the network (with Stage B's training)
+#### Step 7: the network (with Stage B's training)
 
 **(your call, 2026-11-20) The 7 classes stay and a who head is added; the 3-class design was dropped.** On
 843 shards of Stage B's data, 5.6% of wins end on the 0.05 floor (mostly 3-5 deaths), and there a plain sum
@@ -398,7 +402,7 @@ deaths at 100: 0.90 - 1.32), and flooring the total doesn't help, since the floo
   (`docs/NN_MEASUREMENTS.md`). Waiting for your call.
 - Then Gate 2 per split and the estimator switch from decision 10.
 
-## Open (your call)
+### Open (your call)
 
 - K regular trainers per split (3), R (1000) and the cap (400).
 - Whether far splits should count less after all. With no discount the late game has the most bosses, so it
@@ -408,14 +412,92 @@ deaths at 100: 0.90 - 1.32), and flooring the total doesn't help, since the floo
   empty.
 - Whether worth lost, or each slot's share of deaths, should show in Analyze.
 
-## Noticed, not changed
+### Noticed, not changed
 
 - `propagate_stable_values` (`SearchEngine/my_mcts.py`) has its own `0.1 * avg_dead`. Only the CLI `mcts()`
   print path uses it, so it stays as it is.
 
-## Pending edits to other files
+### Pending edits to other files
 
 Not made yet (see "How to use this file"). Each is done in the step named.
 
 - (done 2026-11-20) `NN_PLAN.md`: the 7-class value head decision now has Step 7's who head (Step 7).
 - `CLAUDE.md`: a line for this file under "Notes files" (not decided, ask first).
+
+## Worth with the network (2026-11-25)
+
+Why: a fresh worth took 11 to 41 minutes a team on the 7800X3D (`docs/WORTH_TABLE.md`), about 45 for the README's
+Roark party, and more on a slower PC. Your call (2026-11-25): it has to take seconds, also on a weaker work PC;
+the battles get the compute. A missing network gives everyone worth 100 (your call), not the slow way.
+
+**Where the time went.** The README's Roark party (Prinplup, Marshtomp, Luxio, Riolu, Cubone, Bulbasaur), Roark's
+fight plus Byron's split (5 of its 48 fights), empty cache: 414 s. Sub-battles 257 s (about 1 s each, 3000
+rollout iterations), set judge battles 112 s (1,782 of them, 63 ms each), the item and support checks 43 s. The
+progress counter counts a member's set as one step, so it stalls for minutes during the set work.
+
+**Measured** with `python -m benchmarks.worth_net` (`benchmarks/results/2026-11-25_*_worth_net_*.md`), nothing in
+the app changed: the network and the table-only sets are patched in, in the worker processes. "net" is
+`loop_gen3_policy`'s value of a sub-battle's start, "net N" a search of N iterations with it (UCB with network
+leaves, as the data's searches), "rollout 3000" today's.
+
+Member effects against played battles (`effects`), the test that counts, since a member's effect is what worth
+sums. 20 fights, one per team of three or more, its split drawn first (Champion 7, Byron 4, Candice 3, Maylene,
+Wake and Volkner 2 each, none from Roark to Fantina), 90 members. Each of a fight's 60 sub-battles was played 8
+times by a 1000-iteration network search per decision, and each member's effect taken from those values (the two
+halves of the seeds correlate 0.94):
+
+| Sub-battle value | Pearson | Spearman | mean abs error | same best member | ms per sub-battle |
+| --- | --- | --- | --- | --- | --- |
+| rollout 3000 (today) | 0.656 | 0.695 | 0.087 | 14 of 20 | 207 |
+| net | 0.642 | 0.614 | 0.090 | 11 of 20 | 0.014 |
+| net 50 | 0.725 | 0.662 | 0.082 | 15 of 20 | 2.8 |
+| net 100 | 0.728 | 0.671 | 0.082 | 15 of 20 | 4.7 |
+| net 200 | 0.733 | 0.685 | 0.080 | 15 of 20 | 9 |
+| net 1000 | 0.773 | 0.722 | 0.073 | 14 of 20 | 50 |
+
+- net 50 and net 100 were scored afterwards on the same saved played values (the estimates only, a scratch
+  script). The times per sub-battle are the `referee` run's mean.
+- With 90 members, a difference under about 0.1 in correlation is noise. The referee plays with the network, so
+  it may lean toward the network's view.
+
+Single sub-battles (`referee`): 108, three per team, 63 of them from the Champion split, each played 16 times.
+Played mean 0.36; rollout 3000 reads 0.12 on average, the network 0.25. Pearson / Spearman with played: rollout
+3000 0.73 / 0.90, net 0.68 / 0.70, net 200 0.77 / 0.82, net 1000 0.83 / 0.88. Rollouts rank single sub-battles
+best but read far too low; on member effects (above) that advantage is gone.
+
+Against today's worths (`agree`): Gate W1's 36 teams, 141 members, today's worths from
+`NeuralNetwork/data/worth_members.json`. Each arm's D_REF is its own members' mean raw effect. "old-sets" plays
+the sets today's run chose, "table" takes each later split's set straight from `DataBase/SetTable.json` (the
+row's best set the member can learn and the run has the item for, no judge battles):
+
+| Arm | D_REF | Spearman with today | same best member | median abs diff | seconds per team (mean / max) |
+| --- | --- | --- | --- | --- | --- |
+| net-old-sets | 0.0361 | 0.637 | 20 of 36 | 36 | 0.7 / 1.3 |
+| net-table | 0.0370 | 0.683 | 21 of 36 | 33 | 1.0 / 2.5 |
+| net50-table | 0.0352 | 0.751 | 21 of 36 | 29 | 5.7 / 12.6 |
+| net200-table | 0.0344 | 0.779 | 21 of 36 | 25 | 21.3 / 48.3 |
+| net-table-600 | 0.0336 | 0.650 | 21 of 36 | 38 | 4.4 / 9.2 |
+
+- The table's sets don't move the worths (net-old-sets against net-table), though they match today's sets in
+  only 232 of 543 (member, split), items in 297. 56 found no row entry that fits (an item the run lacks, a move
+  the member can't have yet) and kept their projected moves, where today runs a full set search.
+- 600 sub-battles per fight instead of 60 didn't get closer to today's: the gap is the value, not the sampling.
+- The spread keeps its shape: net50-table 10 / 33 / 90 / 146 / 248 at 10 to 90%, today's 13 / 36 / 93 / 158 /
+  251.
+- The biggest moves: the Champion split's teams no longer read near 0 (Salamence 13 to 243 in net-table), since
+  the network tells apart fights that rollouts lose every time; a few early aces drop (Chimchar at Roark 355 to
+  154, Grotle at Gardenia 251 to 75).
+- Times are with 8 workers at once, so a little slower than alone, and they vary: net50-table's first run took
+  6.5 / 16.4 s. Its file was deleted by mistake and the run repeated (`2026-11-25_2231`), with the same worths.
+
+**Landed the same day** (your call: no gate, the 50-iteration search). `worth(..., net=)` searches every
+sub-battle with the network for `NET_ITERATIONS` (50), takes a later split's sets from the table as they are
+(`sets.table_set`), and scales by `D_REF_NET` 0.0352; without `net` it's the old way, which the benchmarks keep
+using. The backend passes the app's network; when it doesn't load, the job ends with a message and every member
+stays 100. A sub-battle's cache key carries the network's file name, so `CACHE_VERSION` stays 1 and the old
+rollout entries stay valid for the old way. The progress counter wasn't changed: with table sets the only
+uncounted work is the item and support checks, under a second a split.
+
+In the app (JIT, the README's Roark party, empty cache): 12.7 s for a fresh worth, 1.3 s from the cache. The
+worths moved from 83 / 182 / 81 / 203 / 12 / 142 to 146 / 77 / 68 / 203 / 11 / 177 (Prinplup, Marshtomp, Luxio,
+Riolu, Cubone, Bulbasaur). The tooltip shows the table's sets with their starred moves.

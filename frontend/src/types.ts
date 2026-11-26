@@ -100,6 +100,7 @@ export interface WSMessage {
   iterations: number;
   running: boolean;
   stopped_by?: "converged" | "memory" | null; // why the search ended by itself, null for Stop
+  settled?: boolean; // the best move and its value stopped changing, the search goes on
   error?: string | null; // traceback when the MCTS worker crashed
   compiling?: boolean; // the backend's startup warm-up is compiling / loading the engine
   worth?: WorthStatus | null; // the last worth computation, null before the first

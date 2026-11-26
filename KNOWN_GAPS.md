@@ -156,7 +156,7 @@
 - `Models/battlefield.py` (`Battlefield`) isn't used anywhere, and its `to_np` writes Trick Room and its turns at
   indices 5 and 6, which aren't today's `Field` layout. Left alone.
 
-## Search and Continue
+## Search, Continue and Analyze
 
 - Search: in the death phase `node_key` leaves out my whole side, my side conditions included, so a Future Sight
   the foe set on my side this turn doesn't split nodes there (nor Spikes / Toxic Spikes it set). Rare: my active
@@ -189,19 +189,72 @@
   doesn't see.
 - Continue's Foe PP after Spite: the suggested move is the one the foe used that turn, so when my Spite moved
   first (it hit the move before) the 4 PP land on the wrong move until edited. A Spite Metronome calls isn't seen.
-- Search: a death is priced by `Pok.WORTH`. The network path prices every death at 100 until
-  `WORTH_PLAN.md` Step 7.
 - Search: since decision 5's new cost (2026-11-19), a win where a high-worth Pokemon dies can score below an
   unfinished battle at the depth cap: about 0.10 for a 243 ace (the 0.05 floor from about 258 on), against up
   to 0.35 for `evaluate_terminal`'s HP heuristic. The search could then prefer a line that doesn't finish over
   a win that loses the ace. Not measured.
+- Search: `ROOT_C` costs wins at very low budgets: Roark weak at 200 iterations wins 2.1%, against 8.7% with
+  a root `c` of 0.3. The app runs at least 30,000 unless stopped by hand
+  (`docs/NN_LOG.md`, Step 1a).
+- Search: `prune_dominated`'s 0.88 is hand-set too. Nothing has pointed at it yet. The stop rule's 30,000 visits
+  (`CONVERGED_VISITS`, `backend/main.py`) comes from one measurement, the benchmark fights on two seeds.
+- Search: the stop rule fires early when the best path is short. Roark good at 4 against 2 stops at 42,500
+  iterations with the best move's win chance 2.2 points under its value at 300,000.
+- Search: `benchmarks/search.py` still times the old rule (5,000 visits, 350,000 iterations at most), so its
+  `converged_s` isn't the app's anymore.
+- Search: `mcts_loop` (benchmarks, `python main.py`) prunes every 500 iterations, the backend every 2500,
+  so full-battle numbers prune sooner than the app. Low `c` values could score a bit differently there.
+- Search: at the first turn of Roark weak and Barry 2-P the stop rule never fires, also with the policy
+  (2026-11-25, 600,000 iterations, about 55-75 s), so the app runs until I pick an outcome, press Stop or the
+  memory reserve is reached. "Settled" shows at about 220,000 (Roark weak) and 150,000 (Barry 2-P). With
+  rollouts Roark weak's top action had 12% of the visits, with the policy 91% at 300,000.
+- Search: the win % and deaths on the Best card are too careful, at the "Settled" label 3.4 points low and 0.15 deaths
+  per win too many against played battles, and 3.0 and 0.14 at 300,000 iterations (`docs/NN_MEASUREMENTS.md`,
+  2026-11-25). Most off at 40-80%. The cause isn't measured, and the other moves' numbers rest on about 100 visits each.
+- Search: "Settled" (`SettledPick`) can come before a late change of pick: one of the 420 checked runs, Extra-Candice-1112,
+  lost 0.02 or more. The label goes away when that happens.
+- Search: the memory reserve is only read on Windows (`Utils/memory.py`). Anywhere else a search with no stop
+  rule hit has no ceiling.
+- Auto-continue: the path before the picked outcome is gone, like after Continue from here, so a wrong click
+  can't be taken back.
+- Continue from here: only the foe's PP follows every step of the path. Everything else comes from the node's
+  snapshot, or its parent's when the last step runs again, so it keeps that visit's history for the earlier steps: my
+  own PP (a flinch doesn't show in `node_key`) and hidden counters. If the last step's re-run misses its 100 ms, the
+  foe's last move and my `MIRROR_MOVE` stay the snapshot's visit's too.
+- Search: Struggle as a regular move crashes the search after 2 iterations with `IndexError: tuple index out of
+  range` in `rollout_arr`, cause not traced. The same party without it runs fine. `/pokemon-data` leaves it out, so
+  the move lists don't offer it, and only a box entry already saved with it can reach this.
+- Search: once (2026-11-14, installed app) a search started by Continue stopped answering: no
+  iterations, Stop and Continue unanswered, no error, memory growing, the process still up. Cause unknown.
+  The app now records each search (`prev_search.npz` after a restart) for `python -m backend.replay_search`.
+- Search: `node_key` doesn't see levels or exp. Outcomes of one action that differ only in who gained exp
+  (not in a KO, the foe's slot or HP) would share a node.
+- Analyze: on a death node my fainted active isn't on the plate or the bench strip, so its "+N" and evolution
+  aren't shown there.
+- Analyze: while a search runs, an outcome's "after this move" share can read a little over 100% (100.2% seen on
+  2026-11-25, a row with one outcome). The tree is serialized while the search thread changes it, so the row's total
+  (`_opp_move_rows`, `backend/serializer.py`) and the outcome's own count (`_opp_move_counts`) are read moments
+  apart. A stopped search shouldn't show it (not checked).
+
+## Worth
+
 - Worth: Gate W1's worth 100 arm won 0.925 on 2026-11-19, against 0.963 on 2026-11-16 (outside the new run's
-  CI). Not looked into (`WORTH_PLAN.md` Step 5).
+  CI). Not looked into (`docs/WORTH_LOG.md`, Step 5).
 - Worth: `Models/idx_const.py`'s comment on `DEFAULT_WORTH` still says a death at worth 100 "costs today's 0.10";
   since decision 5's new cost (2026-11-19) it costs 0.33 on top of the 0.10 step.
-- Worth: the first computation for a party takes about 14 minutes (820 s for 6 members from Roark). Later ones
-  reuse the cache (seconds). The projection only uses level-up moves, so a projected member that would learn a
-  TM or hold an item is undervalued.
+- Worth, the rollout way (`worth` without `net`: the benchmarks and Gate W1): a party's first computation takes
+  11 to 41 minutes on the 7800X3D (`docs/WORTH_TABLE.md`'s mean per split, 2026-11-23; the Champion split's
+  about 2), about 45 for the README's Roark party. The app uses the network since 2026-11-25: about 13 s for
+  that party, about 1 s from the cache (`docs/WORTH_LOG.md`, "Worth with the network").
+- Worth with the network had no gate (your call, 2026-11-25): Gate W1's positions and arena weren't played with
+  its worths. It was measured against played-out sub-battles and today's worths only. `benchmarks/worth_gate.py`
+  calls `worth` without `net`, so it still measures the rollout way.
+- Worth with the network: `D_REF_NET` (`SearchEngine/worth.py`) was measured with `loop_gen3_policy`. A new
+  network needs it measured again (`docs/NN_PLAN.md`, Shipping); until then its worths can sit on another scale.
+- Worth: the progress counter (`worth`, `SearchEngine/worth.py`) counts a member's set at a later split as one
+  step, but that step plays its judge battles and the item and support checks play more sub-battles, so the bar
+  stalls for minutes and then jumps (1,603 to 1,607 of 2,928 in 2 minutes, then 2,592 4 minutes later). Only
+  the rollout way: with the network the sets are table lookups and the checks take under a second a split.
 - Worth: the noise floor. A member's effect in a fight is a difference of two means over about 30 sub-battles
   each, and `max(0, effect)` keeps the positive half, so a member that doesn't matter still gets a small
   positive worth over 48 fights. Gate W1 didn't measure it on its own (26 of its 141 members landed under 10,
@@ -210,17 +263,18 @@
   start set, and the projection without foes; the set search judges by MCTS-played battles.
 - Worth: pair effects rest on about 12 sub-battles per group of a fight, so a single fight's pair is noisy;
   only the weighted sum over the run is shown.
-- Worth: the Setup tooltip with later movesets and partners wasn't looked at in the running app (a cold run takes
-  about 14 minutes); the type check passes.
 - Worth: a party that loses every sub-battle of a fight gets about 0 from it for every member (Gate W1's
   Champion split averaged 2 on 2026-11-19). The bench set's Champion and most Volkner teams can't win their full
   battle either, so they also pull D_REF down (0.0290 with them, kept, your call; 0.0327 without). A real party
-  that can't beat a later boss yet, because it's underleveled now, gets nothing from that boss's fight.
+  that can't beat a later boss yet, because it's underleveled now, gets nothing from that boss's fight. With the
+  network (2026-11-25) Gate W1's Champion-split members read more (Salamence 13 to 243): it tells apart fights
+  that rollouts lose every time.
 - Worth: a sub-battle's value (one 3000-iteration search's root value) is well below what the search gets by
   playing it out. Cynthia 1-3's 60 sub-battles (2026-11-19): a strong level-78 team 0.43, played out at 1 s per
   decision 0.83 (60 of 60 won); bench team cost-Champion-002 0.005, played out 0.06 (6 of 60 won). The root
   value is about what a greedy player gets (0.43). Near 0 it flattens every member's effect. Not measured on
-  early splits, so whether D_REF's one scale fits every split is open.
+  early splits, so whether D_REF's one scale fits every split is open. The network's 50-iteration search is
+  closer (2026-11-25, 108 sub-battles: 0.25 on average against 0.36 played out, rollouts 0.12).
 - Worth / Gate W1: the bench set's cost sample is drawn for the network's data, not like a player's team. 15% of
   slots are unevolved species from all of PkDB, an evolution is skipped 10% of the time, a held item ignores its
   holder (Power Weight, which only halves Speed without EVs; Metal Powder and Quick Powder off Ditto; Adamant Orb
@@ -231,8 +285,8 @@
   buffers); use `grep --line-buffered`.
 - Worth's estimate item choice (`choose_items`) is no longer called by `worth()` since Step 4b; it stays for
   `project(party, split, foes)`. The current split's fights keep the party's real items.
-- Worth sets (Step 4b, `SearchEngine/sets.py`): with the table built, a cold Compute judges each member's row
-  sets for every later split, 2-60 s each on the 7800X3D (two members measured, 2026-11-18), about 4 minutes a
+- Worth sets (Step 4b, `SearchEngine/sets.py`), the rollout way only (the app takes a row as it is since
+  2026-11-25): with the table built, a cold Compute judges each member's row sets for every later split, 2-60 s each on the 7800X3D (two members measured, 2026-11-18), about 4 minutes a
   member from an early split on top of the sub-battles. A member with no row (one that evolves past what its
   split's cap allows, say over-leveled) still runs the full set search, about 1-10 minutes each. A fresh table
   build took 154 CPU-hours (19 hours on 8 workers); `--redo` replays it from the trial log instead (the
@@ -259,10 +313,16 @@
   little effect (Chesto Berry with no Rest, King's Rock) come out of luck. Facade got picked without a status
   orb or Guts' boost.
 - Worth sets: a table row carries no nature or IV conditions (the plan's breakpoint ranges). Rows are judged at
-  Hardy and IVs 15, and the app re-judges a row's shortlist with the real member, so only a set outside the
-  shortlist can be missed.
+  Hardy and IVs 15. The rollout way re-judges a row's shortlist with the real member; the app (since
+  2026-11-25, `table_set`) takes the row's best set as it is, so a member whose nature or IVs favour another of
+  the row's sets still gets the best one.
 - Worth sets: before Wake's split a row's set with a level-up move the member has forgotten is dropped. When
-  none survive, the app runs the full search.
+  none survive, the rollout way runs the full search and the app (since 2026-11-25) keeps the projected moves.
+  The same when every entry needs an item the run lacks, though its moves alone could still be used: 56 of 543
+  (member, split) on Gate W1's teams kept their projected moves.
+- Worth sets: before Wake's split `choose_set` also tries the member's own moves the table's pool lacks (an egg
+  move, a TM it already knows) in its best set. `table_set`, the app's since 2026-11-25, doesn't, so such a move
+  counts only when the row has it.
 - Worth sets: a one-copy item taken by another member leaves the loser its best judged set with another item;
   with none judged it keeps its moves and holds nothing, not a re-searched set.
 - Worth sets: the item check compares only one other item, its moves as judged with that item, on 12
@@ -288,117 +348,37 @@
   The scores still carry the judge's misplay of that move.
 - Worth sets: Step 4b's files (`sets.py`, `set_table.py`, `packages.py`, `tests/test_sets.py`) have lines over
   pylint's 110 characters, most from before 2026-11-18.
-- Worth: a party's later-split sub-battles changed with items, so the first Compute after this takes a cold run.
 - Worth: the cache key doesn't include the engine. After an engine or search change, bump
   `CACHE_VERSION` (`SearchEngine/worth.py`) or delete `worth_cache.json`.
-- Search: `ROOT_C` costs wins at very low budgets: Roark weak at 200 iterations wins 2.1%, against 8.7% with
-  a root `c` of 0.3. The app runs at least 30,000 unless stopped by hand
-  (`NN_PLAN.md` Step 1a).
-- Search: `prune_dominated`'s 0.88 is hand-set too. Nothing has pointed at it yet. The stop rule's 30,000 visits
-  (`CONVERGED_VISITS`, `backend/main.py`) comes from one measurement, the benchmark fights on two seeds.
-- Search: the stop rule fires early when the best path is short. Roark good at 4 against 2 stops at 42,500
-  iterations with the best move's win chance 2.2 points under its value at 300,000.
-- Search: `benchmarks/search.py` still times the old rule (5,000 visits, 350,000 iterations at most), so its
-  `converged_s` isn't the app's anymore.
-- Search: `mcts_loop` (benchmarks, `python main.py`) prunes every 500 iterations, the backend every 2500,
-  so full-battle numbers prune sooner than the app. Low `c` values could score a bit differently there.
-- Search: at the first turn of Roark weak and Barry 2-P the stop rule never fires within 350,000 iterations
-  (29-42 s), so the app runs until I pick an outcome, press Stop or the memory reserve is reached. Roark
-  weak's top action has only 12% of the visits.
-- Search: the memory reserve is only read on Windows (`Utils/memory.py`). Anywhere else a search with no stop
-  rule hit has no ceiling.
-- Auto-continue: the path before the picked outcome is gone, like after Continue from here, so a wrong click
-  can't be taken back.
-- Frontend: `common/IterationsInput.tsx` has no user left.
-- Continue from here: only the foe's PP follows every step of the path. Everything else comes from the node's
-  snapshot, or its parent's when the last step runs again, so it keeps that visit's history for the earlier steps: my
-  own PP (a flinch doesn't show in `node_key`) and hidden counters. If the last step's re-run misses its 100 ms, the
-  foe's last move and my `MIRROR_MOVE` stay the snapshot's visit's too.
-- Search: Struggle as a regular move crashes the search after 2 iterations with `IndexError: tuple index out of
-  range` in `rollout_arr`, cause not traced. The same party without it runs fine. `/pokemon-data` leaves it out, so
-  the move lists don't offer it, and only a box entry already saved with it can reach this.
+- App (NN_PLAN Step 9): the worth computation (`SearchEngine/worth.py`, `sets.py`) still searches with rollouts,
+  so a member's worth comes from rollout play while the app's searches use the network. Changing that means
+  computing `worth_cache.json`'s sub-battles and `DataBase/SetTable.json` again.
 
-- Search: once (2026-11-14, installed app) a search started by Continue stopped answering: no
-  iterations, Stop and Continue unanswered, no error, memory growing, the process still up. Cause unknown.
-  The app now records each search (`prev_search.npz` after a restart) for `python -m backend.replay_search`.
-- Search: `node_key` doesn't see levels or exp. Outcomes of one action that differ only in who gained exp
-  (not in a KO, the foe's slot or HP) would share a node.
-- Analyze: on a death node my fainted active isn't on the plate or the bench strip, so its "+N" and evolution
-  aren't shown there.
+## Neural network and its data
 
-## Benchmarks
-
-- Benchmarks: `quality` and the `tuning` stages share seeds (`100_000 * iters + i`), so re-running `quality`
-  isn't an independent check of values `tuning` chose. `tuning`'s fresh-seed stage is.
-- Benchmarks on the i5: at this repo's folder depth, `.numba_cache/benchmarks/...` reaches the 260
-  character path limit and the compile fails. `PBO_CACHE_ROOT` set to a short folder gets around it.
-- Benchmarks: `tuning.py`'s `_set_values` changes `Node.best_action.__defaults__`, but since Step 1b selection
-  reads `my_mcts.TREE_C` (`_select_expand`), so its `c` arms all run with c 0.3. Only `ROOT_C` still changes.
-  `NeuralNetwork/arena.py` sets `my_mcts.TREE_C` and `ROOT_C`.
-- Benchmarks: `search`'s Tree KB/it column is an RSS difference over one run and swings 3x with no code
-  change (Roark weak 1.94 and 6.04 on the same code, 2026-11-15). It can't show a memory change per node.
-- Benchmarks: the runner says "about 90 s after a source change" but took 181-215 s on the 7800X3D after a
-  `SearchEngine/` change (2026-11-14/15).
-
-## Trainers
-
-- Trainers: `terrain` is the map's battle background ([pp] CalcTerrain's fallback). The tile the player stands
-  on (tall grass, sand, snow, mud) can override it in the game, and the sheet doesn't say which.
-- Trainers: three sheet natures no [pp] class's personality gives are kept as the sheet has them: Gym Leader
-  Byron's Bastiodon, Gentleman Backlot's Espeon, Poké Kid Danielle's Raichu. Galactic Grunt [954] has only a
-  genderless Shedinja, so its class gender is a guess (male); only the sprite depends on it.
-
-## Neural network scenarios
-
+- Training: `make_model` and `make_policy train` don't keep the PC awake (`make_data`, `make_policy data` and the
+  decision set do), so a chain left to run needs Windows' sleep off (`docs/NN_PLAN.md`).
 - Encoder matchup (`NeuralNetwork/models.py`, `_estimate_move`): Counter, Mirror Coat and Metal Burst count 0
   (they return the foe's hit of the turn, which isn't known at the decision). Expected values elsewhere: a 2-5
   move counts 3 hits, Triple Kick all three kicks, Present its damaging rolls by their odds (the heal as 0),
   Psywave the level.
 - Leaf cost (`NeuralNetwork/inference.py`): `encode` still writes each move's 68 static features, which the
   folded forward never reads (the move table already holds them per id). A leaf-only encode that skips them
-  would save part of the 5.5-9 µs encode. Not done: the leaf is inside its 30 µs at 32/64/128.
+  would save part of the 5.5-9 µs encode. Not done: since 2026-11-24 a leaf is 14.3 µs, 19.6 with the policy.
 - Data labels (`NeuralNetwork/datagen.py`): a rollout cut off at its 100-step depth and a battle stopped at
   `MAX_DECISIONS` (300) both count as the loss class, since `evaluate_terminal` returns `win` 0 for them. None
   of Step 5's measured battles hit the cap; rollouts cut off weren't counted. Since `WORTH_PLAN.md` Step 6 the
   shard stats count battles cut off (`capped`, printed by `make_data`): drawn worths make a cut-off likelier
   (Search: a win that loses a high-worth Pokemon can score below an unfinished battle).
 - Training target (`NeuralNetwork/trainset.py`, `soft_target`): a search row's `counts` are the outcomes of
-  rollouts from the tree's leaves, not of search play, so they lean pessimistic. Mixing them in at `lam` 0.5
-  left the 72k-state smoke model underconfident (59% predicted where 78% were won); `lam` 1.0 was much
-  closer. To settle with the Step 6 sweep.
+  rollouts from the tree's leaves, not of search play, so they lean pessimistic. Step 6 settled it: `lam` 1.0,
+  the default, leaves them out, and `make_model` refuses a lower one for a run searched by a network.
 - Data rows: decisions with one valid action (a forced switch-in, Struggle) aren't stored, so the network never
   sees those states as training examples. They do appear as search leaves.
-- Installer: `NeuralNetwork` is in `BACKEND_DIRS` since Step 7, so the app ships its training-only modules
-  (`train.py` imports torch when it runs; nothing in the backend imports it). Since Step 9 the test sets stay out.
-- Installer: `build_python.py`'s stamp is the Python version and the .venv's packages, not `RUNTIME`, so adding a
-  package there doesn't reinstall on a PC with an earlier bundle. Delete
-  `frontend/build/backend/python/.bundle-stamp` first.
-- Gate 2 (`benchmarks/gate2.py`): the speed multiple interpolates between rollout budgets in log time, and on a
-  flat stretch of the rollout curve (0.1 to 0.5 s on the Roark set) a small value gain reads as a large
-  multiple. More rollout budgets, or a CI on the multiple, would make it trustworthy.
-- `benchmarks/gate2.py`'s `MODEL` is shared by gate2, gate2c and gate2app, so the bench-set gate2 now runs
-  `who_all` too. It hasn't been run with it since Stage A.
-  Since 2026-11-23 `MODEL` is `loop_gen3`, the app's model.
 - Contested set (`NeuralNetwork/data/contested_set.json`): not checked against the training data's scenarios.
   `search_roark_1000` was drawn by sampler version 1, so its scenarios can't be redrawn by seed; an exact match
   is unlikely since version 2 adds held items. The contested filter also leaves 27% boss fights against the
   bench set's 40%, since many Roark 1 draws are hopeless.
-- Gate 2: network battles search 19-20 decisions against rollouts' 11-12 on the contested set (15 against 11
-  on the bench set). Possibly more switching to keep Pokemon alive; not looked into.
-  At 10 s per decision (2026-11-21): 15.1 against 10.5 (losses 15.8 against 9.4), and the stop rule fires on
-  24% of the network's decisions against 35%, so a battle in the app needs about 60% more search time.
-  Why (2026-11-21, `docs/NN_MEASUREMENTS.md`): stall stretches of status moves and switching back and forth in
-  11% of battles, where the network's win estimate is 88% and those battles win 54%. The search picks
-  positions the network overrates and that its training data rarely has. Those battles lose value -0.139
-  against rollouts.
-- Network display (NN_PLAN Step 8): on positions its own search reaches, `who_all` overrates its win chance by
-  9.7 points on average, 9-24 points in the middle deciles (`docs/NN_MEASUREMENTS.md`, Step 8a). That's the
-  win % the app would show with it. The loop's generations are meant to fix it; each report has the number.
-  `loop_gen3`, the app's model since Step 9: 1.4 points on generation 3's play (`docs/NN_MEASUREMENTS.md`, Step 8).
-- `benchmarks.run` has no stall section (NN_PLAN 8c planned one). The stall share is in every arena summary
-  now (`summarize`'s `stalled`) and in the loop's reports, but not in the gate2 report tables.
-- The metric keys `network/shell_encode_us` and `data/shell_encode_us` keep the shell's name so the reports stay
-  comparable; they now time Step 3's encoder.
 - Who head (`WORTH_PLAN.md` Step 7): it trains on the real dead set only. The shards' `dead_counts` (the search's
   per-slot deaths through the chosen action) are stored but unused, since lam 1.0 leaves the search's counts out
   anyway, and per-slot counts can't give the likelihood of a whole set.
@@ -422,15 +402,6 @@
   the e_k sums in their own float64 array (in float32 a set of five could weigh 0 and divide by zero), so
   `value_scratch`'s fourth slice (CLASSES floats in VALUE_SCRATCH) is unused. The test covers `outcome_value`;
   that the leaf path's `e` is float64 was checked by replaying the crashing shard, not by a test.
-- App (NN_PLAN Step 9): the worth computation (`SearchEngine/worth.py`, `sets.py`) still searches with rollouts,
-  so a member's worth comes from rollout play while the app's searches use the network. Changing that means
-  computing `worth_cache.json`'s sub-battles and `DataBase/SetTable.json` again.
-- App: weights that don't load (missing, broken, another layout or encoder) leave the searches on rollouts, and
-  only the backend log says so (your call, 2026-11-23: the app doesn't show which one runs).
-  `test_the_shipped_network_loads` and the installer's smoke test catch it.
-- App: `backend.replay_search` replays a search recorded with another network with `APP_MODEL`, with a note, so it
-  may not repeat.
-
 - Data: `EncounterDB.json`'s evolution text spells "Use Thunderstone" and "Use Electrizer", where ItemDB and
   `ItemLocationDB.json` have Thunder Stone and Electirizer. `NeuralNetwork/data/availability.json`'s
   `item_spelling` maps them for the sampler.
@@ -457,8 +428,65 @@
 - Data: the RP sheet's DEX tab lists Heatran as genderless, while [SD] and [pp] give it a gender. PkDB keeps a
   gender and has [SD]'s 50/50 as its `female_share` (your call, 2026-11-15).
 
+## App and installer
+
+- Installer: `NeuralNetwork` is in `BACKEND_DIRS` since Step 7, so the app ships its training-only modules
+  (`train.py` imports torch when it runs; nothing in the backend imports it). Since Step 9 the test sets stay out.
+- Installer: `build_python.py`'s stamp is the Python version and the .venv's packages, not `RUNTIME`, so adding a
+  package there doesn't reinstall on a PC with an earlier bundle. Delete
+  `frontend/build/backend/python/.bundle-stamp` first.
+- App: weights that don't load (missing, broken, another layout or encoder) leave the searches on rollouts, and
+  only the backend log says so (your call, 2026-11-23: the app doesn't show which one runs).
+  `test_the_shipped_network_loads` and the installer's smoke test catch it.
+- App: `backend.replay_search` replays a search recorded with another network with `APP_MODEL`, with a note, so it
+  may not repeat.
+- Installer: it isn't code-signed, so Windows SmartScreen can warn on the first run of a new version.
+
+## Benchmarks
+
+- Benchmarks: `quality` and the `tuning` stages share seeds (`100_000 * iters + i`), so re-running `quality`
+  isn't an independent check of values `tuning` chose. `tuning`'s fresh-seed stage is.
+- Benchmarks on the i5: at this repo's folder depth, `.numba_cache/benchmarks/...` reaches the 260
+  character path limit and the compile fails. `PBO_CACHE_ROOT` set to a short folder gets around it.
+- Benchmarks: `tuning.py`'s `_set_values` changes `Node.best_action.__defaults__`, but since Step 1b selection
+  reads `my_mcts.TREE_C` (`_select_expand`), so its `c` arms all run with c 0.3. Only `ROOT_C` still changes.
+  `NeuralNetwork/arena.py` sets `my_mcts.TREE_C` and `ROOT_C`.
+- Benchmarks: `search`'s Tree KB/it column is an RSS difference over one run and swings 3x with no code
+  change (Roark weak 1.94 and 6.04 on the same code, 2026-11-15). It can't show a memory change per node.
+- Benchmarks: the runner says "about 90 s after a source change" but took 181-215 s on the 7800X3D after a
+  `SearchEngine/` change (2026-11-14/15).
+- Gate 2 (`benchmarks/gate2.py`): the speed multiple interpolates between rollout budgets in log time, and on a
+  flat stretch of the rollout curve (0.1 to 0.5 s on the Roark set) a small value gain reads as a large
+  multiple. More rollout budgets, or a CI on the multiple, would make it trustworthy.
+- `benchmarks/gate2.py`'s `MODEL` is shared by gate2, gate2c and gate2app, so the bench-set gate2 now runs
+  `who_all` too. It hasn't been run with it since Stage A.
+  Since 2026-11-23 `MODEL` is `loop_gen3`, the app's model.
+  Since 2026-11-25 the app's model is `loop_gen3_policy` and its search uses the policy, but `MODEL` is still
+  `loop_gen3` without it, so gate2app no longer plays the app's search (your call: not updated).
+- Gate 2: network battles search 19-20 decisions against rollouts' 11-12 on the contested set (15 against 11
+  on the bench set). Possibly more switching to keep Pokemon alive; not looked into.
+  At 10 s per decision (2026-11-21): 15.1 against 10.5 (losses 15.8 against 9.4), and the stop rule fires on
+  24% of the network's decisions against 35%, so a battle in the app needs about 60% more search time.
+  Why (2026-11-21, `docs/NN_MEASUREMENTS.md`): stall stretches of status moves and switching back and forth in
+  11% of battles, where the network's win estimate is 88% and those battles win 54%. The search picks
+  positions the network overrates and that its training data rarely has. Those battles lose value -0.139
+  against rollouts.
+- `benchmarks.run` has no stall section (NN_PLAN 8c planned one). The stall share is in every arena summary
+  now (`summarize`'s `stalled`) and in the loop's reports, but not in the gate2 report tables.
+- The metric keys `network/shell_encode_us` and `data/shell_encode_us` keep the shell's name so the reports stay
+  comparable; they now time Step 3's encoder.
+
+## Trainers
+
+- Trainers: `terrain` is the map's battle background ([pp] CalcTerrain's fallback). The tile the player stands
+  on (tall grass, sand, snow, mud) can override it in the game, and the sheet doesn't say which.
+- Trainers: three sheet natures no [pp] class's personality gives are kept as the sheet has them: Gym Leader
+  Byron's Bastiodon, Gentleman Backlot's Espeon, Poké Kid Danielle's Raichu. Galactic Grunt [954] has only a
+  genderless Shedinja, so its class gender is a guess (male); only the sprite depends on it.
+
 ## Tracker, Box, Setup, UI, Lint
 
+- Frontend: `common/IterationsInput.tsx` has no user left.
 - Tracker: met locations come from vanilla [pp] `header.json`s, RP's ROM wasn't read. The sheet's
   "met location" notes agree on every location they mention (Routes 204, 205, 212, the Lost Tower).
 - Tracker: two box Pokemon of one evolution line (only in a box saved while the box could still add any
@@ -493,7 +521,6 @@
   `ui/button.tsx` and `ui/combobox.tsx`. `ConfigureView.tsx` has two `react-hooks/exhaustive-deps` warnings.
 - Docs: `docs/APP_NOTES.md` gives `python -m DataBase.import_save_ids [enums.js]` as the generator of
   `frontend/src/lib/saveIds.ts`, but `DataBase/import_save_ids.py` isn't in the repo and never was in git.
-
 - Setup: the Worth box under Level makes the party scroll 100px at 1440x900 (it didn't before). Full HD and
   1920x1000 don't scroll.
 - Setup: after a reload the Worth tooltip shows the backend's last computed split for a member of that name,

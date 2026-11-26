@@ -32,9 +32,9 @@ organization comes second.
   frontend conventions. Read before frontend, backend, Tracker or database-import work.
 - `KNOWN_GAPS.md`: what isn't done yet, by area. Before working on a move, item, ability, AI
   branch or UI area, grep it for the names involved. New gaps go there.
-- `NN_PLAN.md`: the neural network plan (status, decisions, open steps). Read before any `NeuralNetwork/`
-  work. `docs/NN_MEASUREMENTS.md` (benchmark tables) and `docs/NN_LOG.md` (finished steps, Step 1a's
-  tuning) are only for looking things up.
+- `docs/NN_PLAN.md`: the neural network (how to retrain it, what's known, the rules). Read before any
+  `NeuralNetwork/` work. `docs/NN_MEASUREMENTS.md` (benchmark tables) and `docs/NN_LOG.md` (finished steps, the
+  old plan, Step 1a's tuning) are only for looking things up.
 
 ## Layout
 
@@ -66,13 +66,9 @@ organization comes second.
 - Debuggable, non-JIT run: set `NUMBA_DISABLE_JIT=1`
 - Benchmark / profile: `python main.py` (piping it on Windows needs `PYTHONIOENCODING=utf-8`);
   `python -m benchmarks.run quick` (~1.5 min).
-- Retrain the app's network (`requirements-train.txt`, `NN_PLAN.md` Step 8):
-  `python -m NeuralNetwork.make_model train --data search_all_1000 loop_gen1 loop_gen2 loop_gen3 --name <name>`
-  (~45 min), then its policy head (`NN_PLAN.md` Step 10, a few minutes)
-  `python -m NeuralNetwork.make_policy train --model <name> --name <name>_policy`,
-  then copy `.nn_data/models/<name>_policy/value.npz` to `NeuralNetwork/data/<name>_policy.npz` and set
-  `APP_MODEL`. An encoder change needs only that. A battle-layout change also refuses the old data, so the
-  data is made again first (`make_data`, `loop`, `make_policy data`).
+- Retrain the app's network (`requirements-train.txt`): `docs/NN_PLAN.md`, "Do I need to retrain?" and
+  "Retraining". A bug fix needs a night, an encoder change 45 minutes, a battle-layout change starts from nothing
+  (about 25 h).
 
 ## Generated / derived files: don't hand-edit
 

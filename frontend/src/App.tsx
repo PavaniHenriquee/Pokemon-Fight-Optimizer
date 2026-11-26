@@ -88,6 +88,7 @@ export default function App() {
   const [myTeam, setMyTeam] = useState<PokemonConfig[]>([]);
   const [oppTeam, setOppTeam] = useState<PokemonConfig[]>([]);
   const [stoppedBy, setStoppedBy] = useState<WSMessage["stopped_by"]>(null);
+  const [settled, setSettled] = useState(false);
   // Picking an outcome starts the search again from it. Remembered across launches
   const [autoContinue, setAutoContinue] = useState(readAutoContinue);
   const continuing = useRef(false); // an auto-continue request is on its way
@@ -318,6 +319,7 @@ export default function App() {
         setActualIterations(msg.iterations);
         setRunning(msg.running);
         setStoppedBy(msg.stopped_by ?? null);
+        setSettled(!!msg.settled);
         setCompiling(!!msg.compiling);
         if (msg.type === "tree_update" && msg.tree) setTree(msg.tree);
         const worth = msg.worth ?? null;
@@ -430,6 +432,7 @@ export default function App() {
     prevDisplayRef.current = 0;
     setDisplayIterations(0);
     setActualIterations(0);
+    setSettled(false);
   };
 
   // An outcome picked. With Auto-continue on, the search starts again from it with the node's HP
@@ -550,6 +553,7 @@ export default function App() {
           displayIterations={displayIterations}
           actualIterations={actualIterations}
           stoppedBy={stoppedBy}
+          settled={settled}
           elapsed={elapsed}
           autoContinue={autoContinue}
           onAutoContinue={(on) => {

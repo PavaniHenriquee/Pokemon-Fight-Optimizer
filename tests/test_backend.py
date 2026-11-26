@@ -675,6 +675,42 @@ def test_only_the_app_search_uses_the_policy():
         assert all(n.priors is None for n in _walk(root))
 
 
+def test_settled_shows_only_for_the_policy(client, monkeypatch):
+    """The search's checks keep session.settled, which the websocket sends. The search doesn't stop for it, and
+    without the policy it's never read: the rule was measured with it"""
+    class Pick:
+        """A pick that settles at its second check and not at its third"""
+        def __init__(self, check_every):
+            assert check_every == 5
+            self.answers = [False, True, False]
+
+        def check(self, root):
+            """The next answer, after as many visits"""
+            seen.append(root.visits)
+            return self.answers.pop(0)
+
+    seen = []
+    loaded = main._load_net(main.APP_WEIGHTS)  # pylint: disable=protected-access
+    monkeypatch.setattr(main, "_app_net", lambda: loaded)
+    net = main._search_net()  # pylint: disable=protected-access
+    monkeypatch.setattr(main, "CHECK_EVERY", 5)
+    monkeypatch.setattr(main, "_memory_low", lambda: False)
+    monkeypatch.setattr(main, "SettledPick", Pick)
+    monkeypatch.setattr(main, "serialize_node", lambda *_: {})  # JIT off: a network leaf's float32 isn't JSON
+    for searcher, iterations, settled, checks in ((net, 12, True, [6, 11]), (net, 17, False, [6, 11, 16]),
+                                                  (main.Net(net.w, net.dims), 12, False, []), (None, 12, False, [])):
+        seen.clear()
+        state = GameState(build_scenario("starters"))
+        session = main.Session(Node(state), state.battle_array.copy(), iterations)
+        session.net = searcher
+        main._mcts_worker(session, state)  # pylint: disable=protected-access
+        assert session.error is None and session.iterations == iterations
+        assert session.settled is settled and seen == checks
+        monkeypatch.setattr(main, "_session", session)
+        with client.websocket_connect("/ws") as ws:  # the tree first, then only the status
+            assert [ws.receive_json()["settled"] for _ in range(2)] == [settled] * 2
+
+
 def test_a_model_without_a_head_still_loads(tmp_path, capsys, monkeypatch):
     """Its values are used and the log says it has no policy head"""
     from NeuralNetwork import weights  # pylint: disable=import-outside-toplevel
@@ -1083,12 +1119,24 @@ def _wait_worth():
     return job.status()
 
 
+WORTH_NET = object()  # what the worth job is handed as its network; the fakes below don't search
+
+
+@pytest.fixture
+def worth_net(monkeypatch):
+    """A network for the worth job: the client runs without one, and without one worth isn't computed"""
+    monkeypatch.setattr(main, "_search_net", lambda: WORTH_NET)
+
+
+@pytest.mark.usefixtures("worth_net")
 def test_worth_runs_and_reports_by_name(client, monkeypatch):
-    """A worth job reports each member's worth and its now / later split by name, with progress"""
+    """A worth job reports each member's worth and its now / later split by name, with progress. It searches
+    with the network, at WORTH_ITERATIONS"""
     seen = {}
 
-    def fake(team, trainer, starter, player, cache, progress, stop):
-        seen.update(names=[m["name"] for m in team], trainer=trainer, starter=starter, player=player)
+    def fake(team, trainer, starter, player, cache, progress, stop, net, iterations):
+        seen.update(names=[m["name"] for m in team], trainer=trainer, starter=starter, player=player, net=net,
+                    iterations=iterations)
         cache["some sub-battle"] = 0.5
         progress(3, 3)
         plan = [{"split": "Wake", "name": "Charizard", "level": 44, "moves": [["Flamethrower", 0.5], ["Roar", None]]}]
@@ -1099,7 +1147,8 @@ def test_worth_runs_and_reports_by_name(client, monkeypatch):
     assert res["status"] == "started"
     status = _wait_worth()
     assert seen == {"names": ["Charmander", "Squirtle"], "trainer": "Gym Leader Roark 1",
-                    "starter": "Chimchar", "player": "Male"}  # the starter's line, by its first stage
+                    "starter": "Chimchar", "player": "Male",  # the starter's line, by its first stage
+                    "net": WORTH_NET, "iterations": main.WORTH_ITERATIONS}
     assert status["running"] is False and status["error"] is None and (status["done"], status["total"]) == (3, 3)
     assert status["result"] == {
         "Charmander": {"worth": 150, "now": 100, "later": 50, "partners": [["Squirtle", round(100 * 0.02 / main.WORTH_D_REF)]],
@@ -1108,11 +1157,12 @@ def test_worth_runs_and_reports_by_name(client, monkeypatch):
         "Squirtle": {"worth": 40, "now": 40, "later": 0, "partners": [], "plans": []}}  # a negative pair isn't one
 
 
+@pytest.mark.usefixtures("worth_net")
 def test_worth_cache_is_saved_next_to_the_box_and_read_back(client, monkeypatch, tmp_path):
     """The sub-battle cache lands beside the (redirected) box, and the next run starts from it"""
     seen = []
 
-    def fake(team, trainer, starter, player, cache, progress, stop):
+    def fake(team, trainer, starter, player, cache, progress, stop, **_):
         seen.append(dict(cache))
         cache["sub-battle %d" % len(seen)] = 0.25
         return [1, 1], [{"now": 1, "later": 0, "drops": [], "plans": [], "pairs": {}}] * 2
@@ -1125,6 +1175,18 @@ def test_worth_cache_is_saved_next_to_the_box_and_read_back(client, monkeypatch,
     client.post("/worth", json=WORTH_REQ)
     _wait_worth()
     assert seen[1] == {"sub-battle 1": 0.25}
+
+
+def test_worth_without_the_network_stays_at_the_default(client, monkeypatch):
+    """No network (the client runs without one): nothing is computed, since the rollout way takes tens of
+    minutes. The job ends with a message, and every member keeps the default worth"""
+    def never(*_args, **_kw):
+        raise AssertionError("computed worth without the network")
+    monkeypatch.setattr(main, "compute_worth_values", never)
+    assert client.post("/worth", json=WORTH_REQ).json()["status"] == "started"
+    status = _wait_worth()
+    assert status["running"] is False and status["result"] is None
+    assert status["error"] == main.WORTH_NO_NETWORK and str(main.DEFAULT_WORTH) in main.WORTH_NO_NETWORK
 
 
 @pytest.mark.parametrize("change,error", [
@@ -1154,7 +1216,7 @@ def test_worth_refused_while_a_search_runs(client, monkeypatch):
     assert client.post("/worth", json=WORTH_REQ).json() == {"status": "error", "error": "Stop the search first"}
 
 
-def _until_stopped(team, trainer, starter, player, cache, progress, stop):
+def _until_stopped(team, trainer, starter, player, cache, progress, stop, **_):
     """A worth computation that runs until it's told to stop"""
     import time  # pylint: disable=import-outside-toplevel
     for _ in range(500):
@@ -1164,6 +1226,7 @@ def _until_stopped(team, trainer, starter, player, cache, progress, stop):
     return [1, 1], [{"now": 1, "later": 0, "drops": [], "plans": [], "pairs": {}}] * 2
 
 
+@pytest.mark.usefixtures("worth_net")
 def test_starting_a_search_stops_worth(client, monkeypatch):
     """A search started during a worth job stops it first, and the job ends without a result"""
     monkeypatch.setattr(main, "compute_worth_values", _until_stopped)
@@ -1175,6 +1238,7 @@ def test_starting_a_search_stops_worth(client, monkeypatch):
     assert job.status()["running"] is False and job.status()["result"] is None
 
 
+@pytest.mark.usefixtures("worth_net")
 def test_a_new_worth_request_replaces_the_running_one(client, monkeypatch):
     """The party changed: the running job stops and a new one starts"""
     monkeypatch.setattr(main, "compute_worth_values", _until_stopped)
@@ -1187,6 +1251,7 @@ def test_a_new_worth_request_replaces_the_running_one(client, monkeypatch):
     _wait_worth()
 
 
+@pytest.mark.usefixtures("worth_net")
 def test_websocket_sends_worth_status(client, monkeypatch):
     """The websocket's status carries the worth job"""
     monkeypatch.setattr(main, "compute_worth_values",

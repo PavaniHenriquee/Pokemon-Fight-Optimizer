@@ -168,7 +168,9 @@ Read the matching section before engine, AI or search work. Moved out of `CLAUDE
 - The app's search has no iteration budget. It runs until its stop rule (`CONVERGED_VISITS` in `backend/main.py`: the
   most visited path ends in a finished battle with that many visits), Stop, a new search, or the machine's free memory
   falling under `MEMORY_RESERVE` of its total. A rule on the root's numbers settling was measured and dropped: at Barry
-  2-P's first turn the best move stays near 6% for 200,000 iterations, then climbs past 20%.
+  2-P's first turn the best move stays near 6% for 200,000 iterations, then climbs past 20%. That was with rollouts.
+  Measured again with the policy it works (2026-11-25, `docs/NN_MEASUREMENTS.md`), and it's the top bar's "Settled"
+  label (`SettledPick`), not a stop: a late climb or a new pick only takes the label away.
 - Picking an outcome with Auto-continue on starts a new search from it, through the same `/continue_from_node` as the
   dialog, with the node's HP and `spite_rows`' PP guess. A fresh tree on purpose, not the node's subtree: that one's
   numbers are averaged over an HP bracket, and outcomes the real HP can't reach would stay in its win chance.
@@ -178,7 +180,7 @@ Read the matching section before engine, AI or search work. Moved out of `CLAUDE
   capped at 100 ms, and the foe's PP is arithmetic (the root's minus what each picked move paid).
 - The search has no risk term on purpose. A CVaR penalty was tested and removed (`README.md`,
   `NN_PLAN.md` Step 1a); risk comes from the price of a death in `evaluate_terminal`: a win with deaths D is
-  `max(0.05, 0.90 - Σ_D 0.33 · WORTH / 100 - turn penalty)` since 2026-11-19 (`WORTH_PLAN.md` decision 5: a
+  `max(0.05, 0.90 - Σ_D 0.33 · WORTH / 100 - turn penalty)` since 2026-11-19 (`docs/WORTH_LOG.md` decision 5: a
   death costs its worth after a 0.10 step; before, `0.67 - Σ_D 0.10 · WORTH / 100`, the old `0.67 - 0.1 · dead`
   at worth 100). `Pok.WORTH` is mine only (foe 0), set at array build, never written by the engine. `ROOT_C` is a
   larger `c` for the root only. `quality`'s CVaR15 column only reports battle results.

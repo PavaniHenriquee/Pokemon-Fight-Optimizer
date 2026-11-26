@@ -4,7 +4,7 @@ Moved out of `NN_PLAN.md` on 2026-11-14 to keep it short. Read this when a step 
 
 **These tables are the early-game baseline.** Four fights at level 12-18, measured 2026-11-05 and 2026-11-06, before the engine ran the whole game. Their win rates and deaths still describe those four fights under Step 1a's values. Their timings are older than the engine's growth (next section), and nothing here covers a fight past Roark. Step 2 in `NN_PLAN.md` measures the whole-game baseline that replaces them.
 
-In the text below, "Design decisions" is the list in `NN_PLAN.md` and "Step 1a" is in `docs/NN_LOG.md`.
+In the text below, "Design decisions" is the list in the old plan, now in `docs/NN_LOG.md`, and "Step 1a" is in `docs/NN_LOG.md`.
 
 ## Since these tables (2026-11-13)
 
@@ -1150,3 +1150,58 @@ Policy minus PUCT 1, saved on the hard ones: +0.0068 ± 0.0027.
 - Deaths are the part that still shows at 12,500 (-0.042 ± 0.040), and it wins the same number of fights.
 - Not measured: full battles at the app's search length (it runs until the main path is settled, often 100,000 and more).
   Step 10c's reference searches and play-outs at 150,000 disagree with each other there.
+
+## When a search has settled (2026-11-25)
+
+The app's search (`loop_gen3_policy`, PUCT 1, `even` 0.25, pruned every 2,500), recorded to 300,000 iterations without
+stopping, 2 runs per decision (the benchmark fights 4 runs, to 600,000). Set 1 is the 22 benchmark fights, 60 arena starts
+and 89 mid-battle decisions (171 decisions, 386 runs), the rules were chosen on it. Set 2 is 210 new decisions, 420 runs.
+Two 300,000 runs of a decision pick the same move in 93% and 90%.
+
+A pick is the most visited move. "Flat N": the same pick, and its value moved by at most 0.01, over the last N iterations.
+"Leader N": the same plus 70% of the visits. Every rule also includes the app's own (30,000 visits on a finished path).
+Cut at 300,000. Numbers are set 1 | set 2. "Cost": stops whose pick is worth 0.02 or more less than the one at 300,000.
+
+| Rule                            | Fired     | Mean iterations | Mean time       | Cost          | Win % off, mean |
+| ------------------------------- | --------- | --------------- | --------------- | ------------- | --------------- |
+| The app's own                   | 27%, 34%  | 258k, 244k      | 16.3 s, 14.6 s  |               |                 |
+| Leader 25,000 or flat 100,000   | 96%, 98%  | 111k, 96k       | 6.9 s, 5.5 s    | 0.0%, 0.5%    | 1.0, 0.9 points |
+| Leader 50,000 or flat 100,000   | 96%, 97%  | 134k, 121k      | 8.6 s, 7.1 s    | 0.0%, 0.2%    | 0.6, 0.6 points |
+| Flat 100,000 alone              | 85%, 93%  | 170k, 164k      | 11.1 s, 9.9 s   | 0.0%, 0.0%    | 0.3, 0.3 points |
+
+- The app shows "Settled" by the third row (`SETTLED_*` in `SearchEngine/helper.py`). It was adjusted after set 2, which had
+  a pre-fixed 25,000 rule and gave it one decision lost in both its runs (Extra-Candice-1112, a move that led with 80% of
+  the visits until 50,000 and then lost it), so set 2's 0.2% is a bit optimistic.
+- In 45 of the 368 and 29 of the 393 runs that fired, the label went off again later: that's the pick or its value moving.
+- Flat 50,000 rules cost 1 to 1.9%. Roark weak's win % climbs from 10% at 25,000 to 62% at 600,000 with the same move.
+- 37 low-win decisions run to 1,000,000: after the label the win % is +0.4 points on average, +6.5 at most (Extra-Fantina-554,
+  8% to 14%), and one went from 3% to 7% with another move. Barry 2-P's old climb (6% until 200,000) is gone.
+
+**Are the numbers right once they've settled?** Each decision's pick at the label, then the policy at 2,500 iterations
+a decision, 16 battles per decision (381 decisions, 6,096 battles). Deaths are per win, on the 350 decisions with 3 wins or
+more. Won 77.4%, 0.63 deaths.
+
+| Read at    | Win %, shown | Minus played  | Deaths, shown | Minus played     | Win % error beyond the battles' luck |
+| ---------- | ------------ | ------------- | ------------- | ---------------- | ------------------------------------ |
+| 10,000     | 71.8         | -5.6 ± 1.4    | 0.85          | +0.221 ± 0.040   | 13.1 points                          |
+| 25,000     | 72.4         | -5.0 ± 1.3    | 0.83          | +0.201 ± 0.038   | 12.1 points                          |
+| **The label** | 73.9      | -3.4 ± 1.0    | 0.78          | +0.151 ± 0.030   | 8.1 points                           |
+| 300,000    | 74.4         | -3.0 ± 1.0    | 0.77          | +0.135 ± 0.030   | 7.6 points                           |
+
+By the win % at the label:
+
+| Shown     | Decisions | Shown | Played | Minus played | At 300,000 |
+| --------- | --------- | ----- | ------ | ------------ | ---------- |
+| 0-5%      | 20        | 1.1   | 3.1    | -2.1 ± 2.6   | 1.1        |
+| 5-20%     | 19        | 11.7  | 15.8   | -4.1 ± 3.7   | 12.0       |
+| 20-40%    | 22        | 30.1  | 32.1   | -2.0 ± 6.2   | 30.7       |
+| 40-60%    | 39        | 50.0  | 57.2   | -7.2 ± 6.0   | 50.8       |
+| 60-80%    | 56        | 71.8  | 78.7   | -6.9 ± 3.5   | 72.6       |
+| 80-95%    | 89        | 88.9  | 93.0   | -4.1 ± 1.8   | 89.5       |
+| 95-100%   | 136       | 98.4  | 99.3   | -0.8 ± 0.4   | 98.7       |
+
+- The search is too careful: it shows a win chance about 3 points low and about 0.15 deaths per win too many. Waiting from the
+  label to 300,000, about 2.3 times the search, takes away only 0.4 points and 0.016 deaths of it. So the label isn't what's
+  inaccurate, and more search doesn't fix it.
+- The played battles used a weaker search (2,500 a decision) than the app's, so the real gap to the app's play could be larger.
+- Not measured: the other moves on screen. In the app check the Best move had 130,000 visits and the others 80 to 160 each.

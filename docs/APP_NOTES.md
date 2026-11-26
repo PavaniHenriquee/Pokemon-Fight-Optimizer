@@ -29,7 +29,8 @@ Read before frontend, backend, Tracker, box, installer or database-import work. 
   searches with UCB. Only the app's battle search uses the policy. The warm-up or the first search loads it once,
   and each search gets its own buffers. A missing, broken or mismatched file leaves the searches on rollouts,
   and only the backend log says so (your call: the app doesn't show which one runs). The worth computation
-  searches with rollouts. The installer leaves `NeuralNetwork/data`'s test sets out (`TEST_SETS` in
+  searches with the network too (`NET_ITERATIONS`, UCB, no policy); without it worth isn't computed, every
+  member counts as 100 and a toast says why. The installer leaves `NeuralNetwork/data`'s test sets out (`TEST_SETS` in
   `frontend/electron/build_python.py`), and its smoke test fails when the bundled network doesn't load.
 
 ## Commands
@@ -136,14 +137,19 @@ sources>`, `NUMBA_CACHE_ON=0` opts out; the installed app uses `%LOCALAPPDATA%`)
   and restarts the search from the node on screen either way.
 - A search has no iteration count to set. The top bar says "Memory limit" when it stopped to keep the machine's
   memory free (`stopped_by` on the websocket).
-- A party card's Worth (`PokemonConfig.worth`, `WORTH_PLAN.md`) is the price of that Pokemon's death for the
+- The top bar says "Settled" while the search goes on (`settled` on the websocket, `SettledPick` in
+  `SearchEngine/helper.py`): the Best move and its value stopped changing, so it can be acted on. It goes away if either
+  changes, and it's only read when the search uses the policy, which is what its rule was measured with.
+- A party card's Worth (`PokemonConfig.worth`, `docs/WORTH_PLAN.md`) is the price of that Pokemon's death for the
   search, empty meaning 100. It lives in the party state only, never in `box.json`: it depends on the party and
   on how far the run has got. Setup computes it by itself (`POST /worth`, `SearchEngine/worth.py`) 1.5 s after
   the party, trainer, starter or player changes and after a search ends; Recompute worth forces it. It runs in
   its own thread only while no search does, a search stops it, and a new request replaces it. Only the job this
   page started fills the party, and a worth typed by hand (`worth_manual`) stays until the box is cleared.
-  Sub-battle values are cached in `worth_cache.json` next to the box, and so are the set search's judgments
-  (`set:` keys). A later split's sets come from `DataBase/SetTable.json` (`python -m SearchEngine.set_table`,
-  shipped with `DataBase/`) when it has the member's row, else from a full search (`SearchEngine/sets.py`).
+  Sub-battle values are cached in `worth_cache.json` next to the box, keyed with the network's file name. A
+  later split's set is the best entry of the member's row in `DataBase/SetTable.json` (`python -m
+  SearchEngine.set_table`, shipped with `DataBase/`) that it can learn and hold, taken as it is
+  (`sets.table_set`); with none, its projected moves. Since 2026-11-25 (`docs/WORTH_LOG.md`); before, the
+  sub-battles were rollout searches and the sets were judged in battles, tens of minutes for a new party.
 - Types for backend payloads live in `frontend/src/types.ts`. Keep them in sync with
   `backend/serializer.py` and `backend/main.py`.
