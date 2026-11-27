@@ -39,7 +39,8 @@ from Utils.build import build_battle, MY_FRIENDSHIP
 from SearchEngine.worth import (
     worth as compute_worth_values, fight_list, D_REF_NET as WORTH_D_REF, NET_ITERATIONS as WORTH_ITERATIONS,
 )
-from NeuralNetwork.scenarios import TRAINERS as SCENARIO_TRAINERS, base_form
+from SearchEngine.party import best_party as pick_best_party, members_of
+from NeuralNetwork.scenarios import TRAINERS as SCENARIO_TRAINERS, SPLIT_TOP, base_form
 from NeuralNetwork.inference import Net, pack, pack_policy
 from NeuralNetwork.weights import load as load_weights
 from Utils.loader import natures
@@ -251,6 +252,29 @@ class WorthJob:
 
 
 _worth_job: WorthJob | None = None
+
+
+class PartyJob:
+    """One best-party pick (docs/PARTY_PLAN.md Step 4), in its own thread while no search runs"""
+    def __init__(self, job_id: int, trainer: str):
+        self.id = job_id
+        self.trainer = trainer
+        self.stage: str | None = None  # the picker's stage, "warm-up" while the engine still compiles
+        self.done = 0
+        self.total = 0
+        self.running = True
+        self.result: dict | None = None  # SearchEngine.party.best_party's
+        self.error: str | None = None
+        self.stop_event = threading.Event()
+        self.thread: threading.Thread | None = None
+
+    def status(self) -> dict:
+        """What the websocket sends"""
+        return {"id": self.id, "trainer": self.trainer, "running": self.running, "stage": self.stage,
+                "done": self.done, "total": self.total, "result": self.result, "error": self.error}
+
+
+_party_job: PartyJob | None = None
 
 # ─── battle builder ──────────────────────────────────────────────────────────
 
@@ -571,9 +595,11 @@ def _record_search(session: Session) -> None:
 
 
 async def _launch(root_state: GameState, battle: np.ndarray, max_iterations: int | None) -> None:
-    """Stop the current run (if any), then start a new independent one. A worth computation stops too"""
+    """Stop the current run (if any), then start a new independent one. A worth computation and a best-party
+    pick stop too"""
     global _session  #pylint:disable=W0603
     await _stop_worth()
+    await _stop_party()
     old = _session
     if old is not None:
         old.stop_event.set()
@@ -751,6 +777,8 @@ async def start_worth(req: WorthRequest) -> dict:
     global _worth_job  #pylint:disable=W0603
     if _session is not None and _session.running:
         return {"status": "error", "error": "Stop the search first"}
+    if _party_job is not None and _party_job.running:
+        return {"status": "error", "error": "Wait for the best party first"}
     if req.trainer not in SCENARIO_TRAINERS:
         return {"status": "error", "error": f"Unknown trainer {req.trainer}"}
     if not req.my_team:
@@ -767,6 +795,91 @@ async def start_worth(req: WorthRequest) -> dict:
     _worth_job = job
     job.thread.start()
     return {"status": "started", "id": job.id}
+
+
+class PartyRequest(BaseModel):
+    """Pick the best party from the box before a fight with trainer (docs/PARTY_PLAN.md Step 4)"""
+    box: list[BoxEntry]  # as Setup has it, unsaved edits included; the death box is left out
+    bag: dict[str, int] = Field(default_factory=dict)
+    current: list[PokemonConfig] = Field(default_factory=list)  # the Setup party, checked against the pick
+    trainer: str
+    starter: str  # the run's starter, any stage of its line
+    player: Literal["Male", "Female"]
+
+
+PARTY_NO_NETWORK = "The network didn't load, so the best party can't be picked"
+
+
+def _party_worker(job: PartyJob, req: PartyRequest) -> None:
+    def progress(stage, done, total):
+        job.stage, job.done, job.total = stage, done, total
+    try:
+        # The picker's time limit starts once the engine has compiled
+        while _warmup_running and not job.stop_event.is_set():
+            job.stage = "warm-up"
+            time.sleep(0.2)
+        if job.stop_event.is_set():
+            return
+        net = _search_net()
+        if net is None:
+            job.error = PARTY_NO_NETWORK
+            return
+        job.result = pick_best_party(
+            [e.model_dump() for e in req.box], req.trainer, base_form(req.starter), req.player, req.bag, net,
+            current=[p.model_dump() for p in req.current] or None, cache=_load_worth_cache(),
+            progress=progress, stop=job.stop_event.is_set)
+    except Exception:
+        job.error = traceback.format_exc()
+        traceback.print_exc()
+    finally:
+        _save_worth_cache()  # the box's prices are worth's sub-battles, so the next worth reuses them
+        job.running = False
+
+
+async def _stop_party() -> None:
+    """Stop a running best-party pick and wait for its thread (one search, about a second)"""
+    job = _party_job
+    if job is not None and job.running:
+        job.stop_event.set()
+        if job.thread is not None:
+            await asyncio.get_running_loop().run_in_executor(None, job.thread.join, 10)
+
+
+@app.post("/best_party")
+async def start_best_party(req: PartyRequest) -> dict:
+    """Start picking the best party (docs/PARTY_PLAN.md Step 4). Refused while a search runs, so the search
+    stays the only engine thread. A worth computation stops, and a running pick is replaced"""
+    global _party_job  #pylint:disable=W0603
+    if _session is not None and _session.running:
+        return {"status": "error", "error": "Stop the search first"}
+    entry = SCENARIO_TRAINERS.get(req.trainer)
+    if entry is None:
+        return {"status": "error", "error": f"Unknown trainer {req.trainer}"}
+    lacks = trainer_lacks(entry["team"], entry.get("trainer_items", []))
+    if lacks:
+        return {"status": "error", "error": "Not supported yet: " + ", ".join(lacks)}
+    cap = SPLIT_TOP[entry["split"]]
+    try:
+        fight_list(req.trainer, base_form(req.starter), req.player)
+        members = members_of([e.model_dump() for e in req.box], cap)[0]
+    except Exception as exc:
+        return {"status": "error", "error": f"{type(exc).__name__}: {exc}"}
+    if not members:
+        return {"status": "error", "error": f"No living Pokémon at or under the level cap ({cap})"}
+    await _stop_worth()
+    await _stop_party()
+    job = PartyJob((_party_job.id + 1) if _party_job else 1, req.trainer)
+    job.thread = threading.Thread(target=_party_worker, args=(job, req), daemon=True)
+    _party_job = job
+    job.thread.start()
+    return {"status": "started", "id": job.id}
+
+
+@app.post("/best_party/stop")
+async def stop_best_party() -> dict:
+    """Stop the running best-party pick, if any"""
+    await _stop_party()
+    return {"status": "stopped"}
 
 
 @app.get("/trainers")
@@ -998,6 +1111,10 @@ def _worth_status() -> dict | None:
     return None if _worth_job is None else _worth_job.status()
 
 
+def _party_status() -> dict | None:
+    return None if _party_job is None else _party_job.status()
+
+
 @app.websocket("/ws")
 async def ws_endpoint(ws: WebSocket) -> None:
     """
@@ -1013,7 +1130,8 @@ async def ws_endpoint(ws: WebSocket) -> None:
             sess = _session
             if sess is None:
                 await ws.send_json({"type": "status", "iterations": 0, "running": False,
-                                    "compiling": _warmup_running, "worth": _worth_status()})
+                                    "compiling": _warmup_running, "worth": _worth_status(),
+                                    "best_party": _party_status()})
             else:
                 iterations = sess.iterations
                 changed = sess is not last_sess or iterations != last_sent
@@ -1030,6 +1148,7 @@ async def ws_endpoint(ws: WebSocket) -> None:
                         "error": sess.error,
                         "compiling": _warmup_running,
                         "worth": _worth_status(),
+                        "best_party": _party_status(),
                         "tree": tree,
                     })
                     last_sess, last_sent = sess, iterations
@@ -1043,6 +1162,7 @@ async def ws_endpoint(ws: WebSocket) -> None:
                         "error": sess.error,
                         "compiling": _warmup_running,
                         "worth": _worth_status(),
+                        "best_party": _party_status(),
                     })
             await asyncio.sleep(1.0)
     except WebSocketDisconnect:

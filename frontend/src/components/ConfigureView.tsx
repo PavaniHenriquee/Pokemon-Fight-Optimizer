@@ -3,14 +3,19 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Loader2,
   MapPin,
   Plus,
   Scale,
   Undo2,
   Users,
+  Wand2,
 } from "lucide-react";
 import BoxView from "./BoxView";
+import BestPartyDialog from "./BestPartyDialog";
 import type {
+  BestPartyResult,
+  BestPartyStatus,
   BoxEntry,
   Evolution,
   NuzlockeRun,
@@ -29,6 +34,8 @@ import {
   trainerPickable,
   trainerVisible,
 } from "@/lib/nuzlocke";
+import { applyBestParty, STAGE_NAMES, type PartyChoices } from "@/lib/bestParty";
+import { cn } from "@/lib/utils";
 import {
   Combobox,
   ComboboxCollection,
@@ -222,6 +229,52 @@ function WorthButton({
       <TooltipContent className="max-w-72">
         {blocked ??
           "Worth computes by itself when the party or trainer changes: short searches of three of yours against three of each boss Pokemon left in the run. The first time for a party takes several minutes, later ones reuse what was played. A search stops it, and it picks up after. A worth typed by hand stays until you clear it."}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+// ─── Best party: the six to bring from the box, with their items, levels and moves ───
+
+function BestPartyButton({
+  status,
+  blocked,
+  onStart,
+  onStop,
+  className,
+}: {
+  status: BestPartyStatus | null;
+  blocked: string | null; // why it can't run now, null when it can
+  onStart: () => void;
+  onStop: () => void;
+  className?: string;
+}) {
+  const busy = !!status?.running;
+  const stage = busy && status.stage ? (STAGE_NAMES[status.stage] ?? status.stage) : "starting";
+  const percent = busy && status.total ? ` ${Math.floor((100 * status.done) / status.total)}%` : "";
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        {/* a span, so the tooltip still shows on a disabled button */}
+        <span className={cn("shrink-0", className)}>
+          <Button variant="outline" size="xs" disabled={!busy && !!blocked} onClick={busy ? onStop : onStart}>
+            {busy ? <Loader2 className="animate-spin" /> : <Wand2 />}
+            {busy ? (
+              <span className="num">
+                Best party: {stage}
+                {percent}
+              </span>
+            ) : (
+              "Best party"
+            )}
+          </Button>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-72">
+        {busy
+          ? "Click to stop it."
+          : (blocked ??
+            "Picks the six to bring from your box for this trainer: who leads, their held items, their levels and the level-up moves to learn. It takes up to 5 minutes, and a search stops it. Apply asks before each evolution and each doubtful move.")}
       </TooltipContent>
     </Tooltip>
   );
@@ -571,6 +624,11 @@ interface Props {
   worthStatus: WorthStatus | null;
   searchRunning: boolean;
   onComputeWorth: (trainer: string) => void;
+  bestPartyStatus: BestPartyStatus | null;
+  bestParty: { result: BestPartyResult; trainer: string } | null; // a pick this page started, to show
+  onBestParty: (trainer: string) => void;
+  onStopBestParty: () => void;
+  onBestPartyClose: () => void;
 }
 
 export default function ConfigureView({
@@ -593,6 +651,11 @@ export default function ConfigureView({
   worthStatus,
   searchRunning,
   onComputeWorth,
+  bestPartyStatus,
+  bestParty,
+  onBestParty,
+  onStopBestParty,
+  onBestPartyClose,
 }: Props) {
   const { box } = boxState;
   const [oppLocked, setOppLocked] = useState(false);
@@ -606,9 +669,12 @@ export default function ConfigureView({
 
   // Worth computes by itself once the party, trainer, starter or player settles, and again after a search
   // (which stopped it; the backend's cache makes the rerun quick). Worths don't count as a change
+  const picking = !!bestPartyStatus?.running;
   const worthBlocked = searchRunning
     ? "Stop the search first"
-    : !selectedTrainer
+    : picking
+      ? "Wait for the best party"
+      : !selectedTrainer
       ? "Pick a trainer first"
       : !run?.starter.species || !run.player
         ? "Choose your starter and player on the Tracker first"
@@ -621,8 +687,17 @@ export default function ConfigureView({
   ]);
   const worthSentRef = useRef<string | null>(null);
   useEffect(() => {
-    if (searchRunning) worthSentRef.current = null;
-  }, [searchRunning]);
+    if (searchRunning || picking) worthSentRef.current = null; // either one stops worth
+  }, [searchRunning, picking]);
+  const partyBlocked = searchRunning
+    ? "Stop the search first"
+    : !selectedTrainer
+      ? "Pick a trainer first"
+      : !run?.starter.species || !run.player
+        ? "Choose your starter and player on the Tracker first"
+        : !box?.some((entry) => !entry.dead)
+          ? "Your box has nobody to bring"
+          : null;
   useEffect(() => {
     if (worthBlocked || myTeam.length === 0 || worthInput === worthSentRef.current) return;
     const id = window.setTimeout(() => {
@@ -761,6 +836,16 @@ export default function ConfigureView({
     setMyTeam([myTeam[idx], ...myTeam.filter((_, i) => i !== idx)]);
   }
 
+  // Apply: the party and the box take the pick, with what the pop-up chose
+  function applyPick(choices: PartyChoices) {
+    if (!bestParty || !box) return;
+    const next = applyBestParty(bestParty.result, choices, box, myTeam, run?.bag ?? {});
+    setLastRemoved(null);
+    setMyTeam(next.team);
+    boxState.edit(next.box);
+    onBestPartyClose();
+  }
+
   // Gone if it died or left the box in the meantime
   const putBack =
     lastRemoved && !myTeam.some((t) => t.name === lastRemoved.name)
@@ -829,6 +914,13 @@ export default function ConfigureView({
               for stats
             </span>
           )}
+          <BestPartyButton
+            status={bestPartyStatus}
+            blocked={partyBlocked}
+            onStart={() => onBestParty(selectedTrainer)}
+            onStop={onStopBestParty}
+            className={myTeam.length === 0 ? "ml-auto" : undefined}
+          />
           {myTeam.length > 0 && (
             <WorthButton
               status={worthStatus}
@@ -870,6 +962,16 @@ export default function ConfigureView({
         pokemonData={pokemonData}
         onAddSlot={addOppSlot}
       />
+      {bestParty && (
+        <BestPartyDialog
+          key={JSON.stringify(bestParty.result.party.map((m) => m.id))}
+          result={bestParty.result}
+          trainer={bestParty.trainer}
+          pokemonData={pokemonData}
+          onApply={applyPick}
+          onClose={onBestPartyClose}
+        />
+      )}
     </div>
   );
 }

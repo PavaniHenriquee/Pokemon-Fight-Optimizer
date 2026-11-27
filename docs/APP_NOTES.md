@@ -151,5 +151,11 @@ sources>`, `NUMBA_CACHE_ON=0` opts out; the installed app uses `%LOCALAPPDATA%`)
   SearchEngine.set_table`, shipped with `DataBase/`) that it can learn and hold, taken as it is
   (`sets.table_set`); with none, its projected moves. Since 2026-11-25 (`docs/WORTH_LOG.md`); before, the
   sub-battles were rollout searches and the sets were judged in battles, tens of minutes for a new party.
+- Setup's Best party button (`docs/PARTY_PLAN.md`, `SearchEngine/party.py`): `POST /best_party` sends the box as
+  Setup has it (unsaved edits included), the bag and the party, and the pick comes back on the websocket
+  (`best_party`). It waits for the warm-up, then takes up to 5 minutes; a click on the running button or a search
+  stops it, and worth waits for it. Only the pick this page started opens `BestPartyDialog`. Apply asks first
+  about each evolution and each doubtful move (the odds both ways), then changes the party and its box entries
+  like a party edit (unsaved until Save or a search), ids matching the box entries since an evolution renames.
 - Types for backend payloads live in `frontend/src/types.ts`. Keep them in sync with
   `backend/serializer.py` and `backend/main.py`.

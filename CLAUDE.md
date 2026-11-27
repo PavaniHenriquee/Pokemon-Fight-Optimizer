@@ -20,6 +20,9 @@ organization comes second.
   Pokemow trainer AI page) rather than memory, and say which one a fact came from. Bulbapedia
   returns 403 to automated fetches. Move numbers come from the Renegade Platinum MOVES sheet;
   mechanics stay Gen IV.
+- pokeplatinum is for the engine (battle mechanics) only, not the search, the best party or other
+  tools. The databases are right for Renegade Platinum, which differs from it, so looking there
+  only confuses.
 
 ## Notes files: read the matching one before working in its area
 
@@ -35,6 +38,8 @@ organization comes second.
 - `docs/NN_PLAN.md`: the neural network (how to retrain it, what's known, the rules). Read before any
   `NeuralNetwork/` work. `docs/NN_MEASUREMENTS.md` (benchmark tables) and `docs/NN_LOG.md` (finished steps, the
   old plan, Step 1a's tuning) are only for looking things up.
+- `docs/PARTY_PLAN.md`: the best party (its decisions, steps and measurements). Read before working on
+  `SearchEngine/party.py`, `SearchEngine/matchups.py` or the Best party button.
 
 ## Layout
 

@@ -104,7 +104,102 @@ export interface WSMessage {
   error?: string | null; // traceback when the MCTS worker crashed
   compiling?: boolean; // the backend's startup warm-up is compiling / loading the engine
   worth?: WorthStatus | null; // the last worth computation, null before the first
+  best_party?: BestPartyStatus | null; // the last best-party pick, null before the first
   tree?: TreeNode;
+}
+
+// The backend's best-party pick (docs/PARTY_PLAN.md Step 4), on the websocket
+export interface BestPartyStatus {
+  id: number;
+  trainer: string;
+  running: boolean;
+  stage: string | null; // the picker's stage, "warm-up" while the engine still compiles
+  done: number;
+  total: number;
+  result: BestPartyResult | null; // null while running or stopped
+  error: string | null;
+}
+
+// A party's expected battle: its value, win share, and deaths in a win
+export interface PartyOdds {
+  value: number;
+  win: number;
+  dead: number;
+}
+
+// A move a member learns on the way. replaces null: an empty slot. doubt: the trainer's Pokémon it needs more
+// hits on with it, and without: the odds without it (null when not doubted or out of time)
+export interface PartyLearn {
+  move: string;
+  at: number | null;
+  replaces: string | null;
+  doubt: string[];
+  without: PartyOdds | null;
+}
+
+// A member with one evolution held off: it waits until "until", then evolves at evolves_at (null: not by its
+// level), for the moves in "for"
+export interface HeldOff {
+  until: number;
+  evolves_at: number | null;
+  for: string[];
+  name: string;
+  ability: string;
+  gender: string | null;
+  exp: number | null;
+  moves: string[];
+  learns: PartyLearn[];
+  skips: string[];
+  odds: PartyOdds | null; // null: out of time
+}
+
+export interface PartyEvolution {
+  at: number;
+  from: string;
+  into: string;
+  held_off: HeldOff | null;
+}
+
+export interface PartyMember {
+  id: string; // its box entry
+  name: string;
+  level: number;
+  item: string | null;
+  ability: string;
+  gender: string | null;
+  exp: number | null;
+  moves: string[];
+  worth: number;
+  learns: PartyLearn[];
+  skips: string[]; // moves offered on the way and declined
+  evolves: PartyEvolution[];
+  was: { name: string; level: number; item: string | null; moves: string[] };
+  beats: string[]; // the trainer's Pokémon it wins its duel against
+  first: string[]; // the ones it moves first against
+}
+
+export interface PartyNote {
+  id: string | null;
+  name: string;
+  why: string;
+}
+
+export interface BestPartyResult {
+  party: PartyMember[]; // the lead first
+  combos: { name: string; by: string[]; helps: string[] }[]; // box ids
+  value: number;
+  win: number;
+  dead: number;
+  current: PartyOdds | null; // the Setup party's, null without one
+  keep_current: boolean; // the pick isn't ahead of it
+  level_ups: number;
+  before_the_boss: boolean;
+  kept_back: PartyNote[]; // left out: this fight's exp could take them past the cap
+  warnings: PartyNote[]; // brought anyway
+  prices: "box" | "given" | "default"; // default: the box's worth ran out of time
+  left_out: PartyNote[];
+  stopped: string[]; // stages whose time ran out
+  seconds: Record<string, number>;
 }
 
 // A party member's computed worth (WORTH_PLAN.md): now and later are its worth from this split's fights and

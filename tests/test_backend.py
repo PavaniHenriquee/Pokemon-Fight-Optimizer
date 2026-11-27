@@ -39,6 +39,7 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "_LOG_DIR", str(tmp_path / "logs"))
     monkeypatch.setattr(main, "_session", None)
     monkeypatch.setattr(main, "_worth_job", None)
+    monkeypatch.setattr(main, "_party_job", None)
     monkeypatch.setattr(main, "_worth_cache", None)  # its file sits next to the redirected box
     # Rollouts: with JIT off a network leaf takes about 30 ms. The network's own tests set it
     monkeypatch.setattr(main, "_app_net", lambda: None)
@@ -1261,3 +1262,159 @@ def test_websocket_sends_worth_status(client, monkeypatch):
     with client.websocket_connect("/ws") as ws:
         msg = ws.receive_json()
     assert msg["worth"]["result"]["Charmander"]["worth"] == 7
+
+
+# ─── best party (docs/PARTY_PLAN.md Step 4) ─────────────────────────────────────
+
+BOX_MEMBER = {"id": "b0", "name": "Charmander", "gender": "Male", "nature": "Hardy", "ability": "Blaze",
+              "level": 10, "moves": ["Scratch", "Growl", "Ember"]}
+PARTY_REQ = {"box": [BOX_MEMBER, {**BOX_MEMBER, "id": "b1", "name": "Squirtle", "ability": "Torrent"},
+                     {**BOX_MEMBER, "id": "b2", "name": "Bulbasaur", "ability": "Overgrow", "dead": True}],
+             "bag": {"Oran Berry": 1}, "current": [TEAM_MEMBER],
+             "trainer": "Gym Leader Roark 1", "starter": "Monferno", "player": "Male"}
+PICK = {"party": [{"id": "b0", "name": "Charmeleon", "level": 16}], "value": 0.5, "win": 0.8, "dead": 0.2}
+NOBODY = f"No living Pokémon at or under the level cap ({main.SPLIT_TOP['Roark']})"
+
+
+def _wait_party():
+    job = main._party_job  # pylint: disable=protected-access
+    job.thread.join(10)
+    return job.status()
+
+
+@pytest.mark.usefixtures("worth_net")
+def test_best_party_runs_and_reports(client, monkeypatch):
+    """The box, the bag and the Setup party go to the picker, with the starter's line by its first stage, the
+    network and worth's sub-battle cache. Its stages show as progress, and its result comes back whole"""
+    seen = {}
+
+    def fake(box, trainer, starter, player, bag, net, current, cache, progress, stop):
+        seen.update(ids=[m["id"] for m in box], dead=[m["dead"] for m in box], trainer=trainer,
+                    starter=starter, player=player, bag=bag, net=net, current=[m["name"] for m in current],
+                    stop=stop())
+        cache["a price's sub-battle"] = 0.5
+        progress("parties", 2, 4)
+        return PICK
+    monkeypatch.setattr(main, "pick_best_party", fake)
+    res = client.post("/best_party", json=PARTY_REQ).json()
+    assert res == {"status": "started", "id": 1}
+    status = _wait_party()
+    assert seen == {"ids": ["b0", "b1", "b2"], "dead": [False, False, True], "trainer": "Gym Leader Roark 1",
+                    "starter": "Chimchar", "player": "Male", "bag": {"Oran Berry": 1}, "net": WORTH_NET,
+                    "current": ["Charmander"], "stop": False}
+    assert status["running"] is False and status["error"] is None and status["result"] == PICK
+    assert (status["stage"], status["done"], status["total"], status["trainer"]) == (
+        "parties", 2, 4, "Gym Leader Roark 1")
+    assert main._worth_cache == {"a price's sub-battle": 0.5}  # pylint: disable=protected-access
+
+
+@pytest.mark.usefixtures("worth_net")
+def test_best_party_with_no_setup_party_checks_none(client, monkeypatch):
+    seen = {}
+
+    def fake(*_args, current, **_kw):
+        seen["current"] = current
+        return PICK
+    monkeypatch.setattr(main, "pick_best_party", fake)
+    client.post("/best_party", json={**PARTY_REQ, "current": []})
+    _wait_party()
+    assert seen == {"current": None}
+
+
+@pytest.mark.parametrize("change,error", [
+    ({"trainer": "Nobody"}, "Unknown trainer Nobody"),
+    ({"box": [{**BOX_MEMBER, "level": 90}]}, NOBODY),
+    ({"box": [{**BOX_MEMBER, "dead": True}]}, NOBODY),
+    ({"starter": "Pikachu"}, "ValueError: Not a run's starter and player: Pichu, Male"),
+])
+def test_best_party_refuses_a_bad_request(client, change, error):
+    """Bad input is an error answer and no job"""
+    res = client.post("/best_party", json={**PARTY_REQ, **change}).json()
+    assert res == {"status": "error", "error": error}
+    assert main._party_job is None  # pylint: disable=protected-access
+
+
+def test_best_party_refuses_a_trainer_the_engine_cant_run(client, monkeypatch):
+    monkeypatch.setattr(main, "trainer_lacks", lambda team, items: ["Mystery Move"])
+    res = client.post("/best_party", json=PARTY_REQ).json()
+    assert res == {"status": "error", "error": "Not supported yet: Mystery Move"}
+
+
+def test_best_party_refused_while_a_search_runs(client, monkeypatch):
+    import threading  # pylint: disable=import-outside-toplevel
+
+    class Running:  # pylint: disable=too-few-public-methods
+        running = True
+        stop_event = threading.Event()
+        thread = None
+    monkeypatch.setattr(main, "_session", Running())
+    res = client.post("/best_party", json=PARTY_REQ).json()
+    assert res == {"status": "error", "error": "Stop the search first"}
+
+
+def test_best_party_without_the_network_says_so(client, monkeypatch):
+    def never(*_args, **_kw):
+        raise AssertionError("picked without the network")
+    monkeypatch.setattr(main, "pick_best_party", never)
+    client.post("/best_party", json=PARTY_REQ)
+    status = _wait_party()
+    assert status["running"] is False and status["result"] is None
+    assert status["error"] == main.PARTY_NO_NETWORK
+
+
+def _picks_until_stopped(*_args, stop, **_kw):
+    """A pick that runs until it's told to stop, then returns None as best_party does"""
+    import time  # pylint: disable=import-outside-toplevel
+    for _ in range(500):
+        if stop():
+            return None
+        time.sleep(0.01)
+    return PICK
+
+
+@pytest.mark.usefixtures("worth_net")
+def test_a_search_stops_the_best_party(client, monkeypatch):
+    monkeypatch.setattr(main, "pick_best_party", _picks_until_stopped)
+    assert client.post("/best_party", json=PARTY_REQ).json()["status"] == "started"
+    job = main._party_job  # pylint: disable=protected-access
+    res = client.post("/start", json={"my_team": [TEAM_MEMBER], "opp_team": [OPP_MEMBER], "iterations": 10})
+    assert res.json()["status"] == "started"
+    assert not job.thread.is_alive() and job.status()["running"] is False and job.status()["result"] is None
+
+
+@pytest.mark.usefixtures("worth_net")
+def test_the_best_party_stops_worth_and_worth_waits_for_it(client, monkeypatch):
+    monkeypatch.setattr(main, "compute_worth_values", _until_stopped)
+    monkeypatch.setattr(main, "pick_best_party", _picks_until_stopped)
+    client.post("/worth", json=WORTH_REQ)
+    worth_job = main._worth_job  # pylint: disable=protected-access
+    assert client.post("/best_party", json=PARTY_REQ).json()["status"] == "started"
+    assert not worth_job.thread.is_alive()
+    res = client.post("/worth", json=WORTH_REQ).json()
+    assert res == {"status": "error", "error": "Wait for the best party first"}
+    assert client.post("/best_party/stop").json() == {"status": "stopped"}
+    assert _wait_party()["running"] is False
+
+
+@pytest.mark.usefixtures("worth_net")
+def test_the_best_party_waits_for_the_warm_up(client, monkeypatch):
+    """Its time limit starts once the engine has compiled"""
+    import time  # pylint: disable=import-outside-toplevel
+    monkeypatch.setattr(main, "pick_best_party", lambda *_args, **_kw: PICK)
+    monkeypatch.setattr(main, "_warmup_running", True)
+    client.post("/best_party", json=PARTY_REQ)
+    job = main._party_job  # pylint: disable=protected-access
+    time.sleep(0.5)
+    assert job.running and job.status()["stage"] == "warm-up"
+    monkeypatch.setattr(main, "_warmup_running", False)
+    assert _wait_party()["result"] == PICK
+
+
+@pytest.mark.usefixtures("worth_net")
+def test_the_websocket_sends_the_best_party(client, monkeypatch):
+    monkeypatch.setattr(main, "pick_best_party", lambda *_args, **_kw: PICK)
+    client.post("/best_party", json=PARTY_REQ)
+    _wait_party()
+    with client.websocket_connect("/ws") as ws:
+        msg = ws.receive_json()
+    assert msg["best_party"]["result"] == PICK and msg["best_party"]["id"] == 1

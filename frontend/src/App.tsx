@@ -6,6 +6,8 @@ import type {
   ActionData,
   WSMessage,
   WorthStatus,
+  BestPartyResult,
+  BestPartyStatus,
   PokemonData,
   PokemonConfig,
   TrainerDB,
@@ -73,6 +75,10 @@ export default function App() {
   const [running, setRunning] = useState(false);
   const [worthStatus, setWorthStatus] = useState<WorthStatus | null>(null);
   const worthJobRef = useRef<number | null>(null); // the worth job this page started, until its result lands
+  const [bestPartyStatus, setBestPartyStatus] = useState<BestPartyStatus | null>(null);
+  const partyJobRef = useRef<number | null>(null); // the best-party pick this page started, until it ends
+  // That pick once it's done, for Setup's dialog
+  const [bestParty, setBestParty] = useState<{ result: BestPartyResult; trainer: string } | null>(null);
   const [connected, setConnected] = useState(false);
   const [everConnected, setEverConnected] = useState(false);
   const [compiling, setCompiling] = useState(false); // backend warm-up still compiling
@@ -339,6 +345,17 @@ export default function App() {
             toast.error("Computing worth failed", { description: lines[lines.length - 1] });
           }
         }
+        const party = msg.best_party ?? null;
+        setBestPartyStatus(party);
+        // The pick this page started opens its dialog once. Stopped (a search, or Stop): nothing to show
+        if (party && !party.running && party.id === partyJobRef.current) {
+          partyJobRef.current = null;
+          if (party.result) setBestParty({ result: party.result, trainer: party.trainer });
+          else if (party.error) {
+            const lines = party.error.trim().split("\n");
+            toast.error("Picking the best party failed", { description: lines[lines.length - 1] });
+          }
+        }
         if (msg.error && msg.error !== lastErrorRef.current) {
           lastErrorRef.current = msg.error;
           const lines = msg.error.trim().split("\n");
@@ -520,6 +537,30 @@ export default function App() {
     }
   };
 
+  // Setup's Best party button (docs/PARTY_PLAN.md Step 4): the box as Setup has it, unsaved edits included
+  const startBestParty = async (trainer: string) => {
+    if (!run || !boxState.box) return;
+    try {
+      const res = await postJSON<{ id: number }>("/best_party", {
+        box: boxState.box,
+        bag: run.bag,
+        current: myTeam,
+        trainer,
+        starter: run.starter.species,
+        player: run.player,
+      });
+      partyJobRef.current = res.id;
+    } catch (e) {
+      toast.error("Could not pick the best party", {
+        description: e instanceof Error ? e.message : String(e),
+      });
+    }
+  };
+
+  const stopBestParty = () => {
+    postJSON("/best_party/stop").catch(console.error);
+  };
+
   const canStart = myTeam.length > 0 && oppTeam.length > 0;
 
   // Electron only: the WebSocket reconnects to the new backend by itself
@@ -602,6 +643,11 @@ export default function App() {
                 worthStatus={worthStatus}
                 searchRunning={running}
                 onComputeWorth={computeWorth}
+                bestPartyStatus={bestPartyStatus}
+                bestParty={bestParty}
+                onBestParty={startBestParty}
+                onStopBestParty={stopBestParty}
+                onBestPartyClose={() => setBestParty(null)}
               />
             </div>
 

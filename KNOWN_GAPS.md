@@ -350,9 +350,39 @@
   pylint's 110 characters, most from before 2026-11-18.
 - Worth: the cache key doesn't include the engine. After an engine or search change, bump
   `CACHE_VERSION` (`SearchEngine/worth.py`) or delete `worth_cache.json`.
-- App (NN_PLAN Step 9): the worth computation (`SearchEngine/worth.py`, `sets.py`) still searches with rollouts,
-  so a member's worth comes from rollout play while the app's searches use the network. Changing that means
-  computing `worth_cache.json`'s sub-battles and `DataBase/SetTable.json` again.
+- App (NN_PLAN Step 9): since 2026-11-25 the worth computation searches its sub-battles with the network
+  (`NET_ITERATIONS`) and takes a later split's sets straight from `DataBase/SetTable.json` (`sets.table_set`).
+  But the table's sets were judged in rollout battles (`sets._battle`). Judging them with the network means
+  rebuilding the table (about 20 h on 8 workers, `docs/WORTH_PLAN.md`).
+
+## Best party
+
+- Best party (`SearchEngine/party.py`, `docs/PARTY_PLAN.md`): a suggested level-up only makes level evolutions
+  happen ("Lv. N" with one choice for the gender). Friendship, a known move, a place or a held item at a
+  level-up don't evolve it, and Nincada stays Nincada (Ninjask and Shedinja are two choices).
+- Best party: only level-up moves are tried, not the Move Relearner's, TMs or tutors. And the parties are
+  compared with the members' current moves, so a member whose key move comes with its level-ups can be passed
+  over before the moves stage sees it.
+- Best party: the box's worth with a big box is rough: with 60 members each one sits in only 3 of a fight's
+  60 sub-battles. Picking from boxes of 60 wasn't measured (Step 1b went up to 45).
+- Best party: Step 1b's ways were measured at the levels the sampler drew, but the picker scores parties with
+  everyone at the cap.
+- Best party, before the Gym Leader: each fight is judged on its own. A member's room to the cap isn't saved
+  for the fights still to come before the Gym Leader, so it can be used until one more fight could take it
+  over.
+- Best party, before the Gym Leader: the most exp a fight can give assumes the member beats every foe alone.
+  So it keeps back members that would really take only a share.
+- Best party: the last split's Elite Four and Champion keep the Gym Leader's rules until they get their own
+  (your call, 2026-11-26).
+- Best party, the logic's duels (`SearchEngine/matchups.py`): no status moves, setup, switching or trainer
+  items. Thunder's and Blizzard's sure hit in rain and hail isn't counted. A Baton Pass passes one boost
+  once, and a weather or screen lasts the whole duel.
+- Best party, the choices the app asks about (Step 3d): each is measured alone, with the rest of the pick as
+  it is. A held-off version doesn't get its items or the other members' moves picked again, and only its
+  awaited moves are tried. A doubt only looks at the hits needed, not at who moves first, and a held-off
+  version's moves aren't checked for doubts.
+- Best party, Apply (Step 4): the odds the pop-up shows are each choice's alone; after changing several, the
+  party isn't measured again until a search runs.
 
 ## Neural network and its data
 

@@ -18,7 +18,7 @@ Pokemon fits because I know its rules well and they're precisely defined, so the
 
 ## What the app does
 
-**Setup.** Build your party from your box (it imports your box straight from the game's save file), pick the trainer, and check their team, held items and bag. Each of your Pokemon gets a worth: how much its death should cost, computed from how much it helps in the fights left in the run.
+**Setup.** Build your party from your box (it imports your box straight from the game's save file), pick the trainer, and check their team, held items and bag. Each of your Pokemon gets a worth: how much its death should cost, computed from how much it helps in the fights left in the run. The Best party button picks the six to bring from your box: who leads, their held items, their levels and the level-up moves to learn, kept under the level cap before a Gym Leader. It asks before each evolution and each doubtful move, with the odds both ways.
 
 ![Setup: a Piplup run's party against Gym Leader Roark, each member with its worth](docs/images/setup.png)
 
@@ -37,7 +37,8 @@ Pokemon fits because I know its rules well and they're precisely defined, so the
 3. **Search** (`SearchEngine/`). Single-threaded MCTS. Each move can lead to many outcomes, merged when they leave the same state. A battle is scored by its result: 1 for a clean win, less for each death, weighted by the worth of who died, and 0 for a loss. Picking by that average already avoids needless deaths, without a separate risk term.
 4. **Neural network** (`NeuralNetwork/`). It scores the positions the search reaches instead of playing them out at random: a value network of about 108,000 parameters and a policy head of 17,000 that tells the search which moves to look at first. It learned from 21.6 million positions of battles played by the search, then from three generations of its own play. Inference is hand-written and compiled with Numba, about 20 µs per position, and there's no PyTorch in the app.
 5. **Worth** (`SearchEngine/worth.py`, `sets.py`). For each Pokemon, short network-guided searches of three of yours against three of each boss Pokemon left in the run, with each Pokemon at the level, evolution and best moveset (from a precomputed table) it can have by then. A new party takes about 13 seconds.
-6. **App** (`backend/`, `frontend/`). A FastAPI backend runs the search in a background thread and streams the tree over a WebSocket. A React and TypeScript frontend draws it. Electron packages both, with its own Python, into a Windows installer.
+6. **Best party** (`SearchEngine/party.py`, `matchups.py`). Stages that narrow the box with cheap estimates and decide with the app's own search: every party of the best 12 members, then the lead, the moves and the items, each change confirmed by a longer search. Duels built on the engine's damage and speed formulas keep each foe's best answer, combos like rain or Trick Room, and a lead that wins its matchup. It stops at 5 minutes at most; a box of 11 took 35 seconds in the app.
+7. **App** (`backend/`, `frontend/`). A FastAPI backend runs the search in a background thread and streams the tree over a WebSocket. A React and TypeScript frontend draws it. Electron packages both, with its own Python, into a Windows installer.
 
 ## Results
 
@@ -47,6 +48,7 @@ Each comparison is paired: the same scenarios and the same random seeds on both 
 | -------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | The network instead of random playouts | 900 hard battles, 10 s per decision | +0.052 ± 0.031 value, nearly all of it from fewer deaths                                                                             |
 | The policy head                        | 13,500 battles, 0.1 s per decision  | +0.021 ± 0.008 value. It plays as well as without it at 12,500 iterations per decision, in 1.3 s of search per battle instead of 7.0 |
+| The best party button                  | 33 sampled boxes, 64 battles each   | +0.34 ± 0.11 value over the scenario's own team against Gym Leaders, +0.17 ± 0.07 in the fights before them                         |
 | Worth for each Pokemon                 | 160 battles against Roark's split   | Worth lost per win down from 82 to 43, and the win rate not lower (94.4% against 92.5%)                                              |
 | No separate risk penalty               | 7 test positions                    | The right first move 99% of the time, against 56% with the penalty                                                                   |
 
@@ -58,12 +60,12 @@ Each comparison is paired: the same scenarios and the same random seeds on both 
 | ----------------------- | ---------------------------------------------------------------------------------- |
 | `Engine/`, `Models/`    | The battle engine, the trainer AI, the battle array's layout                       |
 | `DataBase/`             | Pokemon, moves, abilities, items, trainers, encounters, as JSON                    |
-| `SearchEngine/`         | MCTS, battle scoring, worth and the moveset table                                  |
+| `SearchEngine/`         | MCTS, battle scoring, worth, the moveset table and the best party                  |
 | `NeuralNetwork/`        | The network, its compiled inference, and the tools that make its data and train it |
 | `backend/`, `frontend/` | The FastAPI server, the React app and its Electron shell                           |
 | `benchmarks/`, `tests/` | Measurements and the test suite                                                    |
 
-The notes in `docs/` go deeper: [ENGINE_NOTES](docs/ENGINE_NOTES.md) (engine rules and settled decisions), [APP_NOTES](docs/APP_NOTES.md) (data files, commands, the app), [TESTING_NOTES](docs/TESTING_NOTES.md), [NN_PLAN](docs/NN_PLAN.md) (the network and how to retrain it) and [WORTH_PLAN](docs/WORTH_PLAN.md) (worth). The measurements and the history of each step are in the `*_LOG` and `NN_MEASUREMENTS` files next to them.
+The notes in `docs/` go deeper: [ENGINE_NOTES](docs/ENGINE_NOTES.md) (engine rules and settled decisions), [APP_NOTES](docs/APP_NOTES.md) (data files, commands, the app), [TESTING_NOTES](docs/TESTING_NOTES.md), [NN_PLAN](docs/NN_PLAN.md) (the network and how to retrain it), [WORTH_PLAN](docs/WORTH_PLAN.md) (worth) and [PARTY_PLAN](docs/PARTY_PLAN.md) (the best party). The measurements and the history of each step are in the `*_LOG` and `NN_MEASUREMENTS` files next to them.
 
 ## Sources
 
